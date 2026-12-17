@@ -1,6 +1,6 @@
 # 国服卫月插件合集
 
-适用环境为 Windows x64、国服 Dalamud API 15。按需安装，八个插件可独立更新。
+适用环境为 Windows x64、国服 Dalamud API 15。按需安装，九个插件可独立更新。
 
 ## 订阅安装
 
@@ -22,6 +22,7 @@ https://raw.githubusercontent.com/moki-kii/DalamudPlugins/main/pluginmaster.json
 | [文理自动融合](AutoLogos/) | `/autologos` | 收藏配方、选择碎晶并重试融合。重试会消耗材料。 |
 | [连续鉴定与开箱](AutoInspect/) | `/ainspect` | 在 NPC 列表连续鉴定或开箱。用 `/ainspect stop` 停止。 |
 | [背包框选助手](BagBatch/) | `/bagbatch` | 批量丢弃或出售物品。确认前逐项核对清单，已执行的操作无法由插件撤回。 |
+| [卫月速搜](WeiyueSearch/) | `Alt+I` 或 `/isearchbar` | 中文和拼音查物品，查看持有位置、市场报价及获取途径。 |
 | [涌火南兔寻宝](PyrosBunny/) | `/tz` | 定位涌火南部宝箱。自动移动需要 vnavmesh，`/tz stop` 停止循环。 |
 | [AutoErrand](AutoErrand/) | `/autoerrand` | 自动收派雇员、交付装备及兑换军票。**默认允许交付 HQ 装备**，打开交付窗口前请先检查筛选。 |
 | [SpeedUp](SpeedUp/) | `/speedup` | 按热键调整移动速度，可开启常驻加速。修改游戏行为存在封号风险。 |
