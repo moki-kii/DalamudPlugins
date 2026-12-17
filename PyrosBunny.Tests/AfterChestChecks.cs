@@ -15,6 +15,7 @@ internal static class AfterChestChecks
         public bool Ready=>true;
         public bool Busy=>Path.Count>0;
         public uint? Gil=>2000;
+        public Shards? ReadShards()=>new(8+Count*2,3+Count);
         public int? LowestPercent {get;set;}=percent;
         public int Count,Repairs,Calls,Mounts;
         public bool OpenShop()
@@ -313,12 +314,14 @@ internal static class AfterChestChecks
             var f=new Fake(needed?19:50,"renew");
             var nav=new Navigation(h,f);
             int requests=0;
+            var totals=new LootStats();
             var loot=new LootRun(h,nav,f,f,new RepairTrip(f,f),()=>true,()=>false,()=>true,(repair,now)=>
             {
+                check(totals.Gold==1 && totals.Healing==2 && totals.Protective==1,"Account once before renewal");
                 check(f.Count==1 && repair==needed,"Only after verified interaction, preserve repair");
                 requests++;
                 return true;
-            });
+            },opened:(box,gain)=>totals.Record(box,gain));
             loot.Snapshot(p);
             loot.Begin(true,0);
             f.Found.Add(new(1,2009530,p,true));

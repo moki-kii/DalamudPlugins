@@ -43,6 +43,15 @@ internal sealed class Coffers(IObjectTable objects, ICondition flags) : ICoffers
             return UseResult.Wait;
         return actions->UseAction(ActionType.GeneralAction,MountRoulette) ? UseResult.Sent : UseResult.Rejected;
     }
+    public unsafe Shards? ReadShards()
+    {
+        var inv=InventoryManager.Instance();
+        if (inv==null) return null;
+        var healing=inv->GetInventoryItemCount(24009);
+        var protective=inv->GetInventoryItemCount(24011);
+        return healing<0 || protective<0 ? null : new(healing,protective);
+    }
+
     public unsafe uint? Gil
     {
         get

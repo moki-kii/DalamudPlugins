@@ -64,6 +64,8 @@ internal sealed class BunnyRuntime : IDisposable
         this.config = config;
         this.fates=fates;
         if (!Enum.IsDefined(config.Mode)) config.Mode=PlayMode.BuiltIn;
+        config.Totals??=new();
+        config.FightDelaySeconds=Math.Clamp(config.FightDelaySeconds,0,FateLoop.DelayLimit);
         config.RenewMinutes=IslandCycle.ValidMinutes(config.RenewMinutes);
         config.SetReturnRange(config.ReadReturnRange());
         timing=new SouthTiming(returnRange:config.ReadReturnRange);
@@ -78,9 +80,9 @@ internal sealed class BunnyRuntime : IDisposable
         trigger=new BunnyTrigger(config.Mode!=PlayMode.Manual && config.StartOnSouthBunny,
             new BunnyDefense(navigation,game,battle));
         loop = new FateLoop(hunt,navigation,game,battle,
-            ()=>config.Scatter, ()=>config.SpreadInCombat);
+            ()=>config.Scatter, ()=>config.SpreadInCombat,delaySeconds:()=>config.FightDelaySeconds,clock:timing);
         loot = new LootRun(hunt, navigation, mesh, game, repair, ()=>config.PauseAtChest,
-            ()=>config.Scatter, ()=>config.RepairAfterChest, AfterChest, timing:timing, islandLeft:()=>door.RemainingSeconds);
+            ()=>config.Scatter, ()=>config.RepairAfterChest, AfterChest, timing:timing, islandLeft:()=>door.RemainingSeconds, opened:RecordLoot);
         survey = new Survey(hunt, navigation, mesh, new Carrot(conditions), loot, game);
         panel = new Panel(hunt, gui, navigation, survey, trigger, SetTrigger, loop, SetLoop, config, SetMode, Save, island, StartRound, onVisibilityChanged);
         if (!commands.AddHandler(Command, new CommandInfo(OnCommand)
@@ -105,6 +107,13 @@ internal sealed class BunnyRuntime : IDisposable
     public void DrawOverlay() => panel.DrawContents();
     public void DrawSettings() => panel.DrawSettings();
     public void Stop() => OnCommand(Command,"stop");
+
+    private void RecordLoot(Coffer chest,Shards? gain)
+    {
+        var message=config.Totals.Record(chest,gain);
+        Save();
+        chat.Print(message);
+    }
 
     private bool AfterChest(bool repair,long now)
     {

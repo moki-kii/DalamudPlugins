@@ -16,10 +16,11 @@ internal interface ICoffers
     UseResult Mount();
     void Dismount();
     bool Interact(Coffer chest);
+    Shards? ReadShards()=>null;
     uint? Gil { get; }
 }
 
-internal sealed class LootRun(Hunt hunt, Navigation nav, INavmesh mesh, ICoffers game, RepairTrip? repair=null, Func<bool>? pause=null, Func<bool>? scatter=null, Func<bool>? repairEnabled=null, Func<bool,long,bool>? renew=null, Func<bool>? dismountAtHome=null, SouthTiming? timing=null, Func<float?>? islandLeft=null)
+internal sealed class LootRun(Hunt hunt, Navigation nav, INavmesh mesh, ICoffers game, RepairTrip? repair=null, Func<bool>? pause=null, Func<bool>? scatter=null, Func<bool>? repairEnabled=null, Func<bool,long,bool>? renew=null, Func<bool>? dismountAtHome=null, SouthTiming? timing=null, Func<float?>? islandLeft=null, Action<Coffer,Shards?>? opened=null)
 {
     private enum Phase { Idle, Spawn, Approach, Open, Verify, Mount, Home, Return, Repair, Lost, Schedule }
     private Phase phase;
@@ -58,6 +59,8 @@ internal sealed class LootRun(Hunt hunt, Navigation nav, INavmesh mesh, ICoffers
     private long mountStarted;
     private MountRequest? mount;
     private uint? previousGil;
+    private Shards? beforeOpen;
+    private bool recorded;
     private bool confirmed, shop, lost;
     private long? interactionPaused;
     private void PrepareMount(long now)
@@ -107,6 +110,8 @@ internal sealed class LootRun(Hunt hunt, Navigation nav, INavmesh mesh, ICoffers
         Returned=lost=timedReturn=false;
         interactionPaused=null;
         nav.Stop("");
+        beforeOpen=null;
+        recorded=false;
         confirmed = discoveryMessage;
         phase=Phase.Spawn;
         began = now;
@@ -207,6 +212,13 @@ internal sealed class LootRun(Hunt hunt, Navigation nav, INavmesh mesh, ICoffers
                 {
                     if (missing==0) missing=now;
                     if (now-missing < (paid?400:1400)) return;
+                    if (!recorded && opened!=null)
+                    {
+                        // Allow delayed inventory packets to arrive before immediate island renewal.
+                        if (now-missing<1500) return;
+                        recorded=true;
+                        opened(chest,beforeOpen is { } start ? game.ReadShards()?.GainFrom(start) : null);
+                    }
                     shop=repairEnabled?.Invoke()!=false && repair?.Needed==true;
                     if (renew?.Invoke(shop,now)==true)
                     {
@@ -251,6 +263,7 @@ internal sealed class LootRun(Hunt hunt, Navigation nav, INavmesh mesh, ICoffers
                 return;
             }
             if (++tries>3) { Stop("宝箱不可交互，未返回。"); return; }
+            if (opened!=null) beforeOpen??=game.ReadShards();
             previousGil=game.Gil;
             if (!game.Interact(obj)) { next=now+800; return; }
             deadline=now+3600;

@@ -113,6 +113,7 @@ TriggerChecks.Run(Check);
 NinthChecks.Run(Check);
 SnowbankChecks.Run(Check);
 FateChecks.Run(Check);
+StatsChecks.Run(Check);
 CombatChecks.Run(Check);
 IslandChecks.Run(Check);
 MixerChecks.Run(Check);

@@ -26,7 +26,9 @@ internal sealed class SouthTiming(Random? random=null,Func<ReturnLeadRange>? ret
     public int LeadSeconds=>leadSeconds??=(returnRange?.Invoke() ??
         new ReturnLeadRange(ReturnLeadRange.DefaultMin,ReturnLeadRange.DefaultMax)).Pick(random ?? Random.Shared);
     private long? nextSpawn, currentRound;
-    private long lastSample;
+    private long lastSample, lastObserved;
+    private long? observedStart;
+    public long? RecentStart(long now)=>now-lastObserved is >=0 and <=2000 ? observedStart : null;
     private Vector3 lastPosition;
     private readonly Queue<float> speeds=new();
     public long? Due=>currentRound==nextSpawn ? currentRound : null;
@@ -34,7 +36,7 @@ internal sealed class SouthTiming(Random? random=null,Func<ReturnLeadRange>? ret
 
     public void Reset()
     {
-        nextSpawn=currentRound=null;
+        nextSpawn=currentRound=observedStart=null;
         leadSeconds=null;
         speeds.Clear();
         lastSample=0;
@@ -42,12 +44,15 @@ internal sealed class SouthTiming(Random? random=null,Func<ReturnLeadRange>? ret
 
     public void Observe(long now,long unixSeconds,long startEpoch,int duration,long remaining)
     {
+        observedStart=null;
         var elapsed=unixSeconds-startEpoch;
         if (startEpoch<=0 || elapsed is <0 or >3600)
         {
             if (duration<=0 || remaining<=0 || remaining>duration) { nextSpawn=null; return; }
             elapsed=duration-remaining;
         }
+        lastObserved=now;
+        observedStart=now-elapsed*1000;
         if (elapsed>=600) { nextSpawn=null; return; }
         var predicted=now+(600-elapsed)*1000;
         if (nextSpawn==null || Math.Abs(nextSpawn.Value-predicted)>3000) nextSpawn=predicted;

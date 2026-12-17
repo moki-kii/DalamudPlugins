@@ -89,8 +89,25 @@ internal sealed class Panel(Hunt hunt, IGameGui gui, Navigation navigation, Surv
         if (Combo("##mode",ref index,Modes,Modes.Length)) setMode((PlayMode)(index+1));
     }
 
+    private void DrawStats()
+    {
+        var stats=config.Totals;
+        if (!CollapsingHeader($"累计开箱 {stats.Bronze+stats.Silver+stats.Gold} 次###lootTotals")) return;
+        TextWrapped($"青铜 {stats.Bronze}   白银 {stats.Silver}   黄金 {stats.Gold}");
+        TextWrapped($"治愈碎晶 {stats.Healing}   守势碎晶 {stats.Protective}");
+        TextDisabled("仅统计本插件确认的自动开箱，保存在本地。");
+    }
+
     private void DrawOptions()
     {
+        var delay=config.FightDelaySeconds;
+        SetNextItemWidth(GetFontSize()*7);
+        if (InputInt("FATE 刷新后几秒开打",ref delay))
+        {
+            config.FightDelaySeconds=Math.Clamp(delay,0,FateLoop.DelayLimit);
+            save();
+        }
+        TextWrapped($"0–{FateLoop.DelayLimit} 秒，下一轮生效。先同步，倒计时结束后再选怪。");
         var renew=config.RenewIsland;
         if (Checkbox("循环开箱后自动换岛",ref renew)) { config.RenewIsland=renew; save(); }
         if (renew)
@@ -164,6 +181,7 @@ internal sealed class Panel(Hunt hunt, IGameGui gui, Navigation navigation, Surv
     {
         if (island.Active) { TextWrapped(island.Status); return; }
         DrawMode();
+        DrawStats();
         if (config.Mode==PlayMode.Manual)
         {
             TextWrapped("手动使用胡萝卜，悬浮窗显示候选位置和插旗入口。");
@@ -186,6 +204,7 @@ internal sealed class Panel(Hunt hunt, IGameGui gui, Navigation navigation, Surv
             return;
         }
         DrawMode();
+        DrawStats();
         if (config.Mode==PlayMode.Manual)
         {
             if (hunt.State==HuntState.South) DrawHunt(em);

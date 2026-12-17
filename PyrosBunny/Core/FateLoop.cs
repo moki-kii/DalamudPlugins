@@ -20,7 +20,7 @@ internal interface IFateBattle
     void Release();
 }
 
-internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBattle battle, Func<bool>? scatter=null, Func<bool>? spread=null, Func<bool>? dismountAtHome=null)
+internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBattle battle, Func<bool>? scatter=null, Func<bool>? spread=null, Func<bool>? dismountAtHome=null, Func<int>? delaySeconds=null, SouthTiming? clock=null)
 {
     public bool Enabled { get; private set; }
     public string Status { get; private set; } = "";
@@ -33,7 +33,8 @@ internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBa
     private MountRequest? inbound;
     private long inboundSince;
     private int dismounts, approaches, syncAttempts;
-    private long nextSync, nextSprint;
+    public const int DelayLimit=120;
+    private long nextSync, nextSprint, engageAt;
     private Vector3 pathStart;
 
     public void Start(Vector3 player)
@@ -143,6 +144,8 @@ internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBa
         {
             Release();
             fighting=true;
+            var delay=Math.Clamp(delaySeconds?.Invoke()??0,0,DelayLimit);
+            engageAt=(clock?.RecentStart(now)??now)+delay*1000L;
             nextAction=nextPath=nextSync=now;
             dismounts=syncAttempts=0;
         }
@@ -183,6 +186,11 @@ internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBa
             return;
         }
         syncAttempts=0;
+        if (now<engageAt)
+        {
+            Status=$"已同步，距离开始参战还有 {(engageAt-now+999)/1000} 秒。";
+            return;
+        }
         if (game.Occupied) return;
         var units=battle.Nearby().Where(u=>u.Enemy || u.Friend).DistinctBy(u=>u.Id).ToArray();
         var singleRange=BasicActions.Range(battle.Job,true);
