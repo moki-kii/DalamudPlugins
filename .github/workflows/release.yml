@@ -22,7 +22,6 @@ jobs:
     timeout-minutes: 20
     env:
       PREVIEW: ${{ inputs.preview || false }}
-      DalamudLibPath: ${{ runner.temp }}\dalamud
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,6 +42,8 @@ jobs:
         if: steps.plan.outputs.names != '' || inputs.preview
         shell: pwsh
         run: |
+          $env:DalamudLibPath="$env:RUNNER_TEMP\dalamud"
+          "DalamudLibPath=$env:DalamudLibPath" >> $env:GITHUB_ENV
           $commit='6923fd57997f1e65bd9e214ea85ab74216d04485'
           Invoke-WebRequest "https://raw.githubusercontent.com/ottercorp/dalamud-distrib/$commit/latest.7z" -OutFile "$env:RUNNER_TEMP/dalamud.7z"
           7z x "$env:RUNNER_TEMP/dalamud.7z" "-o$env:DalamudLibPath" -y -bso0
