@@ -16,7 +16,7 @@ $title=$versions -join ', '
 git add -- pluginmaster.json
 git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Release $title"
 git fetch origin main
-if ((git rev-parse HEAD^) -ne (git rev-parse origin/main)) { throw 'main advanced. The next run will include pending changes.' }
+if ((git rev-parse HEAD~1) -ne (git rev-parse origin/main)) { throw 'main advanced. The next run will include pending changes.' }
 git tag $tag
 git push origin "refs/tags/$tag"
 gh release create $tag @files --verify-tag --draft --title $title --notes "国服卫月 API 15 · 本次更新 $title"
