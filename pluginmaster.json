@@ -125,7 +125,7 @@
     "Author": "moki-kii",
     "Name": "涌火南兔寻宝",
     "InternalName": "PyrosBunny",
-    "AssemblyVersion": "0.12.7.0",
+    "AssemblyVersion": "0.12.8.0",
     "DalamudApiLevel": 15,
     "ApplicableVersion": "any",
     "Punchline": "根据幸运胡萝卜的国服提示定位涌火之地南部宝箱。",
@@ -136,10 +136,10 @@
       "涌火之地"
     ],
     "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/PyrosBunny",
-    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50071576603.1/PyrosBunny-0.12.7.0.zip",
-    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50071576603.1/PyrosBunny-0.12.7.0.zip",
-    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50071576603.1/PyrosBunny-0.12.7.0.zip",
-    "LastUpdate": "1797516475"
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50140957820.1/PyrosBunny-0.12.8.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50140957820.1/PyrosBunny-0.12.8.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50140957820.1/PyrosBunny-0.12.8.0.zip",
+    "LastUpdate": "1797536513"
   },
   {
     "Author": "moki-kii",
@@ -165,5 +165,32 @@
     "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50042616519.1/SpeedUp-0.3.0.0.zip",
     "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50042616519.1/SpeedUp-0.3.0.0.zip",
     "LastUpdate": "1797507091"
+  },
+  {
+    "Author": "moki-kii",
+    "Name": "卫月速搜",
+    "InternalName": "WeiyueSearch",
+    "AssemblyVersion": "0.8.2.0",
+    "Description": "便捷物品搜索栏：输入汉字、完整拼音或拼音首字母缩写即可找到物品；单击只查看，双击或点击按钮会自动打开游戏原生物品检索来查看持有数量与位置（原生不可用时回退 /isearch 并提示看聊天栏）。右侧分三页：搜索报价页显示本服与国服最低 NQ/HQ 及自选服务器报价；价格明细页默认国服全服，也可独立选择具体服务器，按单价列出每条挂单（服务器、品质、单价、数量）；内置百科页列出获取途径、正反向制作配方与材料，材料与产物可点击跳转并逐级返回，带坐标的 NPC 购买/兑换来源可点击地图定位。拖动两栏之间的手柄可调整右侧价格与百科宽度，宽度会保存。默认 Alt+I 呼出，可录制键盘或鼠标热键。",
+    "ApplicableVersion": "any",
+    "Tags": [
+      "search",
+      "item",
+      "market",
+      "universalis",
+      "pinyin"
+    ],
+    "DalamudApiLevel": 15,
+    "LoadRequiredState": 0,
+    "LoadSync": false,
+    "CanUnloadAsync": false,
+    "LoadPriority": 0,
+    "Punchline": "中文/拼音速搜、原生持有检索、三页物品资料：最低价速览、分服挂单明细、可回溯的内置百科与 NPC 地图定位；分栏可拖动",
+    "AcceptsFeedback": true,
+    "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/WeiyueSearch",
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50140957820.1/WeiyueSearch-0.8.2.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50140957820.1/WeiyueSearch-0.8.2.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50140957820.1/WeiyueSearch-0.8.2.0.zip",
+    "LastUpdate": "1797536519"
   }
 ]
