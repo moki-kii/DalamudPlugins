@@ -1,6 +1,6 @@
 # 国服卫月插件合集
 
-适用环境为 Windows x64、国服 Dalamud API 15。按需安装，六个插件可独立更新。
+适用环境为 Windows x64、国服 Dalamud API 15。按需安装，八个插件可独立更新。
 
 ## 订阅安装
 
@@ -22,8 +22,12 @@ https://raw.githubusercontent.com/moki-kii/DalamudPlugins/main/pluginmaster.json
 | [文理自动融合](AutoLogos/) | `/autologos` | 收藏配方、选择碎晶并重试融合。重试会消耗材料。 |
 | [连续鉴定与开箱](AutoInspect/) | `/ainspect` | 在 NPC 列表连续鉴定或开箱。用 `/ainspect stop` 停止。 |
 | [背包框选助手](BagBatch/) | `/bagbatch` | 批量丢弃或出售物品。确认前逐项核对清单，已执行的操作无法由插件撤回。 |
-| [市场雇员署名](MarketOwner/) | `/mowner` | 测试版。悬停查询可能向游戏服务器发送请求，推断的世界名可能有误。 |
+| [涌火南兔寻宝](PyrosBunny/) | `/tz` | 定位涌火南部宝箱。自动移动需要 vnavmesh，`/tz stop` 停止循环。 |
+| [AutoErrand](AutoErrand/) | `/autoerrand` | 自动收派雇员、交付装备及兑换军票。**默认允许交付 HQ 装备**，打开交付窗口前请先检查筛选。 |
+| [SpeedUp](SpeedUp/) | `/speedup` | 按热键调整移动速度，可开启常驻加速。修改游戏行为存在封号风险。 |
 | [稳如磐石](KnockbackGuard/) | `/kbguard` | **首次启用即生效**，过滤击退与吸引，可能干扰副本机制并带来封号风险。 |
+
+「市场雇员署名」因未能可靠识别雇主，已从订阅下架。此前已安装的用户可在卫月中手动卸载。
 
 第三方插件存在账号风险。离线测试不涵盖游戏内行为，客户端更新后请先确认兼容性。反馈问题时请附插件版本、卫月版本和复现步骤，隐去角色名、账号及本机路径。
 
@@ -33,6 +37,8 @@ https://raw.githubusercontent.com/moki-kii/DalamudPlugins/main/pluginmaster.json
 订阅安装后可在 `/xlplugins` 检查更新。用开发路径加载的用户请先停用本地 DLL，再从订阅安装。GitHub 缓存可能使新版本稍后才显示。
 
 ## 开发与发布
+
+发布范围由 `catalog.ps1` 指定。新插件首次发布沿用项目声明的版本，移出列表的插件会在下次发包时退出订阅。
 
 1. 开发前运行 `git pull --ff-only` 同步机器人提交的版本。修改后推送到 `main` 或合并 PR。
 2. [GitHub Actions](https://github.com/moki-kii/DalamudPlugins/actions/workflows/release.yml) 对比上次发布以来的插件源码、项目文件、resx 和同名 JSON。只改文档、测试或换行符不会发布。

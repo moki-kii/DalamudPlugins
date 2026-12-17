@@ -54,7 +54,7 @@ jobs:
         env:
           PENDING: ${{ steps.plan.outputs.names }}
         run: |
-          $names = if ($env:PREVIEW -eq 'true') { (Get-Content pluginmaster.json -Raw | ConvertFrom-Json).InternalName } else { $env:PENDING.Split(',') }
+          $names = if ($env:PREVIEW -eq 'true') { @(./catalog.ps1) } else { $env:PENDING.Split(',') }
           ./package.ps1 -Plugin $names -Tag "v$env:GITHUB_RUN_ID.$env:GITHUB_RUN_ATTEMPT" -PrepareRelease
       - name: Publish verified packages and update subscription
         if: steps.plan.outputs.names != '' && !inputs.preview

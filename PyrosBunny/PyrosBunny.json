@@ -1,0 +1,15 @@
+{
+  "Author": "moki-kii",
+  "Name": "涌火南兔寻宝",
+  "InternalName": "PyrosBunny",
+  "AssemblyVersion": "0.12.6.0",
+  "DalamudApiLevel": 15,
+  "ApplicableVersion": "any",
+  "Punchline": "根据幸运胡萝卜的国服提示定位涌火之地南部宝箱。",
+  "Description": "在涌火之地输入 /tz loop，本次自动参加南兔 FATE、骑乘寻宝、开箱并返回等下一轮。换岛阈值、重进后的文理和定时返程均可设置。/tz renew 立即退岛重进一次。只想拿兔后自动寻宝可用 /tz on。/tz mode 1 至 4 切换手动、内置、BossMod、其他输出档。自动移动需要 vnavmesh，/tz stop 全部停止。",
+  "Tags": [
+    "优雷卡",
+    "幸福兔",
+    "涌火之地"
+  ]
+}

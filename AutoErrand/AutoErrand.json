@@ -1,0 +1,20 @@
+{
+  "Author": "moki-kii",
+  "Name": "AutoErrand",
+  "InternalName": "AutoErrand",
+  "AssemblyVersion": "0.2.2.0",
+  "Description": "默认会自动重派雇员委托、交付装备（含 HQ）。首次使用前用 /autoerrand 检查交付筛选及军票兑换设置。",
+  "ApplicableVersion": "any",
+  "Tags": [
+    "retainer",
+    "gc",
+    "automation"
+  ],
+  "DalamudApiLevel": 15,
+  "LoadRequiredState": 0,
+  "LoadSync": false,
+  "CanUnloadAsync": false,
+  "LoadPriority": 0,
+  "Punchline": "自动收雇员、自动交军票",
+  "AcceptsFeedback": true
+}

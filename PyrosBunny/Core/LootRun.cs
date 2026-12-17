@@ -1,0 +1,329 @@
+using System.Numerics;
+
+namespace PyrosBunny.Core;
+
+internal readonly record struct Coffer(ulong Key,uint Kind,Vector3 Position,bool Targetable)
+{
+    public static bool Valid(uint kind) => kind is 2009530 or 2009531 or 2009532;
+    public string Name => Kind switch { 2009530 => "黄金", 2009531 => "白银", _ => "青铜" };
+}
+
+internal interface ICoffers
+{
+    IReadOnlyList<Coffer> Nearby();
+    bool Occupied { get; }
+    bool Mounted { get; }
+    UseResult Mount();
+    void Dismount();
+    bool Interact(Coffer chest);
+    uint? Gil { get; }
+}
+
+internal sealed class LootRun(Hunt hunt, Navigation nav, INavmesh mesh, ICoffers game, RepairTrip? repair=null, Func<bool>? pause=null, Func<bool>? scatter=null, Func<bool>? repairEnabled=null, Func<bool,long,bool>? renew=null, Func<bool>? dismountAtHome=null, SouthTiming? timing=null, Func<float?>? islandLeft=null)
+{
+    private enum Phase { Idle, Spawn, Approach, Open, Verify, Mount, Home, Return, Repair, Lost, Schedule }
+    private Phase phase;
+    public ReturnPlan? Plan { get; private set; }
+    private bool timedReturn;
+
+    private void GoHome(Vector3 player,long now)
+    {
+        if (timedReturn && timing?.Due is long due && due>now+timing.LeadSeconds*1000L && !AtHome(player) && CanStay(due-now))
+        {
+            Plan=new ReturnPlan(mesh,timing,player,nav.Home,due,now);
+            phase=Phase.Schedule;
+            Status="已开箱，正在估算返回南兔的路程。";
+            return;
+        }
+        PrepareMount(now+600);
+    }
+
+    private bool CanStay(long milliseconds)
+    {
+        if (islandLeft==null) return true;
+        try { return islandLeft() is float seconds && seconds*1000>milliseconds; }
+        catch (Exception) { return false; }
+    }
+
+    private void ClearPlan()
+    {
+        Plan?.Cancel();
+        Plan=null;
+    }
+    private readonly HashSet<ulong> existing = [];
+    private Vector3 origin;
+    private Coffer chest;
+    private long began, next, missing, deadline;
+    private int tries, dismounts, reroutes;
+    private long mountStarted;
+    private MountRequest? mount;
+    private uint? previousGil;
+    private bool confirmed, shop, lost;
+    private long? interactionPaused;
+    private void PrepareMount(long now)
+    {
+        phase=Phase.Mount;
+        next=mountStarted=now;
+        mount=new(game,now);
+    }
+    public bool Active => phase != Phase.Idle;
+    public bool Returned { get; private set; }
+
+    public void ResumeRepair(Vector3 player,long now)
+    {
+        if (Active || hunt.State!=HuntState.Waiting || repair==null || !repair.Needed) return;
+        lost=timedReturn=false;
+        interactionPaused=null;
+        repair.Reset();
+        shop=true;
+        Returned=false;
+        reroutes=0;
+        nav.ChooseHome(scatter?.Invoke()==true);
+        Status="已重新入岛，先修理装备再返回南兔。";
+        if (Vector3.Distance(player,RepairTrip.Shop)<=4) { phase=Phase.Repair; next=now; }
+        else PrepareMount(now);
+    }
+
+    public void ResetResult() => Returned=false;
+
+    private void Complete(bool inCombat)
+    {
+        Returned=true;
+        Stop(lost ? "南兔已消失，已回到刷新点等待下一轮。" : "已开箱并回到南兔刷新点。");
+        if (!inCombat) MountRequest.ArriveHome(game,dismountAtHome);
+    }
+    public string Status { get; private set; } = "";
+
+    public void Snapshot(Vector3 p)
+    {
+        existing.Clear();
+        origin = p;
+        foreach (var c in game.Nearby()) existing.Add(c.Key);
+    }
+
+    public void Begin(bool discoveryMessage, long now)
+    {
+        if (Active) { if (phase==Phase.Spawn) confirmed |= discoveryMessage; return; }
+        Returned=lost=timedReturn=false;
+        interactionPaused=null;
+        nav.Stop("");
+        confirmed = discoveryMessage;
+        phase=Phase.Spawn;
+        began = now;
+        next = now+300;
+        missing = tries = dismounts = reroutes = 0;
+        mount = null;
+        repair?.Reset();
+        shop=false;
+        Status = "等待本轮财宝箱出现…";
+    }
+
+    public void LostBunny(long now)
+    {
+        if (nav.Active) nav.Stop("");
+        ClearPlan();
+        lost=true;
+        Returned=shop=false;
+        reroutes=0;
+        interactionPaused=null;
+        phase=Phase.Lost;
+        next=now;
+        Status="南兔已消失，准备返回刷新点。";
+    }
+
+    public void Stop(string reason)
+    {
+        if (nav.Active) nav.Stop("");
+        ClearPlan();
+        phase=Phase.Idle;
+        Status=reason;
+    }
+
+    public void Tick(Vector3 player, bool blocked, long now, bool inCombat=false)
+    {
+        if (!Active) return;
+        if (blocked || hunt.State is HuntState.Outside or HuntState.North ||
+            (phase != Phase.Spawn && hunt.State != HuntState.Waiting))
+        { Stop("角色或区域状态变化，已停止开箱和返回。"); return; }
+        if (now < next) return;
+        next = now+160;
+        if (phase==Phase.Schedule)
+        {
+            if (!inCombat && pause?.Invoke()==true && Plan!.Wait(player,now))
+            {
+                if (Plan.Depart!=null) Status=$"等待返程，预计路程 {Plan.TravelSeconds} 秒，本轮目标提前 {Plan.LeadSeconds} 秒到达。";
+                return;
+            }
+            ClearPlan();
+            Status="准备返回南兔刷新点。";
+            PrepareMount(now);
+        }
+        if (phase==Phase.Lost)
+        {
+            nav.ChooseHome(scatter?.Invoke()==true);
+            PrepareMount(now);
+        }
+        if (phase == Phase.Spawn)
+        {
+            if (now-began>8000)
+            {
+                if (!confirmed && hunt.State==HuntState.Waiting) LostBunny(now);
+                else Stop("未确认本轮新宝箱，已停止。");
+                return;
+            }
+            if (hunt.State != HuntState.Waiting) return;
+            var found=game.Nearby().Where(c => Coffer.Valid(c.Kind) && !existing.Contains(c.Key) &&
+                c.Targetable && Vector3.Distance(c.Position,origin) <= (confirmed ? 10f : 6f)).ToArray();
+            if (found.Length==0) return;
+            if (found.Length>1) { Stop("附近出现多个新宝箱，请手动确认。"); return; }
+            chest=found[0];
+            phase=Phase.Open;
+            Status=$"已找到{chest.Name}财宝箱。";
+        }
+        if (phase is Phase.Open or Phase.Verify or Phase.Approach)
+        {
+            var distance=Vector3.Distance(player,chest.Position);
+            if (inCombat && (phase==Phase.Verify || phase==Phase.Open && distance<=3.8f))
+            {
+                interactionPaused??=now;
+                Status="已接近宝箱，脱战后继续开箱。";
+                return;
+            }
+            if (interactionPaused is { } since)
+            {
+                began+=now-since;
+                if (phase==Phase.Verify) deadline+=now-since;
+                interactionPaused=null;
+            }
+            if (now-began>30000) { Stop("宝箱交互超时，未返回。"); return; }
+            var obj=game.Nearby().FirstOrDefault(c => c.Key==chest.Key && c.Kind==chest.Kind &&
+                Vector3.Distance(c.Position,chest.Position)<1.5f);
+            bool present=obj.Kind!=0;
+            if (phase==Phase.Verify)
+            {
+                if (distance>6) { Stop("角色已离开宝箱，无法核实开箱结果。"); return; }
+                bool paid=previousGil is uint before && game.Gil is uint after && after>before;
+                if (!present || (!obj.Targetable && paid))
+                {
+                    if (missing==0) missing=now;
+                    if (now-missing < (paid?400:1400)) return;
+                    shop=repairEnabled?.Invoke()!=false && repair?.Needed==true;
+                    if (renew?.Invoke(shop,now)==true)
+                    {
+                        Stop("已确认开箱，准备换岛。");
+                        return;
+                    }
+                    nav.ChooseHome(scatter?.Invoke()==true);
+                    timedReturn=pause?.Invoke()==true && !inCombat;
+                    Status=shop ? "开箱完成，装备耐久低于 20%，准备前往修理工。" : $"{chest.Name}财宝箱已开启，准备召唤坐骑。";
+                    if (shop) PrepareMount(now+600);
+                    else GoHome(player,now);
+                    return;
+                }
+                missing=0;
+                if (now<deadline || game.Occupied || !obj.Targetable) return;
+                if (tries>=3) { Stop("开箱未得到确认，未返回。请查看背包和宝箱。"); return; }
+                phase=Phase.Open;
+            }
+            if (!present) { Stop("交互前宝箱已消失，已停止。"); return; }
+            if (phase==Phase.Approach)
+            {
+                if(nav.Active) return;
+                if(distance>3.8f) { Stop("无法走到宝箱附近，已停止。"); return; }
+                phase=Phase.Open;
+                next=now+400;
+                return;
+            }
+            if(game.Occupied || !obj.Targetable || mesh.Busy) return;
+            if(distance>3.8f)
+            {
+                if(distance>25) { Stop("已离开宝箱附近，已停止。"); return; }
+                nav.ApproachChest(chest.Position,player,now);
+                if (!nav.Active) { Stop("无法接近宝箱，请手动开箱。"); return; }
+                phase=Phase.Approach;
+                return;
+            }
+            if (game.Mounted)
+            {
+                if (++dismounts>2) { Stop("无法下坐骑，请手动开箱。"); return; }
+                game.Dismount();
+                next=now+1600;
+                return;
+            }
+            if (++tries>3) { Stop("宝箱不可交互，未返回。"); return; }
+            previousGil=game.Gil;
+            if (!game.Interact(obj)) { next=now+800; return; }
+            deadline=now+3600;
+            phase=Phase.Verify;
+            Status=$"正在确认{chest.Name}财宝箱是否开启…";
+            return;
+        }
+        if (phase==Phase.Repair)
+        {
+            if (inCombat)
+            {
+                interactionPaused??=now;
+                Status="已到修理工附近，脱战后继续修理。";
+                return;
+            }
+            if (interactionPaused is { } since)
+            {
+                repair!.PauseFor(now-since);
+                interactionPaused=null;
+                Status="正在修理当前穿戴的装备。";
+            }
+            var result=repair!.Tick(player,now);
+            if (result==RepairState.Failed) { Stop("未确认装备修理成功，请检查修理窗口或金币。"); return; }
+            if (result==RepairState.Done)
+            {
+                shop=false;
+                reroutes=0;
+                Status="装备已修好，准备返回南兔。";
+                GoHome(player,now);
+            }
+            return;
+        }
+        if (phase==Phase.Mount)
+        {
+            if (!shop && AtHome(player)) { Complete(inCombat); return; }
+            if (now-mountStarted>25000) { Stop("返程前角色或寻路仍忙碌，请手动返回。"); return; }
+            if (mesh.Busy) return;
+            if (!mount!.Ready(now,inCombat)) { Status=mount.Status; return; }
+            Status=lost ? "南兔已消失，准备返回刷新点。" : shop ? "准备前往调查队的修理工。" : mount.Walking ? "无法召唤坐骑，准备步行返回。" : "已骑上坐骑，准备返回南兔刷新点。";
+            phase=Phase.Home;
+            next=now+400;
+            return;
+        }
+        if (phase==Phase.Home)
+        {
+            if (now-mountStarted>30000) { Stop("返程前角色仍忙碌，请手动返回。"); return; }
+            if (game.Occupied || mesh.Busy) return;
+            if (!shop && AtHome(player)) { Complete(inCombat); return; }
+            if (!inCombat && !mount!.Walking && !game.Mounted) { phase=Phase.Mount; return; }
+            if (shop) nav.ToRepair(player,now); else nav.ReturnHome(player,now);
+            if (!nav.Active) { Stop("无法开始返回。"+nav.Status); return; }
+            Status=lost ? "南兔已消失，正在返回刷新点。" : shop ? "正在前往调查队的修理工。" : game.Mounted ? "已开箱，正在骑乘返回南兔刷新点。" : "坐骑不可用，正在步行返回南兔刷新点。";
+            phase=Phase.Return;
+            return;
+        }
+        if (phase==Phase.Return && !nav.Active)
+        {
+            if (shop && Vector3.Distance(player,RepairTrip.Shop)<=4)
+            {
+                phase=Phase.Repair;
+                Status="正在修理当前穿戴的装备。";
+                return;
+            }
+            if (!shop && AtHome(player)) { Complete(inCombat); return; }
+            if ((nav.Stalled || nav.NoRoute) && !mesh.Busy && reroutes++==0)
+            {
+                if (!shop) nav.ChooseHome(false);
+                if (shop) nav.ToRepair(player,now); else nav.ReturnHome(player,now);
+                if (nav.Active) return;
+            }
+            Stop($"{(shop?"前往修理工":"返回")}途中停止。{nav.Status}");
+        }
+    }
+
+    private bool AtHome(Vector3 p) => Vector3.Distance(p,nav.Home)<=6;
+}

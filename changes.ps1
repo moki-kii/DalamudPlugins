@@ -4,6 +4,8 @@ $base=git log -1 --format=%H -- pluginmaster.json
 if (!$base) { throw 'Missing release baseline' }
 $paths=git -c core.quotePath=false diff --ignore-cr-at-eol --no-renames --name-only $base HEAD --
 if ($LASTEXITCODE) { throw 'Cannot inspect changes' }
-foreach ($name in (Get-Content pluginmaster.json -Raw | ConvertFrom-Json).InternalName) {
+$published=(Get-Content pluginmaster.json -Raw | ConvertFrom-Json).InternalName
+foreach ($name in (& "$PSScriptRoot/catalog.ps1")) {
+    if ($name -notin $published) { $name; continue }
     if ($paths -match "^$name/(.+\.(cs|csproj|props|targets|resx)|$name\.json)$") { $name }
 }

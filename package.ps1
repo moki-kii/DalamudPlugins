@@ -1,6 +1,6 @@
 #requires -Version 7.0
 param(
-    [Parameter(Mandatory)][ValidateSet('AutoInspect','AutoLogos','BagBatch','KnockbackGuard','MarketOwner','ScoutBA')][string[]]$Plugin,
+    [Parameter(Mandatory)][string[]]$Plugin,
     [ValidatePattern('^v[0-9]+(\.[0-9]+)+$')][string]$Tag='v0.0',
     [switch]$PrepareRelease
 )
@@ -10,13 +10,15 @@ $sdk="$PSScriptRoot/.tools/dotnet/dotnet.exe"
 if (!(Test-Path $sdk)) { $sdk=(Get-Command dotnet).Source }
 $out=New-Item -ItemType Directory -Force "$PSScriptRoot/dist/releases/$Tag"
 $checks=@()
-$index=Get-Content "$PSScriptRoot/pluginmaster.json" -Raw | ConvertFrom-Json -AsHashtable
+$catalog=@(& "$PSScriptRoot/catalog.ps1")
+$index=@(Get-Content "$PSScriptRoot/pluginmaster.json" -Raw | ConvertFrom-Json -AsHashtable |
+    Where-Object { $_.InternalName -cin $catalog })
 foreach ($name in ($Plugin | Sort-Object -Unique)) {
+    if ($name -cnotin $catalog) { throw "Unknown plugin $name" }
     $project="$PSScriptRoot/$name"
     $tests=if ($name -eq 'AutoLogos') {'Tests'} else {"$name.Tests"}
     $pos=[array]::IndexOf($index.InternalName,$name)
-    if ($pos -lt 0) { throw "Unknown plugin $name" }
-    $old=[version]$index[$pos].AssemblyVersion
+    $old=if ($pos -lt 0) { [version]'0.0.0.0' } else { [version]$index[$pos].AssemblyVersion }
     $csproj="$project/$name.csproj"
     $manifest="$project/$name.json"
     if ($PrepareRelease) {
@@ -36,30 +38,37 @@ foreach ($name in ($Plugin | Sort-Object -Unique)) {
     }
     & $sdk build $project -c Release -p:NuGetAudit=false -p:DebugType=None | Out-Host
     if ($LASTEXITCODE) { throw "$name build failed" }
-    & $sdk run --project "$PSScriptRoot/$tests" -c Release -p:NuGetAudit=false | Out-Host
-    if ($LASTEXITCODE) { throw "$name tests failed" }
+    if ((Test-Path "$PSScriptRoot/$tests") -or $name -notin 'AutoErrand','SpeedUp') {
+        & $sdk run --project "$PSScriptRoot/$tests" -c Release -p:NuGetAudit=false | Out-Host
+        if ($LASTEXITCODE) { throw "$name tests failed" }
+    }
     $bin="$project/bin/Release/net10.0-windows"
     $dll="$bin/$name.dll"
     $json="$bin/$name.json"
     $m=Get-Content $json -Raw | ConvertFrom-Json -AsHashtable
     $assembly=[Reflection.AssemblyName]::GetAssemblyName($dll)
-    if ($assembly.Name -cne $name -or $m.InternalName -cne $name -or
+    if ($m.Author -cne 'moki-kii' -or $assembly.Name -cne $name -or $m.InternalName -cne $name -or
         $assembly.Version.ToString() -ne $m.AssemblyVersion -or $m.DalamudApiLevel -ne 15 -or
         ($PrepareRelease -and $assembly.Version -ne $next)) {
         throw "$name manifest mismatch"
     }
     $zip="$name-$($m.AssemblyVersion).zip"
-    Compress-Archive -LiteralPath $dll,$json -DestinationPath "$out/$zip" -Force
+    $contents=@($dll,$json)
+    if (Test-Path "$project/THIRD-PARTY-NOTICES.txt") { $contents+="$project/THIRD-PARTY-NOTICES.txt" }
+    Compress-Archive -LiteralPath $contents -DestinationPath "$out/$zip" -Force
     $checks+="$((Get-FileHash "$out/$zip").Hash.ToLowerInvariant())  $zip"
     $m.RepoUrl="$repo/tree/main/$name"
     $m.DownloadLinkInstall="$repo/releases/download/$Tag/$zip"
     $m.DownloadLinkUpdate=$m.DownloadLinkInstall
     $m.DownloadLinkTesting=$m.DownloadLinkInstall
     $m.LastUpdate=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds().ToString()
-    $index[$pos]=$m
+    if ($pos -lt 0) { $index+=$m } else { $index[$pos]=$m }
 }
 $checks | Set-Content "$out/SHA256SUMS.txt" -Encoding ascii
 if ($PrepareRelease) {
+    if ($index.Count -ne $catalog.Count -or (Compare-Object $catalog $index.InternalName -CaseSensitive)) {
+        throw 'Incomplete subscription. Include all new plugins in the release.'
+    }
     ConvertTo-Json -InputObject $index -Depth 8 | Set-Content "$PSScriptRoot/pluginmaster.json" -Encoding utf8NoBOM
 }
 Write-Host "Packages: $out"

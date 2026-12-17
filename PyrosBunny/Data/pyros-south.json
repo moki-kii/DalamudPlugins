@@ -1,0 +1,165 @@
+{
+  "territoryId": 795,
+  "fateId": 1407,
+  "fateNameZh": "瞄准珊瑚的幸福兔",
+  "elementalLevel": 35,
+  "coordinateSystem": "World XYZ, Y is elevation",
+  "positions": [
+    {
+      "x": -469.8102,
+      "y": 659.1795,
+      "z": 441.7094
+    },
+    {
+      "x": -464.4484,
+      "y": 660.6446,
+      "z": 419.2033
+    },
+    {
+      "x": -438.3944,
+      "y": 660.7888,
+      "z": 400.7463
+    },
+    {
+      "x": -340.1021,
+      "y": 660.3159,
+      "z": 384.9267
+    },
+    {
+      "x": -198.2953,
+      "y": 757.9987,
+      "z": 477.8044
+    },
+    {
+      "x": -197.1622,
+      "y": 759.5239,
+      "z": 599.0419
+    },
+    {
+      "x": -189.47908,
+      "y": 671.6885,
+      "z": 323.32883
+    },
+    {
+      "x": -150.4335,
+      "y": 762.666,
+      "z": 451.7729
+    },
+    {
+      "x": -105.5926,
+      "y": 762.684,
+      "z": 686.5082
+    },
+    {
+      "x": -38.89164,
+      "y": 769.8203,
+      "z": 504.8099
+    },
+    {
+      "x": -38.375523,
+      "y": 675.38214,
+      "z": 354.2082
+    },
+    {
+      "x": -11.6334,
+      "y": 773.301,
+      "z": 601.2862
+    },
+    {
+      "x": 2.4903228,
+      "y": 764.1788,
+      "z": 411.15732
+    },
+    {
+      "x": 32.1309,
+      "y": 754.25977,
+      "z": 689.94055
+    },
+    {
+      "x": 92.81797,
+      "y": 754.2609,
+      "z": 825.0632
+    },
+    {
+      "x": 146.3309,
+      "y": 752.4515,
+      "z": 756.0107
+    },
+    {
+      "x": 156.9551,
+      "y": 751.1077,
+      "z": 704.1921
+    },
+    {
+      "x": 157.0789,
+      "y": 754.6462,
+      "z": 841.5557
+    },
+    {
+      "x": 184.4552,
+      "y": 747.6003,
+      "z": 617.2846
+    },
+    {
+      "x": 248.7603,
+      "y": 723.1207,
+      "z": 118.5381
+    },
+    {
+      "x": 280.35367,
+      "y": 746.5175,
+      "z": 754.38336
+    },
+    {
+      "x": 293.8393,
+      "y": 739.3859,
+      "z": 531.169
+    },
+    {
+      "x": 310.4404,
+      "y": 742.014,
+      "z": 567.1605
+    },
+    {
+      "x": 367.9469,
+      "y": 744.048,
+      "z": 639.2587
+    },
+    {
+      "x": 371.0945,
+      "y": 737.926,
+      "z": 491.7239
+    },
+    {
+      "x": 378.1241,
+      "y": 724.9152,
+      "z": 287.1851
+    },
+    {
+      "x": 432.9954,
+      "y": 731.984,
+      "z": 568.7686
+    },
+    {
+      "x": 448.9699,
+      "y": 725.0576,
+      "z": 457.0699
+    },
+    {
+      "x": 460.4148,
+      "y": 723.1206,
+      "z": 311.0332
+    },
+    {
+      "x": 469.0294,
+      "y": 726.3409,
+      "z": 535.0562
+    }
+  ],
+  "source": {
+    "name": "Eureka Linker",
+    "url": "https://github.com/Infiziert90/EurekaTrackerAutoPopper/blob/cf2609f2c6f5a8933d5b10073d5dd26e1d1ddab9/EurekaTrackerAutoPopper/BunnyChests.cs",
+    "license": "MIT",
+    "licenseText": "MIT License\n\nCopyright (c) 2023 Infi <infiziert@protonmail.ch>\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE."
+  }
+}

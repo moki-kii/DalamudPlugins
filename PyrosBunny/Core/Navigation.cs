@@ -1,0 +1,354 @@
+using System.Numerics;
+
+namespace PyrosBunny.Core;
+
+internal interface INavmesh
+{
+    Vector3? Project(Vector3 point);
+    // A jump can land on a disconnected polygon. Ordinary paths still require reachable ground.
+    Vector3? ProjectLanding(Vector3 point) => Project(point);
+    bool Available { get; }
+    bool Ready { get; }
+    bool Busy { get; }
+    bool MovementAllowed { get; }
+    Task<List<Vector3>> Find(Vector3 from, Vector3 to, CancellationToken token);
+    void Move(List<Vector3> path);
+    List<Vector3> Waypoints();
+    void Stop();
+}
+
+// All state changes and IPC calls happen on the framework thread. A path query
+// cannot initiate movement itself, even if it completes after Stop or Dispose.
+internal sealed partial class Navigation(Hunt hunt, INavmesh mesh, Func<bool>? jump = null,
+    Func<bool>? jumpBlocked = null)
+{
+    private Task<List<Vector3>>? pending;
+    private CancellationTokenSource? cancel;
+    private Vector3 start;
+    private Vector3 lastPosition;
+    private Vector3? endpoint;
+    private long started;
+    private long lastMotion;
+    private const float ProgressDistance = 1.5f;
+    private const int StallJumpMs = 3000, LandingWaitMs = 1300;
+    private Vector3? jumpOrigin;
+    private long? retryAfter;
+    private bool blocked;
+    public Location? Target { get; private set; }
+    public bool NoRoute { get; private set; }
+    public bool Stalled { get; private set; }
+    public bool IsMoving => endpoint != null && retryAfter == null && Active && leg is not (Leg.Cross or Leg.Descend);
+    private string? postLabel;
+    private bool probe;
+    private string Label(Location point) => postLabel ?? (probe ? "测量点" : $"#{point.Number:00}");
+    public bool Active => Target.HasValue;
+    public bool Auto { get; private set; }
+    public string Status { get; private set; } = "";
+    public string Service { get; private set; } = "正在检查 vnavmesh";
+    public bool CanAutoStart
+    {
+        get
+        {
+            try { return !Active && Unavailable()==null && !mesh.Busy; }
+            catch (Exception) { return false; }
+        }
+    }
+    private long nextProbe;
+
+    public void SetAuto(bool enabled)
+    {
+        Auto = enabled;
+        if (!enabled && Active) Stop();
+    }
+
+    public void Clear()
+    {
+        Stop("");
+        jumpOrigin = null;
+        nextProbe = 0;
+    }
+
+    public void Observe(Observation observation)
+    {
+        var result = hunt.Observe(observation);
+        if (result == Result.Conflict)
+        {
+            Stop("测量冲突，已暂停寻路。");
+            return;
+        }
+        if (result != Result.Accepted) return;
+        var candidates = hunt.Locator.Candidates;
+        if (Target is { } current && !candidates.Contains(current))
+            Stop("原目标已排除。");
+        if (Auto && !Active && candidates.Count == 1)
+            Start(candidates[0], observation.Origin, observation.Milliseconds);
+    }
+
+    public void Go(Vector3 player, long now)
+    {
+        if (Active) return;
+        if (hunt.State == HuntState.South && hunt.Locator.Candidates.Count == 1)
+            Start(hunt.Locator.Candidates[0], player, now);
+        else Status = "尚未确定唯一候选，请继续测量或点选目标。";
+    }
+
+    public void Start(Location point, Vector3 player, long now) => Begin(point, player, now, false);
+
+    public void StartProbe(Vector3 point, Vector3 player, long now) => Begin(new(0, point), player, now, true);
+
+    public void ApproachChest(Vector3 point, Vector3 player, long now) =>
+        Begin(new(0,point),player,now,true,"本轮宝箱");
+
+    private bool ProbeRoute => probe && postLabel==null && leg==Leg.Direct;
+    private const string DefenseLabel="出发前的敌怪";
+    public bool Defending => Active && postLabel==DefenseLabel;
+    public void Intercept(Vector3 point,Vector3 player,long now) =>
+        Begin(new(0,point),player,now,true,DefenseLabel);
+
+    public bool Fighting => Active && postLabel=="南兔事件目标";
+    public void Engage(Vector3 point, Vector3 player, long now) =>
+        Begin(new(0,point),player,now,true,"南兔事件目标");
+
+    public Vector3 Home { get; private set; }=Hunt.ReturnCenter;
+    public bool GroundReady => mesh.Available && mesh.Ready && mesh.MovementAllowed;
+    public Vector3? CombatGround(Vector3 point)
+    {
+        if (mesh.Project(point) is not { } g || Vector3.DistanceSquared(g,point)>9 ||
+            Vector3.DistanceSquared(g,Hunt.SouthSpawn)>75*75) return null;
+        return g;
+    }
+
+    public void ChooseHome(bool scatter)
+    {
+        Home=Hunt.ReturnCenter;
+        if (!scatter) return;
+        for (int i=0;i<6;i++)
+        {
+            var a=Random.Shared.NextSingle()*MathF.Tau;
+            var p=Hunt.ReturnCenter+new Vector3(MathF.Cos(a),0,MathF.Sin(a))*Random.Shared.Next(7,19);
+            if (mesh.Project(p) is { } g && Vector3.DistanceSquared(p,g)<16 &&
+                Math.Abs(g.Y-Hunt.ReturnCenter.Y)<4 && Vector3.Distance(g,Hunt.ReturnCenter)<=20)
+            { Home=g; break; }
+        }
+    }
+
+    public void ReturnHome(Vector3 player, long now) =>
+        Begin(new(0,Home),player,now,true,"南兔刷新点");
+
+    public void ToMixer(Vector3 player,long now) =>
+        Begin(new(0,LogosRun.Mixer),player,now,true,"文理融合器");
+
+    public void ToRepair(Vector3 player,long now) =>
+        Begin(new(0,RepairTrip.Shop),player,now,true,"调查队修理工");
+
+    private void Begin(Location point, Vector3 player, long now, bool isProbe, string? after = null)
+    {
+        if (Active) return;
+        NoRoute = Stalled = bypassed = false;
+        leg = Leg.Direct;
+        postLabel = after;
+        probe = isProbe;
+        bool valid = after==DefenseLabel ? hunt.State==HuntState.South && hunt.Warning==null :
+            after != null ? hunt.State == HuntState.Waiting :
+            hunt.State == HuntState.South && hunt.Locator.Samples.Count > 0 && hunt.Warning == null &&
+            (probe || hunt.Locator.Candidates.Contains(point));
+        if (!valid ||
+            !float.IsFinite(point.World.LengthSquared()) || point.World.Z <= 0)
+        { Status = "请先确认南兔状态并消除测量冲突。"; return; }
+        if (blocked) { Status = "切换场景或角色无法移动。"; return; }
+        if (Arrived(player, point.World)) { Status = "已在目标附近，请使用胡萝卜。"; return; }
+        try
+        {
+            if (Unavailable() is { } error) { Status = error; return; }
+            if (mesh.Busy) { Status = "vnavmesh 正在执行其他任务，请稍后重试。"; return; }
+            Target = point;
+            start = player;
+            started = now;
+            if (after is "南兔刷新点" or "调查队修理工" && BeginDescent(player,now)) return;
+            if (HomeRoute && NearSnow(player)) { BypassSnow(player,now); return; }
+            if (IsNine(point))
+            {
+                if (OnNinth(player)) RouteLeg(player,point.World,Leg.Finish,now);
+                else BeginLedge(player,now);
+                return;
+            }
+            if (IsEighteen(point) && !OnEighteen(player))
+            {
+                RouteLeg(player,Step18,Leg.Step18,now);
+                return;
+            }
+            cancel = new();
+            pending = mesh.Find(player, point.World, cancel.Token);
+            Status = $"正在规划到{Label(point)}的地面路线…";
+        }
+        catch (Exception) { Stop("无法请求路线，请检查 vnavmesh。"); }
+    }
+
+    private string? Unavailable() =>
+        !mesh.Available ? "vnavmesh 未启用或接口不兼容" :
+        !mesh.Ready ? "vnavmesh 正在等待地图网格" :
+        !mesh.MovementAllowed ? "vnavmesh 未允许移动" : null;
+
+    public static bool Arrived(Vector3 a, Vector3 b) =>
+        Locator.Horizontal(a - b) <= 2.5f && Math.Abs(a.Y - b.Y) <= 3f;
+
+    public void Tick(Vector3 player, bool unsafeToMove, long now)
+    {
+        blocked = unsafeToMove;
+        // Preserve the one-jump limit across automatic route restarts at the same obstacle.
+        if (jumpOrigin is { } origin && Locator.Horizontal(player-origin)>=ProgressDistance)
+        {
+            jumpOrigin=null;
+            retryAfter=null;
+        }
+        if (hunt.State == HuntState.Outside && !Active) return;
+        try
+        {
+            if (now >= nextProbe)
+            {
+                nextProbe = now + 1500;
+                Service = Unavailable() ?? "vnavmesh 已就绪";
+            }
+            if (Target is not { } target) return;
+            if (postLabel != null && !Defending ? hunt.State != HuntState.Waiting :
+                hunt.State != HuntState.South || hunt.Warning != null || (!probe && !hunt.Locator.Candidates.Contains(target)))
+            { Stop("目标已失效。"); return; }
+            if (blocked) { Stop("角色状态改变，已停止寻路。"); return; }
+            if (Unavailable() is { } error) { Stop(error); return; }
+            if (leg!=Leg.Direct && TickLedge(player,now)) return;
+            if (Arrived(player, target.World)) { Stop(postLabel == null ? "已到目标附近，请使用胡萝卜。" : $"已到达{postLabel}。"); return; }
+            if (pending != null)
+            {
+                if (now - started > 20000) { Stop("规划超时，请稍后重试。"); return; }
+                if (!pending.IsCompleted) return;
+                if (pending.IsCanceled) { Stop("路线请求已取消。"); return; }
+                if (pending.IsFaulted) _=pending.Exception;
+                var path = pending.IsCompletedSuccessfully ? pending.Result : null;
+                pending = null;
+                cancel?.Dispose();
+                cancel = null;
+                if (Vector3.Distance(start, player) > 5) { Stop("起点已变化，请站定后重试。"); return; }
+                if (mesh.Busy) { Stop("其他插件正在寻路，本次未出发。"); return; }
+                if (path != null && path.Any(p => !float.IsFinite(p.LengthSquared())))
+                { Stop("路线含无效坐标，已停止。"); return; }
+                var requested = LegDestination(target);
+                var gap = path is { Count: >0 } ? Vector3.Distance(path[^1],requested) : float.PositiveInfinity;
+                // The IPC also returns paths that end on the last reachable polygon.
+                // A survey stop must satisfy the same tolerance used on arrival.
+                if (path is not { Count: >0 } || (ProbeRoute ? !Arrived(path[^1],requested) :
+                    gap > (leg!=Leg.Direct ? 1.2f : IsEight(target) ? 2.5f : 5f)))
+                {
+                    if (leg==Leg.Direct && IsEight(target))
+                    {
+                        RouteLeg(player,EightBase,Leg.Eight,now);
+                        return;
+                    }
+                    NoRoute = leg==Leg.Direct;
+                    Stop(leg==Leg.Direct ? "没有到达目标的完整路线，请手动接近。" : $"{LegName(target)}不可达，请手动接近。");
+                    return;
+                }
+                if (leg is Leg.SnowWest or Leg.SnowNorth && !NearSnow(player) && CrossesSnow(player,path))
+                {
+                    Stop("绕行路线仍经过石沿，请检查网格。");
+                    return;
+                }
+                if (HomeRoute && CrossesSnow(player,path))
+                {
+                    BypassSnow(player,now);
+                    return;
+                }
+                endpoint = path[^1];
+                mesh.Move(path);
+                lastPosition = player;
+                lastMotion = now;
+                Status = $"正在前往{LegName(target)}";
+                return;
+            }
+
+            var current = mesh.Waypoints();
+            if (current.Count == 0 || !Owns(current))
+            {
+                // Only recover a completed short probe, never an unrelated takeover.
+                NoRoute = ProbeRoute && current.Count==0 && !mesh.Busy && endpoint is { } end &&
+                          Arrived(player,end) && Vector3.Distance(player,target.World)<=5;
+                endpoint = null;
+                Stop(current.Count == 0 ? "路线已结束，请确认距离。" : "路线已由其他任务接管。");
+                return;
+            }
+            // Vertical motion from an in-place jump is not progress along the route.
+            if (Locator.Horizontal(player-lastPosition) >= ProgressDistance)
+            { lastPosition = player; lastMotion = now; retryAfter=null; }
+            if (HomeRoute && !bypassed && now-lastMotion>2400 && NearSnow(player))
+            {
+                if (ReleaseLeg()) BypassSnow(player,now);
+                return;
+            }
+            if (now - lastMotion > 10000 || now - started > 300000)
+            { Stalled = now - lastMotion > 10000; Stop("移动停滞或超时，请检查地形后重试。"); return; }
+            if (now-lastMotion>=StallJumpMs && RecoverStall(player,target,now)) return;
+            var remaining = Locator.Horizontal((endpoint ?? target.World) - player);
+            Status = $"前往{LegName(target)}  ·  直线 {remaining:F0} 码";
+        }
+        catch (Exception)
+        {
+            Service = "vnavmesh 接口暂不可用";
+            if (Active) Stop(Service);
+        }
+    }
+
+    private Vector3 LegDestination(Location target) => leg switch
+    {
+        Leg.Lip=>Lip, Leg.Takeoff=>Takeoff, Leg.Eight=>EightBase, Leg.Step18=>Step18,
+        Leg.SnowWest=>SnowWest, Leg.SnowNorth=>SnowNorth, _=>target.World
+    };
+
+    // Only called while our own ground path is active. Keep forward movement through
+    // the jump. If we remain stuck, query the same leg from the landing position once.
+    private bool RecoverStall(Vector3 player,Location target,long now)
+    {
+        if (jump==null || jumpOrigin.HasValue && !retryAfter.HasValue) return false;
+        if (retryAfter is { } due)
+        {
+            if (now<due || jumpBlocked?.Invoke()==true) return true;
+            retryAfter=null;
+            if (!ReleaseLeg()) return true;
+            RouteLeg(player,LegDestination(target),leg,now);
+            if (pending!=null) Status=$"移动仍停滞，正在重新规划到{LegName(target)}的路线。";
+            return true;
+        }
+        if (jumpBlocked?.Invoke()==true) return false;
+        jumpOrigin=lastPosition=player;
+        var sent=jump();
+        retryAfter=now+(sent ? LandingWaitMs : 0);
+        Status=sent ? "移动停滞 3 秒，尝试向前跳跃一次。" : "跳跃不可用，准备重新规划路线。";
+        return true;
+    }
+
+    // Path.Stop is global. Never issue it for a pending query or a different destination.
+    private bool Owns(List<Vector3> path) => endpoint is { } end && path.Count > 0 &&
+                                            Vector3.DistanceSquared(end, path[^1]) < 0.25f;
+
+    public void Stop(string reason = "已停止寻路。")
+    {
+        Status = reason;
+        retryAfter = null;
+        leg = Leg.Direct;
+        Target = null;
+        if (pending is { } request)
+            _ = request.ContinueWith(t => { _ = t.Exception; }, CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        pending = null;
+        try
+        {
+            cancel?.Cancel();
+            if (endpoint != null && Owns(mesh.Waypoints())) mesh.Stop();
+        }
+        catch (Exception) { Status = "无法确认停止，请在 vnavmesh 中手动停止。"; }
+        finally
+        {
+            endpoint = null;
+            cancel?.Dispose();
+            cancel = null;
+        }
+    }
+}

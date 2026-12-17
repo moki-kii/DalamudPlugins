@@ -1,0 +1,20 @@
+{
+  "Author": "moki-kii",
+  "Name": "SpeedUp",
+  "InternalName": "SpeedUp",
+  "AssemblyVersion": "0.3.0.0",
+  "Description": "玩家移动速度插件（Hook 版）：Hook 游戏内的移速倍率计算函数，在游戏自身的移速倍率上再乘配置倍率，不写入游戏内存，坐骑、冲刺等其他倍率会保留；支持按住自定义热键加速，也可开启“不按键也加速”常驻加速，两种方式共用同一套附近玩家检测与倍率设置；松开按键或附近出现其他玩家时自动恢复正常速度，自己的小队队员不计入附近玩家。Hook 签名随游戏版本变化，更新后需重新校准。",
+  "ApplicableVersion": "any",
+  "Tags": [
+    "speed",
+    "movement",
+    "utility"
+  ],
+  "DalamudApiLevel": 15,
+  "LoadRequiredState": 0,
+  "LoadSync": false,
+  "CanUnloadAsync": false,
+  "LoadPriority": 0,
+  "Punchline": "加快玩家移动速度（Hook 版）",
+  "AcceptsFeedback": true
+}
