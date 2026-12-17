@@ -1,6 +1,6 @@
 [
   {
-    "Author": "AutoInspect",
+    "Author": "moki-kii",
     "Name": "连续鉴定与开箱",
     "InternalName": "AutoInspect",
     "AssemblyVersion": "1.3.1.0",
@@ -21,7 +21,7 @@
     "LastUpdate": "1797505159"
   },
   {
-    "Author": "AutoLogos",
+    "Author": "moki-kii",
     "Name": "文理自动融合",
     "InternalName": "AutoLogos",
     "AssemblyVersion": "1.1.0.0",
@@ -41,7 +41,7 @@
     "LastUpdate": "1797505162"
   },
   {
-    "Author": "BagBatch",
+    "Author": "moki-kii",
     "Name": "背包框选助手",
     "InternalName": "BagBatch",
     "AssemblyVersion": "1.3.2.0",
@@ -61,7 +61,7 @@
     "LastUpdate": "1797505165"
   },
   {
-    "Author": "KnockbackGuard",
+    "Author": "moki-kii",
     "Name": "稳如磐石",
     "InternalName": "KnockbackGuard",
     "AssemblyVersion": "1.0.0.0",
@@ -82,7 +82,7 @@
     "LastUpdate": "1797505169"
   },
   {
-    "Author": "MarketOwner",
+    "Author": "moki-kii",
     "Name": "市场雇员署名",
     "InternalName": "MarketOwner",
     "AssemblyVersion": "0.5.0.0",
@@ -99,7 +99,7 @@
   {
     "InternalName": "ScoutBA",
     "Name": "兵武塔工兵助手",
-    "Author": "ScoutBA",
+    "Author": "moki-kii",
     "AssemblyVersion": "1.6.7.0",
     "DalamudApiLevel": 15,
     "ApplicableVersion": "any",
