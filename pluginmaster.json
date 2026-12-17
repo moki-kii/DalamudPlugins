@@ -82,21 +82,6 @@
     "LastUpdate": "1797505169"
   },
   {
-    "Author": "moki-kii",
-    "Name": "市场雇员署名",
-    "InternalName": "MarketOwner",
-    "AssemblyVersion": "0.5.0.0",
-    "DalamudApiLevel": 15,
-    "ApplicableVersion": "any",
-    "Punchline": "在市场雇员名后显示角色名和市场所在世界。",
-    "Description": "输入 /mowner 打开状态窗口。打开市场板商品列表，悬停挂单可尝试查询角色名。本人使用所属世界，其他角色的世界名取自当前市场。无法识别时保留原名。",
-    "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/MarketOwner",
-    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v2026.12.17/MarketOwner-0.5.0.0.zip",
-    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v2026.12.17/MarketOwner-0.5.0.0.zip",
-    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v2026.12.17/MarketOwner-0.5.0.0.zip",
-    "LastUpdate": "1797505172"
-  },
-  {
     "InternalName": "ScoutBA",
     "Name": "兵武塔工兵助手",
     "Author": "moki-kii",
@@ -110,5 +95,75 @@
     "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50039752905.1/ScoutBA-1.6.8.0.zip",
     "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50039752905.1/ScoutBA-1.6.8.0.zip",
     "LastUpdate": "1797506098"
+  },
+  {
+    "Author": "moki-kii",
+    "Name": "AutoErrand",
+    "InternalName": "AutoErrand",
+    "AssemblyVersion": "0.2.2.0",
+    "Description": "默认会自动重派雇员委托、交付装备（含 HQ）。首次使用前用 /autoerrand 检查交付筛选及军票兑换设置。",
+    "ApplicableVersion": "any",
+    "Tags": [
+      "retainer",
+      "gc",
+      "automation"
+    ],
+    "DalamudApiLevel": 15,
+    "LoadRequiredState": 0,
+    "LoadSync": false,
+    "CanUnloadAsync": false,
+    "LoadPriority": 0,
+    "Punchline": "自动收雇员、自动交军票",
+    "AcceptsFeedback": true,
+    "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/AutoErrand",
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50042616519.1/AutoErrand-0.2.2.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50042616519.1/AutoErrand-0.2.2.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50042616519.1/AutoErrand-0.2.2.0.zip",
+    "LastUpdate": "1797507082"
+  },
+  {
+    "Author": "moki-kii",
+    "Name": "涌火南兔寻宝",
+    "InternalName": "PyrosBunny",
+    "AssemblyVersion": "0.12.6.0",
+    "DalamudApiLevel": 15,
+    "ApplicableVersion": "any",
+    "Punchline": "根据幸运胡萝卜的国服提示定位涌火之地南部宝箱。",
+    "Description": "在涌火之地输入 /tz loop，本次自动参加南兔 FATE、骑乘寻宝、开箱并返回等下一轮。换岛阈值、重进后的文理和定时返程均可设置。/tz renew 立即退岛重进一次。只想拿兔后自动寻宝可用 /tz on。/tz mode 1 至 4 切换手动、内置、BossMod、其他输出档。自动移动需要 vnavmesh，/tz stop 全部停止。",
+    "Tags": [
+      "优雷卡",
+      "幸福兔",
+      "涌火之地"
+    ],
+    "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/PyrosBunny",
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50042616519.1/PyrosBunny-0.12.6.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50042616519.1/PyrosBunny-0.12.6.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50042616519.1/PyrosBunny-0.12.6.0.zip",
+    "LastUpdate": "1797507089"
+  },
+  {
+    "Author": "moki-kii",
+    "Name": "SpeedUp",
+    "InternalName": "SpeedUp",
+    "AssemblyVersion": "0.3.0.0",
+    "Description": "玩家移动速度插件（Hook 版）：Hook 游戏内的移速倍率计算函数，在游戏自身的移速倍率上再乘配置倍率，不写入游戏内存，坐骑、冲刺等其他倍率会保留；支持按住自定义热键加速，也可开启“不按键也加速”常驻加速，两种方式共用同一套附近玩家检测与倍率设置；松开按键或附近出现其他玩家时自动恢复正常速度，自己的小队队员不计入附近玩家。Hook 签名随游戏版本变化，更新后需重新校准。",
+    "ApplicableVersion": "any",
+    "Tags": [
+      "speed",
+      "movement",
+      "utility"
+    ],
+    "DalamudApiLevel": 15,
+    "LoadRequiredState": 0,
+    "LoadSync": false,
+    "CanUnloadAsync": false,
+    "LoadPriority": 0,
+    "Punchline": "加快玩家移动速度（Hook 版）",
+    "AcceptsFeedback": true,
+    "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/SpeedUp",
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50042616519.1/SpeedUp-0.3.0.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50042616519.1/SpeedUp-0.3.0.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50042616519.1/SpeedUp-0.3.0.0.zip",
+    "LastUpdate": "1797507091"
   }
 ]
