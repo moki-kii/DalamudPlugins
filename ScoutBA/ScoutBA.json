@@ -1,0 +1,7 @@
+{
+ "InternalName":"ScoutBA", "Name":"兵武塔工兵助手", "Author":"ScoutBA",
+ "AssemblyVersion":"1.6.7.0", "DalamudApiLevel":15, "ApplicableVersion":"any",
+ "Punchline":"地面候选雷点、文理探景记录与兵武小怪感知范围。",
+ "Description":"进入兵武塔自动绘制并扫描一查宝箱。/scoutba 打开设置，/scoutba practice 进入塔外练习。"
+}
+

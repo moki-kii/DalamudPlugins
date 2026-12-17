@@ -1,0 +1,11 @@
+{
+  "Author": "BagBatch",
+  "Name": "背包框选助手",
+  "InternalName": "BagBatch",
+  "AssemblyVersion": "1.3.2.0",
+  "DalamudApiLevel": 15,
+  "ApplicableVersion": "any",
+  "Punchline": "框选普通背包中的物品，核对清单后整组丢弃、出售给 NPC 或委托雇员出售。",
+  "Description": "打开原生背包，点旁边的框选按钮，左键拖选，Ctrl 追加，右键移除。NPC 出售请开普通商店，委托雇员出售请开雇员道具管理。/bagbatch stop 停止。",
+  "Tags": ["背包","出售","丢弃"]
+}

@@ -1,0 +1,191 @@
+using AutoInspect;
+
+int checks = 0;
+void Check(bool condition)
+{
+    checks++;
+    if (!condition) throw new Exception($"Failed assertion {checks}");
+}
+var ids = Enumerable.Range(1, 60000).Select(x => (uint)x).Where(Batch.Supported).ToArray();
+Check(ids.Length == 54 && ids.Count(Batch.Box) == 9);
+var b = new Batch();
+b.Start(17341, 0);
+Check(!b.Running);
+foreach (var id in ids)
+{
+    b.Start(id, 0);
+    Frame frame = new(1, 3, true, false, false);
+    Check(b.Tick(frame, 0) == Step.Select);
+    Check(b.Tick(frame, 500) == Step.Wait);
+    var prompt = frame with { Prompt = true };
+    Check(b.Tick(prompt, 600) == Step.Confirm);
+    Check(b.Tick(prompt, 1200) == Step.Wait);
+    var result = frame with { Result = true };
+    Check(b.Tick(result, 1500) == Step.Wait);
+    result = result with { Stock = 2 };
+    Check(b.Tick(result, 1600) == Step.CloseResult);
+    Check(b.Tick(result, 2400) == Step.Wait && b.Done == 1);
+    frame = frame with { Stock = 2 };
+    Check(b.Tick(frame, 2500) == Step.Select);
+    Check(b.Tick(result with { Free = 0, Stock = 1 }, 3200) == Step.CloseResult);
+    Check(b.Tick(frame with { Free = 0, Stock = 1 }, 3900) == (Batch.Box(id) ? Step.Wait : Step.Select));
+    Check(b.Running != Batch.Box(id));
+    b.Stop("取消");
+    Check(b.Tick(prompt, 4600) == Step.Wait);
+}
+Frame f = new(1, 2, true, false, false);
+foreach (var blocked in new[] { f with { Free = -1 }, f with { Free = 0 }, f with { Stock = 0 },
+    f with { Prompt = true }, f with { Result = true } })
+{
+    b.Start(31357, 0);
+    Check(b.Tick(blocked, 0) == Step.Wait && !b.Running);
+}
+b.Start(33797, 0);
+Check(b.Tick(f, 0) == Step.Select);
+Check(b.Tick(f with { Free = 0, Prompt = true }, 550) == Step.Wait && !b.Running);
+b.Start(22508, 0);
+Check(b.Tick(f, 0) == Step.Select);
+Check(b.Tick(f, 16000) == Step.Wait && !b.Running);
+b.Start(24007, 0);
+Check(b.Tick(f, 0) == Step.Select);
+Check(b.Tick(f with { Stock = 0 }, 600) == Step.Wait && !b.Running);
+foreach (uint id in ids)
+{
+    b.Start(id, 0);
+    var current = new Frame(1, 16, true, false, false, true);
+    Check(b.Tick(current, 0) == Step.Select);
+    current = current with { Prompt = true };
+    Check(b.Tick(current with { PromptReady = false }, 8) == Step.Wait);
+    if (Batch.Box(id))
+    {
+        Check(b.Tick(current, 16) == Step.Confirm);
+        Check(b.Tick(current, 17) == Step.Wait);
+        current = current with { Result = true, Prompt = false, Stock = 15, FrameNumber = 2, Generation = 1 };
+        Check(b.Tick(current, 50) == Step.Wait);
+        Check(b.Tick(current, 51) == Step.Wait);
+        Check(b.Tick(current with { FrameNumber = 3 }, 58) == Step.Repeat);
+        Check(b.Initial == 16 && b.Remaining == 15);
+        Check(b.Tick(current with { FrameNumber = 4, Stock = 14 }, 90) == Step.Wait);
+        current = current with { Generation = 2, FrameNumber = 5, Stock = 14 };
+        Check(b.Tick(current, 100) == Step.Wait);
+        current = current with { FrameNumber = 6, Free = 0 };
+        Check(b.Tick(current, 108) == Step.CloseResult);
+        Check(b.Done == 2 && b.SteadyRate == 20);
+        Check(b.Tick(current with { Result = false }, 109) == Step.Wait && !b.Running);
+        Check(b.Status == "普通背包已满");
+    }
+    else
+    {
+        Check(b.Tick(current, 16) == Step.Confirm);
+        current = current with { Result = true, Prompt = false, Ready = false };
+        for (int i = 1; i <= 16; i++)
+        {
+            current = current with { Stock = 16 - i };
+            if (i > 1) Check(b.Tick(current, i * 62 - 8) == Step.Wait);
+            current = current with { Generation = i };
+            Check(b.Tick(current, i * 62) == (i == 16 ? Step.CloseResult : Step.Repeat));
+            Check(b.Tick(current, i * 62 + 8) == Step.Wait && b.Done == i);
+        }
+        Check(b.Rate > 16 && b.Rate < 16.2);
+        Check(b.Tick(current with { Result = false }, 1000) == Step.Wait && !b.Running);
+    }
+    b.Stop("停止");
+}
+var t = new Timing();
+t.Start();
+t.Submit(7, 100);
+t.Inventory(7, 105);
+t.Inventory(6, 170);
+t.Inventory(6, 200);
+t.Result(212);
+t.Result(221);
+t.Complete(Step.Repeat, 6, 225);
+Check(t.Repeats == 1 && t.Fallbacks == 0 && t.Summary.Contains("扣减 70") &&
+    t.Summary.Contains("结果 112") && t.Summary.Contains("处理 125"));
+t.Submit(6, 226);
+t.Result(250);
+t.Inventory(5, 270);
+t.Complete(Step.CloseResult, 5, 271);
+Check(t.Fallbacks == 1 && t.Summary.Contains("结果 24"));
+t.End();
+Check(!t.Active);
+t.Start();
+Check(t.Active && t.Repeats == 0 && t.Fallbacks == 0);
+b.Start(24007, 0);
+Check(b.Tick(f, 0) == Step.Select);
+Check(b.Tick(f with { Prompt = true }, 0) == Step.Confirm);
+var rapid = new Frame(0, 1, false, false, true, true, 100);
+Check(b.Tick(rapid, 476) == Step.Repeat);
+Check(b.Tick(rapid, 476) == Step.Wait);
+Check(b.Tick(rapid with { Generation = 101 }, 477) == Step.Wait);
+Check(b.Tick(rapid with { Generation = 101, Stock = 0 }, 478) == Step.CloseResult);
+Check(b.Tick(rapid with { Generation = 101, Stock = 0 }, 478) == Step.Wait && b.Done == 2);
+Check(b.Tick(rapid with { Result = false, Stock = 0 }, 479) == Step.Wait && !b.Running);
+// Replay a full bag's worth of rewards, including stacks and delayed arrivals.
+foreach (var box in ids.Where(Batch.Box))
+{
+    foreach (var empty in new[] { 1, 2, 35, 139 })
+    {
+        b.Start(box, 0);
+        var state = new Frame(empty, 400, true, false, false, true);
+        Check(b.Tick(state, 0) == Step.Select);
+        Check(b.Tick(state with { Prompt = true }, 1) == Step.Confirm);
+        int left = empty;
+        long tick = 2;
+        for (int i = 1; left > 0; i++)
+        {
+            state = state with { Stock = 400 - i, Result = true, FrameNumber = tick };
+            if (i > 1) Check(b.Tick(state, tick++) == Step.Wait);
+            if (i % 2 == 0) left--;
+            state = state with { Generation = i, Free = left, FrameNumber = tick };
+            if (left == 1)
+            {
+                Check(b.Tick(state, tick++) == Step.Wait);
+                state = state with { FrameNumber = tick };
+            }
+            Check(b.Tick(state, tick++) == (left == 0 ? Step.CloseResult : Step.Repeat));
+            Check(b.Done == i);
+            Check(b.Tick(state, tick++) == Step.Wait);
+        }
+        Check(b.Tick(state with { Result = false }, tick) == Step.Wait && !b.Running);
+        Check(b.Done == empty * 2);
+    }
+    b.Start(box, 0);
+    Check(b.Tick(f with { Free = 2 }, 0) == Step.Select);
+    Check(b.Tick(f with { Free = 2, Prompt = true }, 1) == Step.Confirm);
+    Check(b.Tick(f with { Free = 2, Stock = 1, Result = true, CanRepeat = true }, 2) == Step.Repeat);
+    Check(b.Tick(f with { Free = 2, Stock = 0, Result = true, CanRepeat = true, Generation = 1 }, 3) == Step.CloseResult);
+    Check(b.Tick(f with { Stock = 0 }, 4) == Step.Wait && !b.Running);
+    b.Start(box, 0);
+    Check(b.Tick(f, 0) == Step.Select);
+    Check(b.Tick(f with { Prompt = true }, 1) == Step.Confirm);
+    Check(b.Tick(rapid with { Free = 1 }, 2) == Step.Wait);
+    b.Stop("停止");
+    Check(b.Tick(rapid with { FrameNumber = 1, Free = 1 }, 3) == Step.Wait && b.Done == 0);
+}
+t.Start(827);
+Check(t.Territory == 827 && t.Averages == "samples=0");
+t.Submit(6, 0);
+t.Inventory(5, 1000);
+t.Result(1100);
+t.Complete(Step.Repeat, 5, 1120);
+Check(t.Averages == "samples=0");
+t.Submit(5, 1120);
+t.Inventory(4, 1200);
+t.Result(1220);
+t.Complete(Step.Repeat, 4, 1250);
+t.Submit(4, 1250);
+t.Result(1330);
+t.Inventory(3, 1350);
+t.Complete(Step.Repeat, 3, 1360);
+Check(t.Averages.Contains("samples=2 stockMs=90") && t.Averages.Contains("resultMs=90") && t.Averages.Contains("afterBothMs=20"));
+t.Submit(3, 1360);
+t.Inventory(2, 1470);
+t.Complete(Step.CloseResult, 2, 1490);
+Check(t.Averages.StartsWith("samples=2 "));
+t.Start(732);
+Check(t.Territory == 732 && t.Averages == "samples=0");
+Console.WriteLine($"PASS {checks} checks / {ids.Length} items");
+
+
+

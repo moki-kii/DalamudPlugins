@@ -1,0 +1,11 @@
+{
+  "Author": "AutoLogos",
+  "Name": "文理自动融合",
+  "InternalName": "AutoLogos",
+  "AssemblyVersion": "1.1.0.0",
+  "DalamudApiLevel": 15,
+  "ApplicableVersion": "any",
+  "Punchline": "收藏常用文理组合，自选碎晶配方，失败后自动重试。",
+  "Description": "打开优雷卡文理融合器时自动显示。可分别为星极、灵极选择配方并保存收藏。确认后自动融合，手选配方不会被替换。可用 /autologos 重新打开面板，/autologos stop 停止。",
+  "Tags": ["优雷卡", "文理", "Eureka"]
+}

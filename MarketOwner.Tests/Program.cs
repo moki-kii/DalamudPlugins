@@ -1,0 +1,23 @@
+using System;
+using MarketOwner;
+var a = new ListingKey(11, 22, 33, 44, 55, true);
+var b = a with { Listing = 0 };
+var c = a with { Retainer = 0 };
+void Check(bool result) { if (!result) throw new Exception("Unexpected match"); }
+Check(a.FindUnique([a]) == 0);
+Check(a.FindUnique([b]) == 0);
+Check(c.FindUnique([a]) == 0);
+Check(b.FindUnique([c]) == -1);
+Check(b.FindUnique([a, a with { Listing = 12 }]) == -2);
+Check(!a.Matches(a with { Retainer = 23 }));
+Check(!a.Matches(a with { Listing = 12 }));
+Check(!b.Matches(a with { Hq = false }));
+Check(!b.Matches(a with { Price = 45 }));
+Check(!b.Matches(a with { Quantity = 56 }));
+Check(!b.Matches(a with { Item = 34 }));
+Check(!ListingKey.Usable(0) && !ListingKey.Usable(ulong.MaxValue));
+Check(ListingKey.IsSelf(123, 123));
+Check(!ListingKey.IsSelf(0, 0));
+Check(!ListingKey.IsSelf(ulong.MaxValue, ulong.MaxValue));
+Check(!ListingKey.IsSelf(123, 456));
+Console.WriteLine("16 checks passed");

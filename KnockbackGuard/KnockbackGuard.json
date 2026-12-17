@@ -1,0 +1,11 @@
+{
+  "Author": "KnockbackGuard",
+  "Name": "稳如磐石",
+  "InternalName": "KnockbackGuard",
+  "AssemblyVersion": "1.0.0.0",
+  "DalamudApiLevel": 15,
+  "ApplicableVersion": "any",
+  "Punchline": "常驻过滤自身受到的击退和吸引，可临时暂停。",
+  "Description": "首次启用后默认开启。输入 /kbguard 设置，/kbguard pause 10 暂停十秒。仅处理本机的非玩家来源动作，保留营救，PvP 区域停用。无法赋予服务器状态。可能影响副本机制，使用存在封号风险。",
+  "Tags": ["击退", "吸引", "亲疏自行", "沉稳咏唱"]
+}

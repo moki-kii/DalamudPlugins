@@ -1,0 +1,114 @@
+[
+  {
+    "Author": "AutoInspect",
+    "Name": "连续鉴定与开箱",
+    "InternalName": "AutoInspect",
+    "AssemblyVersion": "1.3.1.0",
+    "DalamudApiLevel": 15,
+    "ApplicableVersion": "any",
+    "Punchline": "优雷卡和博兹雅连续鉴定碎晶、开锁箱，普通背包满时停止开箱。",
+    "Description": "打开 NPC 鉴定列表，选择一种物品开始。/ainspect 显示面板，/ainspect stop 停止。",
+    "Tags": [
+      "优雷卡",
+      "博兹雅",
+      "开箱",
+      "鉴定"
+    ],
+    "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/AutoInspect",
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v2026.12.17/AutoInspect-1.3.1.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v2026.12.17/AutoInspect-1.3.1.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v2026.12.17/AutoInspect-1.3.1.0.zip",
+    "LastUpdate": "1797505159"
+  },
+  {
+    "Author": "AutoLogos",
+    "Name": "文理自动融合",
+    "InternalName": "AutoLogos",
+    "AssemblyVersion": "1.1.0.0",
+    "DalamudApiLevel": 15,
+    "ApplicableVersion": "any",
+    "Punchline": "收藏常用文理组合，自选碎晶配方，失败后自动重试。",
+    "Description": "打开优雷卡文理融合器时自动显示。可分别为星极、灵极选择配方并保存收藏。确认后自动融合，手选配方不会被替换。可用 /autologos 重新打开面板，/autologos stop 停止。",
+    "Tags": [
+      "优雷卡",
+      "文理",
+      "Eureka"
+    ],
+    "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/AutoLogos",
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v2026.12.17/AutoLogos-1.1.0.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v2026.12.17/AutoLogos-1.1.0.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v2026.12.17/AutoLogos-1.1.0.0.zip",
+    "LastUpdate": "1797505162"
+  },
+  {
+    "Author": "BagBatch",
+    "Name": "背包框选助手",
+    "InternalName": "BagBatch",
+    "AssemblyVersion": "1.3.2.0",
+    "DalamudApiLevel": 15,
+    "ApplicableVersion": "any",
+    "Punchline": "框选普通背包中的物品，核对清单后整组丢弃、出售给 NPC 或委托雇员出售。",
+    "Description": "打开原生背包，点旁边的框选按钮，左键拖选，Ctrl 追加，右键移除。NPC 出售请开普通商店，委托雇员出售请开雇员道具管理。/bagbatch stop 停止。",
+    "Tags": [
+      "背包",
+      "出售",
+      "丢弃"
+    ],
+    "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/BagBatch",
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v2026.12.17/BagBatch-1.3.2.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v2026.12.17/BagBatch-1.3.2.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v2026.12.17/BagBatch-1.3.2.0.zip",
+    "LastUpdate": "1797505165"
+  },
+  {
+    "Author": "KnockbackGuard",
+    "Name": "稳如磐石",
+    "InternalName": "KnockbackGuard",
+    "AssemblyVersion": "1.0.0.0",
+    "DalamudApiLevel": 15,
+    "ApplicableVersion": "any",
+    "Punchline": "常驻过滤自身受到的击退和吸引，可临时暂停。",
+    "Description": "首次启用后默认开启。输入 /kbguard 设置，/kbguard pause 10 暂停十秒。仅处理本机的非玩家来源动作，保留营救，PvP 区域停用。无法赋予服务器状态。可能影响副本机制，使用存在封号风险。",
+    "Tags": [
+      "击退",
+      "吸引",
+      "亲疏自行",
+      "沉稳咏唱"
+    ],
+    "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/KnockbackGuard",
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v2026.12.17/KnockbackGuard-1.0.0.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v2026.12.17/KnockbackGuard-1.0.0.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v2026.12.17/KnockbackGuard-1.0.0.0.zip",
+    "LastUpdate": "1797505169"
+  },
+  {
+    "Author": "MarketOwner",
+    "Name": "市场雇员署名",
+    "InternalName": "MarketOwner",
+    "AssemblyVersion": "0.5.0.0",
+    "DalamudApiLevel": 15,
+    "ApplicableVersion": "any",
+    "Punchline": "在市场雇员名后显示角色名和市场所在世界。",
+    "Description": "输入 /mowner 打开状态窗口。打开市场板商品列表，悬停挂单可尝试查询角色名。本人使用所属世界，其他角色的世界名取自当前市场。无法识别时保留原名。",
+    "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/MarketOwner",
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v2026.12.17/MarketOwner-0.5.0.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v2026.12.17/MarketOwner-0.5.0.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v2026.12.17/MarketOwner-0.5.0.0.zip",
+    "LastUpdate": "1797505172"
+  },
+  {
+    "InternalName": "ScoutBA",
+    "Name": "兵武塔工兵助手",
+    "Author": "ScoutBA",
+    "AssemblyVersion": "1.6.7.0",
+    "DalamudApiLevel": 15,
+    "ApplicableVersion": "any",
+    "Punchline": "地面候选雷点、文理探景记录与兵武小怪感知范围。",
+    "Description": "进入兵武塔自动绘制并扫描一查宝箱。/scoutba 打开设置，/scoutba practice 进入塔外练习。",
+    "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/ScoutBA",
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v2026.12.17/ScoutBA-1.6.7.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v2026.12.17/ScoutBA-1.6.7.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v2026.12.17/ScoutBA-1.6.7.0.zip",
+    "LastUpdate": "1797505175"
+  }
+]
