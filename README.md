@@ -14,7 +14,7 @@ https://raw.githubusercontent.com/moki-kii/DalamudPlugins/main/pluginmaster.json
 
 ## 插件目录
 
-点击插件名查看使用说明和源码。[下载独立 ZIP 与 SHA-256 校验清单](https://github.com/moki-kii/DalamudPlugins/releases/latest)
+点击插件名查看使用说明和源码。[下载独立 ZIP 与 SHA-256 校验清单](https://github.com/moki-kii/DalamudPlugins/releases)
 
 | 插件 | 入口 | 用途与注意事项 |
 | --- | --- | --- |
@@ -27,12 +27,16 @@ https://raw.githubusercontent.com/moki-kii/DalamudPlugins/main/pluginmaster.json
 
 第三方插件存在账号风险。离线测试不涵盖游戏内行为，客户端更新后请先确认兼容性。反馈问题时请附插件版本、卫月版本和复现步骤，隐去角色名、账号及本机路径。
 
-## 构建与发布
 
-需要 PowerShell 7、.NET 10 SDK 和国服卫月开发库。默认从 `%APPDATA%\XIVLauncherCN\addon\Hooks\dev` 读取依赖，也可设置 `DalamudLibPath`。单独运行测试可用 `dotnet run --project ScoutBA.Tests -c Release`，AutoLogos 的测试目录为 `Tests`。
+## 自动更新
 
-1. 修改插件后同步更新对应的 csproj 和 JSON 版本。运行 `./package.ps1 -Tag v2026.12.17`，将示例标签换成新版本号。
-2. 脚本依次构建、运行测试并核对程序集版本，输出 `dist/releases/<标签>/` 和根目录的 `pluginmaster.json`。每个 ZIP 根目录只有同名 DLL 和 JSON。
-3. 将源码和清单提交到发布分支，用相同标签创建 GitHub Release，上传六个 ZIP 和 SHA256SUMS.txt。确认下载正常后将该提交合入 main，保留旧版附件。
+订阅安装后可在 `/xlplugins` 检查更新。用开发路径加载的用户请先停用本地 DLL，再从订阅安装。GitHub 缓存可能使新版本稍后才显示。
 
-构建脚本不会重载游戏内插件。单独执行 `ScoutBA/publish.ps1` 会更新本机开发插件目录，仅供本地调试。
+## 开发与发布
+
+1. 开发前运行 `git pull --ff-only` 同步机器人提交的版本。修改后推送到 `main` 或合并 PR。
+2. [GitHub Actions](https://github.com/moki-kii/DalamudPlugins/actions/workflows/release.yml) 对比上次发布以来的插件源码、项目文件、resx 和同名 JSON。只改文档、测试或换行符不会发布。
+3. 默认补丁号加一，例如 `1.3.1.0 → 1.3.2.0`。也可以在项目文件或同名 JSON 中指定更高的四段版本号。请勿手改发布基准 `pluginmaster.json`。
+4. 仅构建、测试并打包有变化的插件。所有新包上传并通过 SHA-256 核验后再更新订阅，其他插件沿用旧链接。请保留历史 Release。失败后可在 Actions 手动运行，取消勾选 preview 重试。勾选 preview 只试跑构建和测试。
+
+本地构建需要 PowerShell 7、.NET 10 SDK 和国服卫月开发库。默认读取 `%APPDATA%\XIVLauncherCN\addon\Hooks\dev`，可设置 `DalamudLibPath`。运行 `./package.ps1 -Plugin ScoutBA` 仅测试和打包到 `dist/releases/v0.0/`。CI 固定使用国服 API 15 依赖，升级时同步检查工作流中的依赖提交和清单 API 等级。

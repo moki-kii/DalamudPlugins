@@ -1,14 +1,39 @@
 #requires -Version 7.0
-param([Parameter(Mandatory)][ValidatePattern('^v[0-9]+(\.[0-9]+)+$')][string]$Tag)
+param(
+    [Parameter(Mandatory)][ValidateSet('AutoInspect','AutoLogos','BagBatch','KnockbackGuard','MarketOwner','ScoutBA')][string[]]$Plugin,
+    [ValidatePattern('^v[0-9]+(\.[0-9]+)+$')][string]$Tag='v0.0',
+    [switch]$PrepareRelease
+)
 $ErrorActionPreference='Stop'
 $repo='https://github.com/moki-kii/DalamudPlugins'
 $sdk="$PSScriptRoot/.tools/dotnet/dotnet.exe"
 if (!(Test-Path $sdk)) { $sdk=(Get-Command dotnet).Source }
 $out=New-Item -ItemType Directory -Force "$PSScriptRoot/dist/releases/$Tag"
 $checks=@()
-$index=foreach ($name in 'AutoInspect','AutoLogos','BagBatch','KnockbackGuard','MarketOwner','ScoutBA') {
+$index=Get-Content "$PSScriptRoot/pluginmaster.json" -Raw | ConvertFrom-Json -AsHashtable
+foreach ($name in ($Plugin | Sort-Object -Unique)) {
     $project="$PSScriptRoot/$name"
     $tests=if ($name -eq 'AutoLogos') {'Tests'} else {"$name.Tests"}
+    $pos=[array]::IndexOf($index.InternalName,$name)
+    if ($pos -lt 0) { throw "Unknown plugin $name" }
+    $old=[version]$index[$pos].AssemblyVersion
+    $csproj="$project/$name.csproj"
+    $manifest="$project/$name.json"
+    if ($PrepareRelease) {
+        $xml=Get-Content $csproj -Raw
+        $source=Get-Content $manifest -Raw
+        $csVersion=[version]([xml]$xml).Project.PropertyGroup.Version
+        $jsonVersion=[version]($source | ConvertFrom-Json).AssemblyVersion
+        if ($csVersion -lt $old -or $jsonVersion -lt $old) { throw "$name version regression" }
+        if ($csVersion -gt $old -and $jsonVersion -gt $old -and $csVersion -ne $jsonVersion) { throw "$name conflicting versions" }
+        $next=if ($csVersion -gt $old) { $csVersion } elseif ($jsonVersion -gt $old) { $jsonVersion } else {
+            [version]::new($old.Major,$old.Minor,($old.Build+1),0)
+        }
+        if ($next.Revision -lt 0) { $next=[version]"$next.0" }
+        ($xml -replace '<Version>[0-9.]+</Version>',"<Version>$next</Version>") | Set-Content $csproj -NoNewline
+        ($source -replace '("AssemblyVersion"\s*:\s*")[0-9.]+',('${1}'+$next)) | Set-Content $manifest -NoNewline
+        Write-Host "$name $old -> $next"
+    }
     & $sdk build $project -c Release -p:NuGetAudit=false -p:DebugType=None | Out-Host
     if ($LASTEXITCODE) { throw "$name build failed" }
     & $sdk run --project "$PSScriptRoot/$tests" -c Release -p:NuGetAudit=false | Out-Host
@@ -19,19 +44,22 @@ $index=foreach ($name in 'AutoInspect','AutoLogos','BagBatch','KnockbackGuard','
     $m=Get-Content $json -Raw | ConvertFrom-Json -AsHashtable
     $assembly=[Reflection.AssemblyName]::GetAssemblyName($dll)
     if ($assembly.Name -cne $name -or $m.InternalName -cne $name -or
-        $assembly.Version.ToString() -ne $m.AssemblyVersion -or $m.DalamudApiLevel -ne 15) {
+        $assembly.Version.ToString() -ne $m.AssemblyVersion -or $m.DalamudApiLevel -ne 15 -or
+        ($PrepareRelease -and $assembly.Version -ne $next)) {
         throw "$name manifest mismatch"
     }
     $zip="$name-$($m.AssemblyVersion).zip"
     Compress-Archive -LiteralPath $dll,$json -DestinationPath "$out/$zip" -Force
-    $checks+="$( (Get-FileHash "$out/$zip").Hash.ToLowerInvariant() )  $zip"
+    $checks+="$((Get-FileHash "$out/$zip").Hash.ToLowerInvariant())  $zip"
     $m.RepoUrl="$repo/tree/main/$name"
     $m.DownloadLinkInstall="$repo/releases/download/$Tag/$zip"
     $m.DownloadLinkUpdate=$m.DownloadLinkInstall
     $m.DownloadLinkTesting=$m.DownloadLinkInstall
     $m.LastUpdate=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds().ToString()
-    $m
+    $index[$pos]=$m
 }
 $checks | Set-Content "$out/SHA256SUMS.txt" -Encoding ascii
-ConvertTo-Json -InputObject $index -Depth 8 | Set-Content "$PSScriptRoot/pluginmaster.json" -Encoding utf8NoBOM
+if ($PrepareRelease) {
+    ConvertTo-Json -InputObject $index -Depth 8 | Set-Content "$PSScriptRoot/pluginmaster.json" -Encoding utf8NoBOM
+}
 Write-Host "Packages: $out"

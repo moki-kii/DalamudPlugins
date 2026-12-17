@@ -1,0 +1,64 @@
+name: Plugin releases
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      preview:
+        description: 'Build and test all plugins without publishing'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+concurrency:
+  group: plugin-releases
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      PREVIEW: ${{ inputs.preview || false }}
+      DalamudLibPath: ${{ runner.temp }}\dalamud
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Find unpublished plugins
+        id: plan
+        shell: pwsh
+        run: |
+          $names = @(./changes.ps1)
+          Write-Host "Pending plugins [$names]"
+          "names=$($names -join ',')" >> $env:GITHUB_OUTPUT
+      - uses: actions/setup-dotnet@v4
+        if: steps.plan.outputs.names != '' || inputs.preview
+        with:
+          dotnet-version: 10.0.x
+      - name: Extract pinned CN API 15 libraries
+        if: steps.plan.outputs.names != '' || inputs.preview
+        shell: pwsh
+        run: |
+          $commit='6923fd57997f1e65bd9e214ea85ab74216d04485'
+          Invoke-WebRequest "https://raw.githubusercontent.com/ottercorp/dalamud-distrib/$commit/latest.7z" -OutFile "$env:RUNNER_TEMP/dalamud.7z"
+          7z x "$env:RUNNER_TEMP/dalamud.7z" "-o$env:DalamudLibPath" -y -bso0
+          if ($LASTEXITCODE -or !(Test-Path "$env:DalamudLibPath/Dalamud.dll")) { throw 'Missing Dalamud' }
+      - name: Build and test
+        if: steps.plan.outputs.names != '' || inputs.preview
+        shell: pwsh
+        env:
+          PENDING: ${{ steps.plan.outputs.names }}
+        run: |
+          $names = if ($env:PREVIEW -eq 'true') { (Get-Content pluginmaster.json -Raw | ConvertFrom-Json).InternalName } else { $env:PENDING.Split(',') }
+          ./package.ps1 -Plugin $names -Tag "v$env:GITHUB_RUN_ID.$env:GITHUB_RUN_ATTEMPT" -PrepareRelease
+      - name: Publish verified packages and update subscription
+        if: steps.plan.outputs.names != '' && !inputs.preview
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PENDING: ${{ steps.plan.outputs.names }}
+        run: ./release.ps1
