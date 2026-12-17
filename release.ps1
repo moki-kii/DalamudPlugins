@@ -14,7 +14,7 @@ $versions=foreach ($name in $pending) {
 }
 $title=$versions -join ', '
 git add -- pluginmaster.json
-git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit --allow-empty-message -m ""
+'' | git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit --allow-empty-message --cleanup=strip -F -
 git fetch origin main
 if ((git rev-parse HEAD~1) -ne (git rev-parse origin/main)) { throw 'main advanced. The next run will include pending changes.' }
 git tag $tag

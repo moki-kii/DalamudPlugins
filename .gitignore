@@ -9,6 +9,8 @@ dist/
 /ScoutBA.Android/
 /ScoutBA.Sim/
 /项目导航.md
+/MarketOwner/
+/MarketOwner.Tests/
 *.pfx
 *.key
 .env*

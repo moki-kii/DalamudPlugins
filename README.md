@@ -27,8 +27,6 @@ https://raw.githubusercontent.com/moki-kii/DalamudPlugins/main/pluginmaster.json
 | [SpeedUp](SpeedUp/) | `/speedup` | 按热键调整移动速度，可开启常驻加速。修改游戏行为存在封号风险。 |
 | [稳如磐石](KnockbackGuard/) | `/kbguard` | **首次启用即生效**，过滤击退与吸引，可能干扰副本机制并带来封号风险。 |
 
-「市场雇员署名」因未能可靠识别雇主，已从订阅下架。此前已安装的用户可在卫月中手动卸载。
-
 第三方插件存在账号风险。离线测试不涵盖游戏内行为，客户端更新后请先确认兼容性。反馈问题时请附插件版本、卫月版本和复现步骤，隐去角色名、账号及本机路径。
 
 

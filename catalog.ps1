@@ -1,2 +1,2 @@
-# Only these projects are published. Keep retired sources and releases available.
+# Only these projects are published.
 'AutoInspect','AutoLogos','BagBatch','KnockbackGuard','ScoutBA','PyrosBunny','AutoErrand','SpeedUp'
