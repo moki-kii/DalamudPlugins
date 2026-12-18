@@ -2,6 +2,7 @@ using AutoErrand.Automation;
 using Dalamud.Game.Addon.Lifecycle;
 using Dalamud.Game.Addon.Lifecycle.AddonArgTypes;
 using Dalamud.Game.Command;
+using Dalamud.Game.Config;
 using Dalamud.Interface.Windowing;
 using Dalamud.IoC;
 using Dalamud.Plugin;
@@ -17,6 +18,7 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IClientState ClientState { get; private set; } = null!;
     [PluginService] internal static ICommandManager CommandManager { get; private set; } = null!;
     [PluginService] internal static IFramework Framework { get; private set; } = null!;
+    [PluginService] internal static IGameConfig GameConfig { get; private set; } = null!;
     [PluginService] internal static IGameGui GameGui { get; private set; } = null!;
     [PluginService] internal static IObjectTable ObjectTable { get; private set; } = null!;
     [PluginService] internal static ITargetManager TargetManager { get; private set; } = null!;
@@ -28,6 +30,9 @@ public sealed class Plugin : IDalamudPlugin
 
     private const string CommandName = "/autoerrand";
     private long nextTickAt;
+    private uint? savedInactiveLimit;
+    private bool backgroundProcessing;
+    private long retryRestoreAt;
 
     internal string RetainerStatus => this.retainerAutomation.Status;
     internal string GcStatus => this.gcAutomation.Status;
@@ -39,6 +44,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly MainWindow mainWindow;
     private readonly RetainerAutomation retainerAutomation = new();
     private readonly GcAutomation gcAutomation = new();
+    private readonly MinimizedWindow minimizedWindow = new();
 
     public Plugin()
     {
@@ -119,6 +125,8 @@ public sealed class Plugin : IDalamudPlugin
                 break;
             case "off":
                 this.configuration.Enabled = false;
+                minimizedWindow.Observe(0, 0);
+                UpdateBackgroundLimit(false);
                 this.retainerAutomation.Reset();
                 this.gcAutomation.Reset();
                 this.SaveConfig();
@@ -135,11 +143,46 @@ public sealed class Plugin : IDalamudPlugin
         this.mainWindow.IsOpen = true;
     }
 
+    private unsafe void UpdateBackgroundLimit(bool processing, bool minimized = false)
+    {
+        var game = processing ? FFXIVClientStructs.FFXIV.Client.System.Framework.Framework.Instance() : null;
+        var active = processing && (minimized || (game != null && game->WindowInactive));
+        if (active == backgroundProcessing && (active || !savedInactiveLimit.HasValue)) return;
+        backgroundProcessing = active;
+        const SystemConfigOption option = SystemConfigOption.FPSInActive;
+        try
+        {
+            if (active)
+            {
+                if (savedInactiveLimit == null && GameConfig.TryGet(option, out uint value) && value != 0)
+                {
+                    savedInactiveLimit = value;
+                    GameConfig.Set(option, 0u);
+                }
+            }
+            else if (savedInactiveLimit is uint original && Environment.TickCount64 >= retryRestoreAt)
+            {
+                // 玩家或其他插件已经改回限帧时，不覆盖其选择。
+                if (!GameConfig.TryGet(option, out uint current) || current == 0)
+                    GameConfig.Set(option, original);
+                savedInactiveLimit = null;
+            }
+        }
+        catch (Exception e)
+        {
+            retryRestoreAt = active ? 0 : Environment.TickCount64 + 5000;
+            LogService.Warning(e, "调整后台限帧失败，自动化流程继续使用低帧率超时保护。");
+        }
+    }
+
     private void OnFrameworkUpdate(IFramework framework)
     {
-        if (!ClientState.IsLoggedIn) return;
-        if (!this.configuration.Enabled)
+        if (!ClientState.IsLoggedIn || !this.configuration.Enabled)
         {
+            minimizedWindow.Observe(0, 0);
+            UpdateBackgroundLimit(false);
+            if (retainerAutomation.IsActive) retainerAutomation.Reset();
+            if (gcAutomation.IsBusy) gcAutomation.Reset();
             return;
         }
 
@@ -150,11 +193,17 @@ public sealed class Plugin : IDalamudPlugin
 
         this.retainerAutomation.Tick();
         this.gcAutomation.Tick();
+        var monitoring = retainerAutomation.IsActive || gcAutomation.IsBusy;
+        var minimized = minimizedWindow.Observe(monitoring ? PluginInterface.UiBuilder.WindowHandlePtr : 0, now);
+        UpdateBackgroundLimit(retainerAutomation.IsProcessing || gcAutomation.IsProcessing, minimized);
     }
 
     public void Dispose()
     {
         Framework.Update -= this.OnFrameworkUpdate;
+        minimizedWindow.Dispose();
+        retryRestoreAt = 0;
+        UpdateBackgroundLimit(false);
         PluginInterface.UiBuilder.Draw -= this.windowSystem.Draw;
         PluginInterface.UiBuilder.OpenConfigUi -= this.OpenConfigUi;
         PluginInterface.UiBuilder.OpenMainUi -= this.OpenConfigUi;

@@ -2,7 +2,7 @@
   "Author": "moki-kii",
   "Name": "AutoErrand",
   "InternalName": "AutoErrand",
-  "AssemblyVersion": "0.2.2.0",
+  "AssemblyVersion": "0.2.5.0",
   "Description": "默认会自动重派雇员委托、交付装备（含 HQ）。首次使用前用 /autoerrand 检查交付筛选及军票兑换设置。",
   "ApplicableVersion": "any",
   "Tags": [

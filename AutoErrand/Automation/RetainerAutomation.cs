@@ -30,6 +30,8 @@ internal sealed unsafe class RetainerAutomation
     private bool sessionActive;
     private bool suppressOpenWindow;
     private long askSince;
+    private long previousTick;
+    private long uiTime;
     private long lastWindowAt;
     private int dispatchedIndex = -1;
     private bool waitingForRetainer;
@@ -45,6 +47,7 @@ internal sealed unsafe class RetainerAutomation
     public string Status { get; private set; } = "待机";
 
     public bool IsActive => sessionActive;
+    public bool IsProcessing => sessionActive && (selectedIndex >= 0 || uiTime < leavePromptUntil);
 
     public void Reset()
     {
@@ -54,6 +57,8 @@ internal sealed unsafe class RetainerAutomation
         suppressOpenWindow = false;
         askSince = 0;
         lastWindowAt = 0;
+        previousTick = 0;
+        uiTime = 0;
         dispatchedIndex = -1;
         waitingForRetainer = false;
         selectedIndex = -1;
@@ -104,7 +109,7 @@ internal sealed unsafe class RetainerAutomation
             waitingForRetainer = false;
             selectedIndex = -1;
             dispatchedIndex = -1;
-            lastWindowAt = Environment.TickCount64;
+            lastWindowAt = uiTime;
             nextListPollAt = 0;
             scanStart = 0;
             handledStates.Clear();
@@ -114,14 +119,17 @@ internal sealed unsafe class RetainerAutomation
         }
 
         var now = Environment.TickCount64;
+        // 后台可能数秒才收到一次更新。仅界面超时按有效更新累计，轮询和委托完成时间仍走真实时间。
+        if (previousTick != 0) uiTime += Math.Min(now - previousTick, 250);
+        previousTick = now;
         if (!anyWindow)
         {
             // 窗口切换可能有一两帧的空档，给一点宽限时间再判断会话结束。
-            if (now - lastWindowAt > 1200) Reset();
+            if (uiTime - lastWindowAt > (IsProcessing ? 3500 : 1200)) Reset();
             return;
         }
 
-        lastWindowAt = now;
+        lastWindowAt = uiTime;
 
         // 列表轮询不代表插件选中了雇员。手动打开的菜单、委托和确认框交给玩家。
         if (selectedIndex < 0)
@@ -129,7 +137,7 @@ internal sealed unsafe class RetainerAutomation
             if (yesnoReady || selectReady || resultReady || askReady || supplyReady)
             {
                 // 自动离开时已释放选择，只允许短时间内确认对应的离开提示。
-                if (yesnoReady && now < leavePromptUntil && now >= nextActionAt &&
+                if (yesnoReady && uiTime < leavePromptUntil && now >= nextActionAt &&
                     GameUi.SameText(GameUi.GetYesnoText(yesno), GameUi.RetainerBellText(215)) &&
                     GameUi.ClickButton((AtkUnitBase*)yesno, yesno->YesButton))
                 {
@@ -145,7 +153,7 @@ internal sealed unsafe class RetainerAutomation
 
         if (askReady)
         {
-            if (askSince == 0) askSince = now;
+            if (askSince == 0) askSince = uiTime;
         }
         else
         {
@@ -207,7 +215,7 @@ internal sealed unsafe class RetainerAutomation
 
             if (waitingForRetainer)
             {
-                if (now - waitingSince < 2500) return;
+                if (uiTime - waitingSince < 2500) return;
                 // 选中的雇员没有弹出任何窗口：稍后重试，并优先检查后面的雇员，避免一个异常雇员卡住其余人。
                 if (selectedIndex >= 0)
                 {
@@ -277,7 +285,7 @@ internal sealed unsafe class RetainerAutomation
         selectedIndex = next.Index;
         dispatchedIndex = -1;
         waitingForRetainer = true;
-        waitingSince = now;
+        waitingSince = uiTime;
         selectStringSince = 0;
         selectStringRetried = false;
         nextListPollAt = 0;
@@ -474,8 +482,7 @@ internal sealed unsafe class RetainerAutomation
             return;
         }
 
-        var now = Environment.TickCount64;
-        if (now - askSince > 5000)
+        if (uiTime - askSince > 5000)
         {
             // 按钮长时间不可用（通常是探险币不足等）：返回，避免卡死。
             if (ask->ReturnButton != null && ask->ReturnButton->IsEnabled &&
@@ -504,7 +511,7 @@ internal sealed unsafe class RetainerAutomation
     {
         var baseAddon = (AtkUnitBase*)select;
         var now = Environment.TickCount64;
-        if (selectStringSince == 0) selectStringSince = now;
+        if (selectStringSince == 0) selectStringSince = uiTime;
 
         Status = "处理雇员菜单";
         var leavingAfterAssign = dispatchedIndex >= 0;
@@ -515,7 +522,7 @@ internal sealed unsafe class RetainerAutomation
             GameUi.TrySelectString(baseAddon, entries, GameUi.RetainerBellText(402)))
         {
             Log("选择快速探索。");
-            selectStringSince = now;
+            selectStringSince = uiTime;
             selectStringRetried = false;
             Wait(400);
             return;
@@ -525,7 +532,7 @@ internal sealed unsafe class RetainerAutomation
         if (!leavingAfterAssign && GameUi.TrySelectString(baseAddon, entries, GameUi.AddonText(2385)))
         {
             Log("查看委托报告。");
-            selectStringSince = now;
+            selectStringSince = uiTime;
             selectStringRetried = false;
             Wait(350);
             return;
@@ -536,7 +543,7 @@ internal sealed unsafe class RetainerAutomation
             GameUi.TrySelectString(baseAddon, entries, GameUi.AddonText(2386), GameUi.AddonText(2387)))
         {
             Log("选择委托。");
-            selectStringSince = now;
+            selectStringSince = uiTime;
             selectStringRetried = false;
             Wait(400);
             return;
@@ -550,14 +557,14 @@ internal sealed unsafe class RetainerAutomation
             waitingForRetainer = false;
             selectStringSince = 0;
             selectStringRetried = false;
-            leavePromptUntil = now + 2500;
+            leavePromptUntil = uiTime + 2500;
             Log("离开雇员。");
             Wait(350);
             return;
         }
 
         // 不认识的菜单：等待一会儿让界面刷新；如果一直不认识，就安全关闭。
-        if (now - selectStringSince > 2500 && !selectStringRetried)
+        if (uiTime - selectStringSince > 2500 && !selectStringRetried)
         {
             selectStringRetried = true;
             var text = string.Join(" | ", entries.Select(e => e.Text));

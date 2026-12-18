@@ -57,7 +57,10 @@ internal sealed unsafe class GcAutomation
 
     private bool sessionActive;
     private bool suppressOpenWindow;
-    private bool closingSupply;
+    private bool waitingForNpc;
+    private long previousTick;
+    private long uiTime;
+    private long lastShopAt;
     private bool stopAfterShop;
     private long lastWindowAt;
     private long nextActionAt;
@@ -72,17 +75,15 @@ internal sealed unsafe class GcAutomation
     private uint lastSubmittedItemId;
 
     private bool purchasePending;
-    private int purchaseTries;
     private long purchaseAt;
     private uint purchaseSealsBefore;
     private int purchaseAmount;
     private int exchangeBought;
 
-    private long lastSupplySeenAt;
-
     public string Status { get; private set; } = "待机";
 
     public bool IsBusy => phase != Phase.Idle || sessionActive;
+    public bool IsProcessing => IsBusy && !waitingForNpc;
 
     public void Reset()
     {
@@ -92,7 +93,8 @@ internal sealed unsafe class GcAutomation
         warned.Clear();
         sessionActive = false;
         suppressOpenWindow = false;
-        closingSupply = false;
+        waitingForNpc = false;
+        previousTick = uiTime = lastShopAt = 0;
         stopAfterShop = false;
         nextActionAt = 0;
         tabAt = 0;
@@ -100,10 +102,8 @@ internal sealed unsafe class GcAutomation
         submitPending = false;
         submitTries = 0;
         purchasePending = false;
-        purchaseTries = 0;
         exchangeBought = 0;
         lastWindowAt = 0;
-        lastSupplySeenAt = 0;
         Status = "待机";
     }
 
@@ -115,7 +115,11 @@ internal sealed unsafe class GcAutomation
             return;
         }
 
-        if (Svc.Objects.LocalPlayer == null) return;
+        if (Svc.Objects.LocalPlayer == null)
+        {
+            if (IsBusy) Reset();
+            return;
+        }
 
         var gc = PlayerState.Instance()->GrandCompany;
         if (gc is < 1 or > 3)
@@ -139,11 +143,17 @@ internal sealed unsafe class GcAutomation
         var selectReady = GameUi.IsReady((AtkUnitBase*)select);
 
         var now = Environment.TickCount64;
+        // 后台丢帧不应耗尽窗口和交易超时。点击节流及 NPC 提醒仍使用真实时间。
+        if (previousTick != 0) uiTime += Math.Min(now - previousTick, 250);
+        previousTick = now;
 
         if (phase != Phase.Idle)
         {
+            if (phase == Phase.AtShop && (exchangeReady || dialogReady || yesnoReady))
+                lastShopAt = uiTime;
             if (yesnoReady)
             {
+                if (now < nextActionAt) return;
                 HandleExchangeYesno(yesno, now);
                 return;
             }
@@ -166,8 +176,7 @@ internal sealed unsafe class GcAutomation
             if (suppressOpenWindow) return;
             if (!supplyReady && !rewardReady) return;
             sessionActive = true;
-            lastWindowAt = now;
-            lastSupplySeenAt = now;
+            lastWindowAt = uiTime;
             Status = "开始交付军票";
             Log("检测到专家交付窗口，开始自动交付。");
         }
@@ -175,6 +184,7 @@ internal sealed unsafe class GcAutomation
         // 确认框可能单独出现（奖励窗口关闭后）：必须先处理，不能在超时判断里被漏掉。
         if (yesnoReady)
         {
+            lastWindowAt = uiTime;
             if (now < nextActionAt) return;
             HandleHandinYesno(yesno);
             return;
@@ -182,12 +192,12 @@ internal sealed unsafe class GcAutomation
 
         if (supplyReady || rewardReady)
         {
-            lastWindowAt = now;
+            lastWindowAt = uiTime;
         }
         else
         {
             // 交付相关窗口都没有了：玩家关闭了窗口，或者本轮已经结束。
-            if (now - lastWindowAt > 1200 && !closingSupply)
+            if (uiTime - lastWindowAt > (submitPending ? 3500 : 1200))
             {
                 ResetHandin();
             }
@@ -212,7 +222,6 @@ internal sealed unsafe class GcAutomation
         }
 
         // supplyReady
-        lastSupplySeenAt = now;
         if (now < nextActionAt) return;
         HandleSupply(supply, gc, now);
     }
@@ -221,7 +230,7 @@ internal sealed unsafe class GcAutomation
     {
         sessionActive = false;
         suppressOpenWindow = suppress;
-        closingSupply = false;
+        waitingForNpc = false;
         submitPending = false;
         submitTries = 0;
         skippedItems.Clear();
@@ -259,7 +268,7 @@ internal sealed unsafe class GcAutomation
                 return;
             }
 
-            if (now - submitAt < 3000) return;
+            if (uiTime - submitAt < 3000) return;
             submitPending = false;
             submitTries++;
             if (submitTries >= 3)
@@ -345,9 +354,8 @@ internal sealed unsafe class GcAutomation
         var chosen = best.Value;
         lastSubmittedItemId = chosen.ItemId;
         submitPending = true;
-        submitAt = now;
+        submitAt = uiTime;
         submitSealsBefore = seals;
-        submitTries = 0;
         Status = $"提交 {GameUi.ItemName(chosen.ItemId)}（+{chosen.Seals} 军票）";
         Log(Status);
         GameUi.Fire(supply, GameUi.Int(1), GameUi.Int(chosen.Index), GameUi.Zero);
@@ -382,6 +390,8 @@ internal sealed unsafe class GcAutomation
                 {
                     WarnOnce("hq-disallowed", "配置为不提交 HQ 装备，已取消该物品。");
                     if (lastSubmittedItemId != 0) skippedItems.Add(lastSubmittedItemId);
+                    submitPending = false;
+                    submitTries = 0;
                     Wait(250);
                 }
                 else
@@ -485,7 +495,7 @@ internal sealed unsafe class GcAutomation
         exchangeBought = 0;
         stopAfterShop = false;
         purchasePending = false;
-        purchaseTries = 0;
+        submitTries = 0;
         tabAt = 0;
         interactAt = 0;
         nextNpcWarningAt = 0;
@@ -546,7 +556,7 @@ internal sealed unsafe class GcAutomation
 
                 if (exchangeReady)
                 {
-                    BeginAtShop(now);
+                    BeginAtShop();
                     return;
                 }
 
@@ -558,7 +568,7 @@ internal sealed unsafe class GcAutomation
             case Phase.GoToShop:
                 if (exchangeReady)
                 {
-                    BeginAtShop(now);
+                    BeginAtShop();
                     return;
                 }
 
@@ -607,9 +617,8 @@ internal sealed unsafe class GcAutomation
                 if (supplyReady)
                 {
                     sessionActive = true;
-                    closingSupply = false;
-                    lastWindowAt = now;
-                    lastSupplySeenAt = now;
+                    waitingForNpc = false;
+                    lastWindowAt = uiTime;
                     submitPending = false;
                     skippedItems.Clear();
                     phase = Phase.Idle;
@@ -621,6 +630,7 @@ internal sealed unsafe class GcAutomation
 
                 if (selectReady)
                 {
+                    waitingForNpc = false;
                     if (GameUi.TrySelectString((AtkUnitBase*)select, GameUi.GcDeliveryOptions()))
                     {
                         Log("选择“筹备军需品”选项。");
@@ -639,12 +649,13 @@ internal sealed unsafe class GcAutomation
         }
     }
 
-    private void BeginAtShop(long now)
+    private void BeginAtShop()
     {
         phase = Phase.AtShop;
         stopAfterShop = false;
         purchasePending = false;
-        purchaseTries = 0;
+        waitingForNpc = false;
+        lastShopAt = uiTime;
         tabAt = 0;
         Wait(200);
         Status = $"兑换 {GameUi.ItemName(listing!.ItemId)}";
@@ -654,6 +665,7 @@ internal sealed unsafe class GcAutomation
     {
         if (!exchangeReady)
         {
+            if (uiTime - lastShopAt < 3500) return;
             AbortExchange("军票兑换窗口已关闭。");
             return;
         }
@@ -698,7 +710,6 @@ internal sealed unsafe class GcAutomation
             {
                 exchangeBought += purchaseAmount;
                 purchasePending = false;
-                purchaseTries = 0;
                 Log($"购买成功：{GameUi.ItemName(meta.ItemId)} x{purchaseAmount}，已购 {exchangeBought}/{Svc.Config.ExchangeQuantity}。");
                 if (exchangeBought >= Svc.Config.ExchangeQuantity)
                 {
@@ -713,15 +724,12 @@ internal sealed unsafe class GcAutomation
                 return;
             }
 
-            if (now - purchaseAt < 3000) return;
+            // 军票同步延迟时无法确认上一笔是否成交，不能重复发送购买请求。
+            if (uiTime - purchaseAt < 9000) return;
             purchasePending = false;
-            purchaseTries++;
-            if (purchaseTries >= 3)
-            {
-                WarnOnce("purchase-failed", $"兑换 {GameUi.ItemName(meta.ItemId)} 未成功（军票没有减少），已停止兑换。");
-                stopAfterShop = exchangeBought == 0;
-                phase = Phase.ClosingShop;
-            }
+            WarnOnce("purchase-failed", $"未能确认 {GameUi.ItemName(meta.ItemId)} 的兑换结果，已停止本轮，请核对背包和军票。");
+            stopAfterShop = true;
+            phase = Phase.ClosingShop;
 
             Wait(150);
             return;
@@ -833,7 +841,7 @@ internal sealed unsafe class GcAutomation
         var adjusted = stackable ? amount : 1;
         purchaseSealsBefore = seals;
         purchaseAmount = adjusted;
-        purchaseAt = now;
+        purchaseAt = uiTime;
         purchasePending = true;
         Status = $"购买 {GameUi.ItemName(meta.ItemId)} x{adjusted}";
         Log(Status);
@@ -855,7 +863,8 @@ internal sealed unsafe class GcAutomation
         if (now < interactAt) return;
         // 过场、动画锁、剧情事件中不主动交互，等玩家回到可操作状态。
         if (IsInteractionBlocked()) return;
-        if (TryInteract(dataId, now)) return;
+        waitingForNpc = !TryInteract(dataId, now);
+        if (!waitingForNpc) return;
 
         if (now >= nextNpcWarningAt)
         {
