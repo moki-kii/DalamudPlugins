@@ -110,25 +110,32 @@ internal static class IslandChecks
             Vector3.Distance(center,Hunt.SouthSpawn)+20<80,"Map coordinates and bounded scatter");
         var foe=new FateUnit(12,1407,7767,center,1);
         var rabbit=new FateUnit(7,1407,7248,center+Vector3.UnitX*4,1,UnitKind.Rabbit,12);
-        var pick=new FateTarget(foe,rabbit);
+        var pick=new FateTarget(foe,default);
         var p=center+Vector3.UnitX*40;
         var spacing=new FatePosition(new Random(1407));
         foreach (float range in new[]{3,5,12,25})
         {
             float min=range,max=0;
-            int ahead=0;
+
             for(int i=0;i<300;i++)
             {
                 spacing.Reset();
                 var point=spacing.Destination(pick,p,range,0,v=>v)!.Value;
                 var dist=Vector3.Distance(point,center)-foe.Radius;
                 min=MathF.Min(min,dist); max=MathF.Max(max,dist);
-                if (point.X<rabbit.Position.X) ahead++;
+
                 check(dist>=0 && dist<=range,"Reachable attack distance");
                 check(spacing.Destination(pick,p,range,600,v=>throw new Exception())==point,"Stable per engagement");
                 check(!spacing.Destination(pick,point,range,1800,v=>v).HasValue,"Stop on arrival");
             }
-            check(min<range*.2f && max>range*.8f && ahead>0,"Variable range and ahead of rabbit "+range);
+            check(min<range*.2f && max>range*.8f  ,"Variable range without rabbit "+range);
+        }
+        var guided=new FateTarget(foe,rabbit);
+        foreach (var range in new[]{3,5,12,25})
+        {
+            spacing.Reset();
+            var point=spacing.Destination(guided,p,range,0,v=>v)!.Value;
+            check(FateMotion.BehindGuide(p,rabbit,point),"Rabbit approach stays on player side");
         }
         Console.WriteLine("Island: 15-minute boundary, NPC, queue, reload, aborts and 1200 combat positions passed.");
     }

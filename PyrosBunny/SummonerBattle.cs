@@ -65,7 +65,7 @@ internal sealed partial class FateBattle
         // Always check the exact recipient. A pet command need not itself be
         // an ordinary attack, so do not gate it on CanUseActionOnTarget.
         var status=mgr->GetActionStatus(ActionType.Action,id,target.GameObjectId);
-        if (status==0 && mgr->UseAction(ActionType.Action,id,target.GameObjectId))
+        if (status==0 && CastAllowed(id) && mgr->UseAction(ActionType.Action,id,target.GameObjectId))
         {
             if (IsOffGlobal(requested) || requested==7562) smnAbility=id.ToString();
             else smnSpell=id.ToString();

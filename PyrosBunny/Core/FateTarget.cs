@@ -71,7 +71,10 @@ internal readonly record struct FateTarget(FateUnit Enemy, FateUnit Guide)
         if (Guide.Id==0) return Enemy.Position;
         if (Enemy.Id==0 || ShouldFollow(me,Guide) &&
             Vector3.DistanceSquared(Guide.Position,Enemy.Position)<Vector3.DistanceSquared(me,Enemy.Position))
-            return Guide.Position;
+        {
+            var behind=FateMotion.Behind(me,Guide);
+            if (Enemy.Id==0 || !Navigation.Arrived(me,behind)) return behind;
+        }
         return Enemy.Position;
     }
 }

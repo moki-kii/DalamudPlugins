@@ -1,3 +1,4 @@
+using System.Numerics;
 using Dalamud.Game.ClientState.Objects.Enums;
 using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Game.ClientState.JobGauge.Types;
@@ -125,20 +126,20 @@ internal sealed partial class FateBattle(IFateTable fates, IObjectTable objects,
 
     private static unsafe uint Adjust(uint action) => action==0 || ActionManager.Instance()==null ? 0 : ActionManager.Instance()->GetAdjustedActionId(action);
 
-    private static unsafe bool Use(uint action, IGameObject target) => UseAdjusted(Adjust(action),target);
+    private unsafe bool Use(uint action, IGameObject target) => UseAdjusted(Adjust(action),target);
 
-    private static unsafe bool UseAdjusted(uint id, IGameObject target)
+    private unsafe bool UseAdjusted(uint id, IGameObject target)
     {
         var mgr=ActionManager.Instance();
-        return id!=0 && target.Address!=0 && mgr->GetActionStatus(ActionType.Action,id,target.GameObjectId)==0 &&
+        return id!=0 && CastAllowed(id) && target.Address!=0 && mgr->GetActionStatus(ActionType.Action,id,target.GameObjectId)==0 &&
             ActionManager.CanUseActionOnTarget(id,(NativeObject*)target.Address) &&
             mgr->UseAction(ActionType.Action,id,target.GameObjectId);
     }
 
-    private static unsafe bool UseGround(uint id, IGameObject target)
+    private unsafe bool UseGround(uint id, IGameObject target)
     {
         var mgr=ActionManager.Instance();
-        if (id==0 || target.Address==0 || mgr==null) return false;
+        if (id==0 || !CastAllowed(id) || target.Address==0 || mgr==null) return false;
         var position=target.Position;
         return mgr->GetActionStatus(ActionType.Action,id,target.GameObjectId)==0 &&
             mgr->UseActionLocation(ActionType.Action,id,target.GameObjectId,&position);
@@ -165,6 +166,9 @@ internal sealed partial class FateBattle(IFateTable fates, IObjectTable objects,
         bool areaOnly=false,bool defending=false)
     {
         var id=Resolve(Job,action);
+        if (id is 7386 or 7506 or 96 && (movingAttack || !FateBoundary.Inside(enemy.Position,FateBoundary.Normal) ||
+            Math.Abs(enemy.Position.Y-me.Position.Y)>3))
+            return false;
         // Never detonate Wildfire early or send an untransformed placeholder.
         if (action==NinRotation.Ninjutsu && id==action) return false;
         if (id is 0 or 16766 or 16155 or 25822 or 35920 || Actions.GetRowOrDefault(id) is not { } row) return false;
@@ -286,6 +290,12 @@ internal sealed partial class FateBattle(IFateTable fates, IObjectTable objects,
             return Problem==null;
         }
         if (mgr->ActionQueued || mgr->AnimationLock>0) return false;
+        if (movingAttack && !skills.Ranged && !aim.Area &&
+            Vector3.Distance(me.Position,enemy.Position)>3+enemy.HitboxRadius)
+        {
+            if (job==30 && (ninja.Step>0 || HoldingTenChiJin || me.StatusList.Any(s=>s.StatusId==496))) return false;
+            return Use(FateMotion.Throw(job),enemy);
+        }
         if (job==27) return SummonerAttack(me,enemy,aim);
         var timedWeaves=job is 19 or 20 or 21 or 22 or 23 or 24 or 25 or 28 or 30 or 31 or 32 or 33 or 34 or 35 or 37 or 38 or 39 or 40 or 41 or 42;
         FFXIVClientStructs.FFXIV.Client.Game.RecastDetail* timedGcd=null;
@@ -457,7 +467,7 @@ internal sealed partial class FateBattle(IFateTable fates, IObjectTable objects,
                     if (normal!=0 && TryCandidate(normal,false)) return true;
                     return false;
                 }
-                if (NinRotation.CanStartTenChiJin(ninState,ready) &&
+                if (!movingAttack && NinRotation.CanStartTenChiJin(ninState,ready) &&
                     mgr->UseAction(ActionType.Action,Adjust(NinRotation.TenChiJin),me.GameObjectId))
                 {
                     ninja.StartTenChiJin(now);
@@ -505,6 +515,13 @@ internal sealed partial class FateBattle(IFateTable fates, IObjectTable objects,
         }
         foreach (var candidate in jobs.Priority(me,aim.Area,combo,enemy))
             if (TryCandidate(candidate,false)) return true;
+        // Fill a blocked hard cast with an instant when it is safe to do so.
+        if (movingAttack && !timedGcdActive)
+        {
+            if (job==28 && me.Level>=38 && Use(17870,enemy)) return true;
+            if (job==25 && me.Level>=15 && !jobs.WaitingForStance && me.CurrentMp>=1600 && Use(156,enemy))
+                return true;
+        }
         // A dance has its own strict step/finish sequence. Never fall through
         // to BasicActions and press Cascade/Windmill while waiting for the
         // next timed dance step.

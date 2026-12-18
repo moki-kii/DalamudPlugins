@@ -13,6 +13,18 @@ internal static class FateChecks
         public bool Delegated {get;set;}
         public bool HoldingTenChiJin {get;set;}
         public AreaShape BasicArea=>Job switch {27=>new(2,25,5),31=>new(3,12,12),_=>new(2,0,5)};
+        public bool AcceptDash,RequireCast;
+        public int DashCalls,MovingCalls;
+        public bool TryDash(FateUnit foe,IReadOnlyList<FateUnit> units,Vector3 destination,Func<Vector3,Vector3?> ground)
+        {
+            DashCalls++;
+            return AcceptDash;
+        }
+        public bool AttackMoving(CombatAim aim,IReadOnlyList<FateUnit> units)
+        {
+            MovingCalls++;
+            return !RequireCast && Attack(aim,units);
+        }
         public int Sprints;
         public bool TrySprint() { Sprints++; return true; }
         public List<FateUnit> Mobs=[];
@@ -172,7 +184,7 @@ internal static class FateChecks
         var boss=new FateUnit(12,1407,7767,p+Vector3.UnitZ*15,2);
         var decoy=new FateUnit(13,1407,7248,p,1);
         w.Job=27;
-        w.Mobs=[decoy,enemy,rabbit,ally,boss];
+        w.Mobs=[decoy,enemy,rabbit,ally,boss with {Name=7766}];
         w.Hits.Clear();
         w.Actions.Clear();
         loop.Start(p);
@@ -200,11 +212,11 @@ internal static class FateChecks
         w.Mobs=[rabbit,ally];
         Tick(28400);
         Tick(28600);
-        check(w.Busy && w.Path[^1]==rabbit.Position && w.Hits.Count==1,"Follow moving rabbit while waiting");
+        check(w.Busy && FateMotion.BehindGuide(p,rabbit,w.Path[^1]) && w.Path[^1]!=rabbit.Position && w.Hits.Count==1,"Follow moving rabbit while waiting");
         check(w.Sprints==1,"Sprint at eight yalms without waiting for 18");
         w.Mobs=[rabbit,ally with {TargetId=boss.Id},boss,enemy];
         Tick(29000);
-        check(!n.Active && w.Hits.Last()==1 && w.Actions.Last()==163,"Stop following and take nearest reachable enemy over ally target");
+        check(n.Active && w.Hits.Last()==1 && w.Actions.Last()==163,"Keep moving while requesting the nearest reachable enemy");
         var assist=FateTarget.Choose(w.Mobs,p,3);
         check(assist.Enemy==boss && assist.Guide.Id==ally.Id,"Still assist when no enemy is reachable");
         w.Mobs=[rabbit with {TargetId=enemy.Id},boss,enemy,enemy with { Id=21,Position=enemy.Position+Vector3.UnitZ },
@@ -279,7 +291,7 @@ internal static class FateChecks
         var plan=FateTarget.Choose([close,ally with {TargetId=12},boss],p);
         check(plan.Enemy==close && plan.Guide.Id==0,"Nearest direct enemy wins");
         plan=FateTarget.Choose([rabbit with {TargetId=1},enemy],p);
-        check(plan.Approach(p)==rabbit.Position && plan.Approach(rabbit.Position)==enemy.Position,"Follow ally then close range");
+        check(plan.Approach(p)==FateMotion.Behind(p,rabbit) && plan.Approach(rabbit.Position)==enemy.Position,"Follow ally then close range");
         check(!decoy.Enemy && !(decoy with {Name=99999}).Enemy && !(boss with {Fate=1408}).Enemy,"Fate ID alone never authorizes attack");
         check((boss with {Name=7817}).Lobster && !(boss with {Name=7817,Fate=0}).Enemy,"Same-name non-event lobster excluded");
         check(BasicActions.Centered(7381) && !BasicActions.Centered(16511) && BasicActions.Range(24,false)==8,"Self-centered area targeting");
@@ -293,6 +305,7 @@ internal static class FateChecks
         FinishMachinistRoute(check);
         Retarget(check);
         Boundary(check);
+        MobileChecks.Run(check);
         Arrivals(check);
         FreeRoam(check);
         Console.WriteLine("FATE: sync, ally assist, rabbit exclusion, area/single switch, direct retarget, pursuit, arrival mount choice, free movement while waiting and repeat passed.");
@@ -373,8 +386,8 @@ internal static class FateChecks
             p+=Vector3.UnitX*12+Vector3.UnitZ*(destination.Z>=p.Z ? -10 : 10);
             n.Tick(p,false,800);
             loop.Tick(p,false,true,false,800);
-            check(n.IsMoving && w.Hits.Count==(job==31 && !delegated ? 1 : 0),
-                $"Only the built-in Machinist fires en route {job}/{delegated}");
+            check(n.IsMoving && w.Hits.Count==(!delegated ? 1 : 0),
+                $"Built-in jobs fire en route {job}/{delegated}");
             p=destination;
             n.Tick(p,false,900);
             loop.Tick(p,false,true,false,900);
@@ -568,9 +581,9 @@ internal static class FateChecks
             check(n.Fighting && w.Busy && w.Projections>0,"Still approach unreachable enemies");
             w.Mobs=[last];
             loop.Tick(p,false,true,false,1400);
-            bool keepRoute=job==31 && !delegated;
+            bool keepRoute=!delegated;
             check(n.Active==keepRoute && w.Busy==keepRoute && w.Hits.Count==4 && w.Hits[^1]==last.Id,
-                "All modes retarget, only built-in Machinist keeps the firing position");
+                "All modes retarget, only built-in jobs keep the firing position");
             loop.Stop();
             check(!n.Active && !w.Busy,"Stop overrides the planned firing position");
         }
