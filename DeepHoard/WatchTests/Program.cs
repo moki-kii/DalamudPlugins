@@ -149,3 +149,52 @@ for(int t=100000;t<=140000;t+=250)
     if(noSignal.ShouldTry(t,1)) throw new Exception("no recast baseline");
 }
 Console.WriteLine("OK two GCD confirmation, one-shot limit, missing recast baseline");
+if (!CombatPermit.Allows(CombatMode.BuiltIn,true,true,false,true,17,17))
+    throw new Exception("FSD must be able to initiate combat");
+foreach (var mode in Enum.GetValues<CombatMode>())
+for (int bits=0; bits<64; bits++)
+{
+    bool Flag(int bit) => (bits & (1 << bit)) != 0;
+    bool permit = CombatPermit.Allows(mode,Flag(0),Flag(1),!Flag(2),Flag(3),
+        Flag(4) ? 17UL : 0UL, Flag(5) ? 17UL : 19UL);
+    if (permit != (mode == CombatMode.BuiltIn && bits == 63))
+        throw new Exception($"authority leak {mode} {bits}");
+}
+Console.WriteLine("OK 192 combinations of mode, active run, party, conflict, hold and target");
+if (!CombatPermit.CanDispatch(1,1,1,2) || !CombatPermit.CanDispatch(1,1,2,2) ||
+    CombatPermit.CanDispatch(1,1,3,2) || CombatPermit.CanDispatch(3,1,1,2) ||
+    CombatPermit.CanDispatch(0,0,2,2))
+    throw new Exception("dispatch target");
+Console.WriteLine("OK only current authorized enemy or self, no target race");
+
+if (args.Length >= 2)
+{
+    var loader = new System.Runtime.Loader.AssemblyLoadContext("headless-test", true);
+    loader.Resolving += (context, name) =>
+    {
+        foreach (var dir in args)
+        {
+            var path = Path.GetFullPath(Path.Combine(dir, name.Name + ".dll"));
+            if (File.Exists(path)) return context.LoadFromAssemblyPath(path);
+        }
+        return null;
+    };
+    var asm = loader.LoadFromAssemblyPath(Path.GetFullPath(Path.Combine(args[0], "DeepHoard.RotationCore.dll")));
+    var types = asm.GetTypes();
+    if (types.Any(t => t.GetInterfaces().Any(i => i.Name is "IDalamudPlugin" or "IAsyncDalamudPlugin")) ||
+        asm.GetType("RotationSolver.RotationCore") == null)
+        throw new Exception("standalone entry point in rotation library");
+    var jobs = types.Where(t => !t.IsAbstract && t.GetInterfaces().Any(i => i.Name=="ICustomRotation") &&
+        t.GetConstructor(Type.EmptyTypes)!=null).ToArray();
+    if (!jobs.Any(t=>t.Name.Contains("MCH")) || !jobs.Any(t=>t.Name.Contains("SMN")))
+        throw new Exception("missing rotations");
+    Console.WriteLine($"OK headless core loads with {jobs.Length} rotation types and no plugin entry");
+    if (args.Length >= 3)
+    {
+        var host = loader.LoadFromAssemblyPath(Path.GetFullPath(Path.Combine(args[2], "DeepHoardEmbedded.dll")));
+        if (host.GetTypes().Count(t => t.GetInterfaces().Any(i => i.Name=="IDalamudPlugin")) != 1)
+            throw new Exception("expected one FSD entry");
+        Console.WriteLine("OK embedded host has exactly one plugin entry");
+    }
+    loader.Unload();
+}

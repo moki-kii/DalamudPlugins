@@ -1,22 +1,32 @@
-# 深宫挖宝 · DeepHoard
+# 深宫挖宝·内置战斗 · DeepHoardEmbedded
 
 本项目基于 [transparent-duck/NewFolder3 v0.7.55.27](https://github.com/transparent-duck/NewFolder3/tree/v0.7.55.27) 的公开源码修改。上游插件清单署名 **John Smith**。**moki-kii** 维护本仓库的非官方简体测试版，首次整理于 2026-12-18。原项目说明见 [UPSTREAM.md](UPSTREAM.md)，本目录沿用 [GNU GPL v3](LICENSE)。
 
-在[合集订阅](../README.md)中搜索「深宫挖宝」，安装后输入 `/sgwb`。使用独立标识 `DeepHoard` 和配置目录，不覆盖原版设置。请停用 NewFolder3 及旧开发版，避免多个插件同时控制移动或选敌。同一客户端仍保留 FSD 的互斥保护。
+本地实验分支 `codex/deephoard-embedded`，普通版留在 `main`。两版的清单、命令与配置目录分开，可分别安装。一次只启用一版，使用内置模式时也请停用其他输出插件。原版 NewFolder3 与 FSD 的互斥保护保留。此分支尚未发布到订阅库。
+
+## 内置循环
+
+输入 `/sgwbex`，停止 FSD 后在「战斗诊断」中选择模式。默认选择内置 RSR 核心。外部 RSR 模式沿用普通版的 IPC 逻辑。关闭接管时不重启、不补技，也不会替你关闭其他独立运行的输出插件。关闭诊断并不会关闭内置循环。
+
+[核心适配](Embedded/Core.cs) 和 [构建脚本](Embedded/prepare.py) 基于 The CombatReborn Team 的 [RotationSolverReborn 7.5.8.25](https://github.com/FFXIV-CombatReborn/RotationSolverReborn/tree/cb79d9b4a1ea490e27f524ff8af1d69f5ad520b2)。保留职业循环、目标信息、本人技能事件、战斗状态与下一动作计算。替换独立插件入口，停用其单独的命令、窗口注册、配置写入、IPC 提供、自动选敌、独立调度与副本策略。使用默认职业循环和独立内存配置，不导入外部 RSR 的个人设置。程序集仍含部分未注册的界面类型和依赖。
+
+[执行模块](EmbeddedCombat.cs) 仅在单人 FSD 中运行。FSD 本帧允许攻击且当前目标一致时才会计算技能。允许对该敌人或自身施放，通过 FSD 的动作限制和就绪检查。使用 Cleave 和避免引新怪选项，跳过标记为位移或地面放置的技能，药品由 FSD 管理。仍可能存在范围伤害。未复用外部 RSR 的全部特殊执行逻辑，如忍者的专用技能处理。部分职业的手感、开怪和循环完整性有待游戏实测。
+
+日志记录 engine、NextSkill、NextGcd 与 lastDispatchAccepted（最近一次发送是否被接受）。内置模式下重启会清空已选动作、当前循环引用和战斗记录，随后重新计算，不操作外部 RSR。观察到普通版、NewFolder3 或外部 RotationSolver 已加载时暂停内置输出。其他输出插件须自行停用。
 
 ## 导入原版配置
 
-停用原版后输入 `/sgwb`，在「说明」页点击「一键导入原版配置」。插件读取同一启动器的 `pluginConfigs/NewFolder3.json`，兼容使用同名配置的旧简体诊断版。运行 FSD 期间不能导入或恢复。
+停用原版后输入 `/sgwbex`，在「说明」页点击「一键导入原版配置」。插件读取同一启动器的 `pluginConfigs/NewFolder3.json`，兼容使用同名配置的旧简体诊断版。运行 FSD 期间不能导入或恢复。
 
 地宫、楼层、开箱偏好、循环、药剂和 Y 轴设置会立即生效。诊断与恢复选项仅在源文件包含对应字段时迁移。不会复制安装标识、日志、地图数据或 RSR 自身配置，在线详细地图保持关闭。原版文件只读。
 
-导入前的设置保存在 `pluginConfigs/DeepHoard/BeforeImport.json`。在同一页点击「恢复导入前配置」即可撤销。每次导入会更新这份备份，只保留最近一次。文件无法读取或未通过校验时保留现有设置。
+导入前的设置保存在 `pluginConfigs/DeepHoardEmbedded/BeforeImport.json`。在同一页点击「恢复导入前配置」即可撤销。每次导入会更新这份备份，只保留最近一次。文件无法读取或未通过校验时保留现有设置。
 
 ## 全职业单次补技（测试）
 
 在「战斗诊断」开启记录、自动恢复和全职业补技，默认关闭。单人 FSD 重启 RSR 后仍未恢复公共冷却时，尝试一次本职业基础单体技能。补技后 15 秒仍无后续技能时暂停恢复，直到再次施放或战斗结束。客户端拒绝或未确认时不会连续补按。
 
-## RSR 模式与职业
+## 外部 RSR 模式与职业
 
 在「战斗诊断」中设置恢复模式。两个模式均可在单人 FSD 中触发恢复，要求 [RotationSolverReborn](https://github.com/FFXIV-CombatReborn/RotationSolverReborn) 已开启。公开接口仅提供开关状态，重启时使用下表中的设置。
 
@@ -38,31 +48,33 @@
 | [FSD 状态读取](shared/DeepDungeon.Fsd/Dalamud/FsdApplication.cs) | 汇总目标、机制停手提示与技能观测状态，供诊断模块读取。保留原有 Boss 机制限制。 |
 | [战斗诊断](CombatWatch.cs) 与 [恢复策略](WatchPolicy.cs) | 新增本地滚动日志、同目标停手计时、重新选敌及 RSR 模式恢复。通过 [插件入口](Plugin.cs) 接入更新循环，开关保存在 [配置](Configuration.cs) 中。 |
 | [Y 轴偏移](YAxisAdjustController.cs) | 自动偏移已开启时，Boss 层即使楼层状态未更新，也会将偏离零的设置校正为零。手动模式只记录异常。 |
-| [离线测试](WatchTests/Program.cs) 与 [打包](build.ps1) | 包含 17 项战斗策略测试、4 项配置迁移检查、固定版本依赖校验和独立打包脚本。 |
+| [离线测试](WatchTests/Program.cs) 与 [打包](build.ps1) | 包含战斗策略、配置迁移、攻击许可组合、核心及宿主程序集加载检查、固定版本依赖校验和独立打包脚本。 |
 
 原有寻路、Palantir 点位读取、职业输出循环与 Boss 机制设计不作为本版原创功能。未集成上游私有构建模块。
 
 ## 构建与使用
 
-准备 Windows x64、PowerShell 7、.NET 10 SDK 和国服卫月 API 15 开发库。默认从本机 XIVLauncherCN 读取开发库。在仓库根目录运行
+准备 Windows x64、Python 3、PowerShell 7、.NET 10 SDK 和国服卫月 API 15 开发库。默认从本机 XIVLauncherCN 读取开发库。在仓库根目录运行
 
 ```powershell
 ./DeepHoard/build.ps1
 ```
 
-脚本从 [上游发布页](https://github.com/transparent-duck/NewFolder3/releases/tag/v0.7.55.27) 下载原版 ZIP，校验固定 SHA-256 后提取依赖。已有原版包时可运行 `./DeepHoard/build.ps1 -UpstreamZip 'D:\Downloads\NewFolder3.zip'`。本地生成的包位于 `DeepHoard/artifacts/DeepHoard.zip`。
+脚本自动还原 NuGet 依赖。可用 `-RsrSource` 指定原始 RSR 源码 ZIP，或将源码包随附的 `rsr-7.5.8.25.zip` 放在 `DeepHoard/deps/` 下。代码生成在 deps/core 中完成，原始 RSR ZIP 保持只读。随包提供上游 COPYING、COPYING.LESSER。另使用 NightmareXIV 的 [ECommons 3.2.1.28](https://github.com/NightmareXIV/ECommons/tree/ec8f28d86c50eaa06563757687abb90f1e63f919) 与 The CombatReborn Team 的 [RebornMaterial 7.5.8.22](https://github.com/LTS-FFXIV/RebornMaterial/tree/35a90b204c8f729f3813cf9aac7485a2c26d8c4d)。
 
-1. 备份配置、停用原版。完整解压至独立目录，在卫月开发插件中添加解压后的 `DeepHoard.dll`。
-2. 启用 [RotationSolverReborn](https://github.com/FFXIV-CombatReborn/RotationSolverReborn)，选择 Manual 模式。FSD 选怪，RSR 对选中目标使用技能。保持原有导航和点位插件可用。
+脚本从 [上游发布页](https://github.com/transparent-duck/NewFolder3/releases/tag/v0.7.55.27) 下载原版 ZIP，校验固定 SHA-256 后提取依赖。已有原版包时可运行 `./DeepHoard/build.ps1 -UpstreamZip 'D:\Downloads\NewFolder3.zip'`。本地生成的包位于 `DeepHoard/artifacts/DeepHoardEmbedded.zip`。
+
+1. 备份配置、停用原版。完整解压至独立目录，在卫月开发插件中添加解压后的 `DeepHoardEmbedded.dll`。
+2. 内置模式请停用外部 RSR，保持原有导航和点位插件可用。先在场测试开怪、循环、机制停手和停止 FSD。
 3. 在「战斗诊断」页检查两个默认开启的选项。也可关闭自动恢复，只收集记录。观察正常打出攻击技能后计时是否归零。
 
 ## 自动恢复与日志
 
-仅监测单人 FSD。关闭补技时，自动恢复要求 RSR 已开启。同一有效目标连续 10 秒没有观测到直接伤害技能时记录异常，15 秒重新选中原目标，25 秒尝试通过 IPC 先发送 Off，再按设置发送 Manual 或 Auto。60 秒仍异常时记录警告。连续停手期间最多重启一次，两次重启至少相隔 90 秒。
+仅监测单人 FSD。以下为外部模式。关闭补技时，自动恢复要求 RSR 已开启。同一有效目标连续 10 秒没有观测到直接伤害技能时记录异常，15 秒重新选中原目标，25 秒尝试通过 IPC 先发送 Off，再按设置发送 Manual 或 Auto。60 秒仍异常时记录警告。连续停手期间最多重启一次，两次重启至少相隔 90 秒。
 
 换层、死亡、无目标、超出距离或机制要求停手时中断计时，读条期间延后恢复。免疫、仅宠物输出或长时间走位仍可能触发误判。离线测试只覆盖计时与恢复决策，尚未在游戏内验证 RSR 联动。
 
-日志位于 `%APPDATA%\XIVLauncherCN\pluginConfigs\DeepHoard\CombatWatch.jsonl`，约 4 MiB 时轮换为同名 `.old`。新增诊断模块仅写本地。排查时对照时间、职业、楼层、技能请求和实际伤害。Restart 代表尝试重启，OutputSeen 代表重新检测到伤害技能。分享前请检查隐私信息。
+日志位于 `%APPDATA%\XIVLauncherCN\pluginConfigs\DeepHoardEmbedded\CombatWatch.jsonl`，约 4 MiB 时轮换为同名 `.old`。新增诊断模块仅写本地。排查时对照时间、职业、楼层、技能请求和实际伤害。Restart 代表尝试重启，OutputSeen 代表重新检测到伤害技能。分享前请检查隐私信息。
 
 ## 参考项目与依赖
 

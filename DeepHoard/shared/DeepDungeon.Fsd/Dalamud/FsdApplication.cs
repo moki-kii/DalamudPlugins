@@ -180,8 +180,11 @@ public sealed partial class FsdApplication : IFsdApplication
         return _module.StopDeepDungeonFsd();
     }
 
+    public ulong CombatTarget => Runtime.Combat.CombatAssistPolicy.AuthorizedTarget;
+
     public void Update(IFramework framework)
     {
+        Runtime.Combat.CombatAssistPolicy.AuthorizedTarget = 0;
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(framework);
         try

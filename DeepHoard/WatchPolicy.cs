@@ -1,6 +1,20 @@
 // DeepHoard CN 2026-12-18, GPL-3.0
 namespace DeepHoard;
 
+public enum CombatMode { BuiltIn, External, Off }
+
+internal static class CombatPermit
+{
+    public static bool Allows(CombatMode mode, bool running, bool solo, bool conflict,
+        bool ready, ulong authorized, ulong selected) =>
+        mode == CombatMode.BuiltIn && running && solo && !conflict && ready &&
+        authorized != 0 && authorized == selected;
+
+    public static bool CanDispatch(ulong selected, ulong expected, ulong requested, ulong self) =>
+        selected != 0 && selected == expected && requested != 0 &&
+        (requested == expected || requested == self);
+}
+
 internal enum WatchStep { None, Suspect, Refocus, Restart, Unresolved, OutputSeen }
 internal sealed class WatchPolicy
 {

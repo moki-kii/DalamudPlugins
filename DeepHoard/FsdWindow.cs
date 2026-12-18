@@ -16,7 +16,7 @@ internal sealed class FsdWindow : Window
     private bool _hasBackup;
 
     public FsdWindow(FsdApplication application, YAxisAdjustController yAxis, CombatWatch watch, Configuration configuration)
-        : base("深宫挖宝###DeepHoard")
+        : base("深宫挖宝·内置战斗###DeepHoardEmbedded")
     {
         _configuration = configuration;
         _hasBackup = File.Exists(configuration.BackupPath);
@@ -72,7 +72,7 @@ internal sealed class FsdWindow : Window
             ImGui.Separator();
             ImGui.Spacing();
             ImGui.TextWrapped("它也许能帮你挖到宝藏，成为死灵术士。");
-            ImGui.TextWrapped("请在输出插件中开启非战斗时主动攻击选中目标的功能。");
+            ImGui.TextWrapped("内置模式由 FSD 选怪开怪，请停用外部循环。以下输出插件提示仅适用于外部模式。");
             ImGui.TextWrapped("除妖宫外，建议关闭输出插件的范围攻击，避免引到危险的敌人。");
             ImGui.TextWrapped("请关闭其他插件中的以下功能");
             ImGui.BulletText("目标选择。");

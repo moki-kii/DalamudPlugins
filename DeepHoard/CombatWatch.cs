@@ -16,8 +16,12 @@ namespace DeepHoard;
 
 internal sealed class CombatWatch(FsdApplication app, Configuration cfg, YAxisAdjustController axis,
     IDalamudPluginInterface pi, IPluginLog log, IObjectTable objects, IPartyList party,
-    ITargetManager targets, ICondition condition)
+    ITargetManager targets, ICondition condition, Plugin host) : IDisposable
 {
+    private readonly EmbeddedCombat embedded = new(app, cfg, pi, log, objects, party, targets, condition, host);
+    public void Dispose() => embedded.Dispose();
+    private string Engine => cfg.Mode == CombatMode.BuiltIn ? "内置循环" :
+        cfg.Mode == CombatMode.External ? "外部 RSR" : "战斗接管关闭";
     private readonly GcdProbe probe = new();
     private uint monitoredJob;
     private Vector3 lastPosition;
@@ -30,6 +34,8 @@ internal sealed class CombatWatch(FsdApplication app, Configuration cfg, YAxisAd
     private const string Ipc = "RotationSolverReborn.";
     private bool? Active()
     {
+        if (cfg.Mode == CombatMode.BuiltIn) return embedded.Active;
+        if (cfg.Mode != CombatMode.External) return false;
         try
         {
             var state = pi.GetIpcSubscriber<bool>(Ipc + "AutorotationActive");
@@ -49,6 +55,14 @@ internal sealed class CombatWatch(FsdApplication app, Configuration cfg, YAxisAd
     private string Restart(out bool confirmed)
     {
         confirmed = false;
+        if (cfg.Mode == CombatMode.BuiltIn)
+        {
+            if (!embedded.Active) return "内置循环暂停";
+            embedded.Restart();
+            confirmed = true;
+            return "已清空内置循环的动作和战斗记录，等待重新计算";
+        }
+        if (cfg.Mode != CombatMode.External) return "战斗接管已关闭";
         var mode = pi.GetIpcSubscriber<string, object>(Ipc + "ChangeOperatingMode");
         if (!mode.HasAction || Active() != true) return "IPC 不可用或 RSR 已关闭";
         string requested = WatchPolicy.RestartMode(cfg.RestartRsrInAuto);
@@ -106,6 +120,7 @@ internal sealed class CombatWatch(FsdApplication app, Configuration cfg, YAxisAd
     public void Tick()
     {
         long now = Environment.TickCount64;
+        embedded.Tick(now);
         if (now < nextTick) return;
         nextTick = now + 250;
         try { Observe(now); }
@@ -152,6 +167,7 @@ internal sealed class CombatWatch(FsdApplication app, Configuration cfg, YAxisAd
             target == null || id == 0 || target.IsDead || !target.IsTargetable || target.CurrentHp == 0 ?
             "无有效目标" : maxRange == 0 ? "非战斗职业" : !float.IsFinite(range) || range > maxRange ? "距离过远" : "";
         if (!combat && !changed && !inFight) return;
+        if (cfg.Mode == CombatMode.BuiltIn && !embedded.Active && gate == "") gate = "内置循环暂停";
         bool? rsr = Active();
         bool recover = WatchPolicy.MayRecover(role, range, cfg.RecoverRotation, rsr, player.IsCasting,
             targets.Target?.GameObjectId == id);
@@ -201,7 +217,7 @@ internal sealed class CombatWatch(FsdApplication app, Configuration cfg, YAxisAd
             lastEvent = DateTime.Now.ToString("HH:mm:ss ") + result;
             log.Info("[CombatWatch] " + lastEvent);
         }
-        status = $"第 {floor} 层 · RSR {(rsr == true ? "开启" : rsr == false ? "关闭" : "不可用")} · " +
+        status = $"第 {floor} 层 · {Engine} {(rsr == true ? "开启" : rsr == false ? "关闭" : "不可用")} · " +
             (gate != "" ? gate : probe.State switch
             {
                 ProbeState.Stuck => "完全卡死，等待后续 GCD",
@@ -217,11 +233,12 @@ internal sealed class CombatWatch(FsdApplication app, Configuration cfg, YAxisAd
         nextLog = now + (policy.Seconds >= 10 ? 2000 : 5000);
         var attempt = app.LastSkillAttempt();
         Write(new {
-            metric, probeState = probe.State.ToString(), gcdElapsed = elapsed, gcdObserved = useGcd && probe.SawCooldown,
+            engine = cfg.Mode.ToString(), embedded.NextSkill, embedded.NextGcd,
+            lastDispatchAccepted = embedded.Accepted, metric, probeState = probe.State.ToString(), gcdElapsed = elapsed, gcdObserved = useGcd && probe.SawCooldown,
             attemptedSkill = attempt.Skill, requestAgeMs = attempt.At == 0 ? -1 : now - attempt.At,
             attempt.Blocked, attempt.Accepted,
             at = DateTimeOffset.Now, floor, dungeon = s.DungeonId, job = player.ClassJob.RowId,
-            combat, gate, rsr, recover, role, maxRange, restartMode = WatchPolicy.RestartMode(cfg.RestartRsrInAuto), step = step.ToString(), result, policy.Seconds,
+            combat, gate, rsr, recover, role, maxRange, restartMode = cfg.Mode == CombatMode.External ? WatchPolicy.RestartMode(cfg.RestartRsrInAuto) : Engine, step = step.ToString(), result, policy.Seconds,
             target = target?.BaseId, hp = target?.CurrentHp, range = float.IsFinite(range) ? Math.Round(range, 2) : -1,
             configuredY = cfg.MovementYSubtract, activeY = axis.ActualYOffset, localY = player.Position.Y,
             bossOffsetWarning = s.FloorKind == DeepDungeonFloorKind.Boss && axis.ActualYOffset != 0,
@@ -256,14 +273,26 @@ internal sealed class CombatWatch(FsdApplication app, Configuration cfg, YAxisAd
     public void Draw()
     {
         ImGui.TextWrapped("深宫挖宝 · 仅在 FSD 单人运行期间监测");
+        ImGui.BeginDisabled(app.IsRunActive);
+        int mode = (int)cfg.Mode;
+        if (ImGui.Combo("战斗模式", ref mode, new[] { "内置 RSR 核心", "外部 RSR", "关闭接管" }, 3))
+        {
+            cfg.Mode = (CombatMode)mode;
+            Reset();
+            cfg.Save(cfg.Fsd);
+        }
+        ImGui.EndDisabled();
+        if (cfg.Mode == CombatMode.BuiltIn)
+            ImGui.TextWrapped("由 FSD 选敌。请停用外部循环。当前状态：" + embedded.Status);
+        ImGui.TextWrapped("停止 FSD 后可切换模式。关闭接管时仅记录诊断。");
         bool enabled = cfg.CombatDiagnostics, recover = cfg.RecoverRotation;
         if (ImGui.Checkbox("记录战斗诊断", ref enabled))
         {
             cfg.CombatDiagnostics = enabled;
             cfg.Save(cfg.Fsd);
         }
-        ImGui.BeginDisabled(!enabled);
-        if (ImGui.Checkbox("全战斗职业自动恢复 RSR", ref recover))
+        ImGui.BeginDisabled(!enabled || cfg.Mode == CombatMode.Off);
+        if (ImGui.Checkbox("全战斗职业自动恢复循环", ref recover))
         {
             cfg.RecoverRotation = recover;
             cfg.Save(cfg.Fsd);
@@ -276,7 +305,8 @@ internal sealed class CombatWatch(FsdApplication app, Configuration cfg, YAxisAd
             cfg.Save(cfg.Fsd);
         }
         ImGui.EndDisabled();
-        ImGui.TextWrapped("重启 RSR 后再等 5 秒，若仍无 GCD 且目标正在攻击自己，尝试一次基础技能。补技启动后 15 秒无后续 GCD 判为完全卡死。检测到后续 GCD 后可再次恢复。");
+        ImGui.TextWrapped("重启循环后再等 5 秒，若仍无 GCD 且目标正在攻击自己，尝试一次基础技能。补技启动后 15 秒无后续 GCD 判为完全卡死。检测到后续 GCD 后可再次恢复。");
+        ImGui.BeginDisabled(cfg.Mode != CombatMode.External);
         bool auto = cfg.RestartRsrInAuto;
         if (ImGui.Checkbox("重启后使用 Auto（自动选敌）", ref auto))
         {
@@ -284,8 +314,9 @@ internal sealed class CombatWatch(FsdApplication app, Configuration cfg, YAxisAd
             cfg.Save(cfg.Fsd);
         }
         ImGui.EndDisabled();
-        ImGui.TextWrapped("未勾选时重启到 Manual，由 FSD 选敌。无法自动识别原模式，请按 RSR 设置选择。Auto 可能切换目标。");
-        ImGui.TextWrapped("同一目标连续停手 15 秒时重新选中，25 秒时尝试重启已开启的 RSR。");
+        ImGui.EndDisabled();
+        ImGui.TextWrapped("外部模式未勾选时重启到 Manual，由 FSD 选敌。无法自动识别原模式，请按 RSR 设置选择。Auto 可能切换目标。");
+        ImGui.TextWrapped("同一目标连续停手 15 秒时重新选中，25 秒时尝试重启已开启的循环。");
         ImGui.Separator();
         ImGui.TextWrapped(status);
         ImGui.TextWrapped("最近事件：" + lastEvent);

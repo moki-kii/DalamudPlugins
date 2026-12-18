@@ -22,6 +22,7 @@ internal sealed class CombatAssistPolicy
     private CombatTargetChoice _decision;
     private DateTime _decisionFrame;
     internal string? TargetSource => _decision.Source;
+    internal static ulong AuthorizedTarget { get; set; }
     internal ulong SelectedId { get; private set; }
     internal Floor.OrthosGroundPull? GroundPull { get; set; }
 
@@ -31,7 +32,7 @@ internal sealed class CombatAssistPolicy
         // Release only our last selection; a user's unrelated target is not ours.
         if (SelectedId != 0 && Service.TargetManager.Target?.GameObjectId == SelectedId)
             Service.TargetManager.Target = null;
-        SelectedId = 0;
+        AuthorizedTarget = SelectedId = 0;
         _decision = default;
         _decisionFrame = default;
     }
@@ -122,7 +123,7 @@ internal sealed class CombatAssistPolicy
                 // navigation's target intact but release the attack channel.
                 var targetBefore = Service.TargetManager.Target;
                 if (targetBefore is IBattleNpc) Service.TargetManager.Target = null;
-                SelectedId = 0;
+                AuthorizedTarget = SelectedId = 0;
                 var before = player.Rotation;
                 var manager = NativeActionManager.Instance();
                 if (manager == null) throw new InvalidOperationException("ActionManager unavailable during gaze.");
@@ -178,6 +179,7 @@ internal sealed class CombatAssistPolicy
             var target = choice.Target;
             SelectedId = target?.GameObjectId ?? 0;
             Apply(choice);
+            AuthorizedTarget = choice.HoldFire ? 0 : SelectedId;
             if (target == null)
             {
                 status = $"{choice.Source}: {(choice.HoldFire ? "hold fire" : "no target")}";
@@ -203,6 +205,7 @@ internal sealed class CombatAssistPolicy
         }
         catch (Exception ex)
         {
+            AuthorizedTarget = 0;
             context.RecordDiagnostic?.Invoke("combat-assist-error", new { error = ex.ToString() });
             Service.Log.Error($"[CombatAssistPolicy] Tick error: {ex}");
         }

@@ -94,7 +94,7 @@ public sealed class Plugin : IDalamudPlugin, IDisposable
             _application = application;
 
             _watch = new CombatWatch(_application, _configuration, _yAxis, pluginInterface, pluginLog,
-                objectTable, partyList, targets, conditions);
+                objectTable, partyList, targets, conditions, this);
             _window = new FsdWindow(_application, _yAxis, _watch, _configuration);
             _windows.AddWindow(_window);
 
@@ -176,6 +176,12 @@ public sealed class Plugin : IDalamudPlugin, IDisposable
         _pluginInterface.UiBuilder.Draw -= Draw;
         _commandManager.RemoveHandler(ProductIdentity.Command);
         _windows.RemoveAllWindows();
+        try { _watch.Dispose(); }
+        finally { DisposeApplication(); }
+    }
+
+    private void DisposeApplication()
+    {
         try { _application.Dispose(); }
         finally { _yAxis.Dispose(); }
         ExpansionInterop.Uninit();
