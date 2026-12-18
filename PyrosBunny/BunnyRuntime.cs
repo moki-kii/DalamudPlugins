@@ -31,6 +31,7 @@ internal sealed class BunnyRuntime : IDisposable
     private readonly BunnyTrigger trigger;
     private readonly Coffers game;
     private readonly FateLoop loop;
+    private readonly FateBattle battle;
     private readonly IslandCycle island;
     private readonly LootRun loot;
     private readonly IPlayerState playerState;
@@ -49,7 +50,7 @@ internal sealed class BunnyRuntime : IDisposable
         IClientState client, IObjectTable objects, IToastGui toasts, IChatGui chat, IGameGui gui,
         ICondition conditions, IPluginLog log, IFateTable fates, ITargetManager targets, IPlayerState playerState,
         IJobGauges gauges, IDataManager data, Configuration config, Action<Configuration> persist,
-        INavmesh mesh, Action<bool>? onVisibilityChanged=null)
+        INavmesh mesh, Action<bool>? onVisibilityChanged=null, IBuddyList? buddies=null)
     {
         this.persist = persist;
         this.commands = commands;
@@ -76,7 +77,7 @@ internal sealed class BunnyRuntime : IDisposable
         var door=new IslandDoor(objects,gui,game);
         island=new IslandCycle(door,
             new LogosRun(navigation,game,new LogosUi(objects,gui,game,log),config.ReadLogos),()=>config.RenewMinutes);
-        var battle=new FateBattle(fates,objects,targets,config,new BossRotation(plugin),gauges,data);
+        battle=new FateBattle(fates,objects,targets,config,new BossRotation(plugin),gauges,data,buddies);
         trigger=new BunnyTrigger(config.Mode!=PlayMode.Manual && config.StartOnSouthBunny,
             new BunnyDefense(navigation,game,battle));
         loop = new FateLoop(hunt,navigation,game,battle,
@@ -261,6 +262,16 @@ internal sealed class BunnyRuntime : IDisposable
     private void OnCommand(string command, string args)
     {
         var action = args.Trim().ToLowerInvariant();
+        if (action=="nin")
+        {
+            chat.Print(battle.NinjaReport);
+            return;
+        }
+        if (action=="smn")
+        {
+            chat.Print(battle.SummonerReport);
+            return;
+        }
         if (action == "stop")
         {
             panel.StopAll();

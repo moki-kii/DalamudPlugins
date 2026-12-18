@@ -34,9 +34,9 @@ internal static class WhmChecks
             Gcd(St(area:true,level:17,dot:30))==119,
             "WHM below Holy falls back to single-target filler");
         check(Gcd(St(area:true,dot:30))==139 &&
-            Gcd(St(area:true,dot:0))==132 &&
+            Gcd(St(area:true,dot:0))==139 &&
             Gcd(St(area:true,dot:4.01f))==139,
-            "WHM pack refreshes an expiring DoT first and otherwise casts Holy");
+            "WHM casts Holy on packs even if the single target DoT expired");
 
         var forbidden=new HashSet<uint>{16532,16533,16534,16535,25859,25860,25861,25862,37009};
         foreach(bool area in new[]{false,true})

@@ -13,6 +13,9 @@ internal static class NinChecks
         static uint Gcd(NinState s)=>NinRotation.Weaponskill(s);
         static uint[] Ogcds(NinState s)=>NinRotation.OffGlobals(s).ToArray();
 
+        check(NinRotation.NextMudra(St(),false)==0 && Gcd(St())==NinRotation.SpinningEdge &&
+            NinRotation.NextMudra(St(mudra:true,plan:NinjutsuKind.Raiton,step:1),false)==NinRotation.Chi,
+            "Empty charges permit a combo but do not interrupt an active seal");
         check(NinRotation.MaxLevel==70,"NIN level-70 bunny cap is 70");
         check(NinRotation.ChoosePlan(St())==NinjutsuKind.Raiton &&
             NinRotation.ChoosePlan(St(level:35))==NinjutsuKind.Raiton &&
@@ -109,12 +112,12 @@ internal static class NinChecks
             Ogcds(St(level:14,mug:true,ninki:0)).All(a=>a!=NinRotation.Mug),
             "NIN weave Mug below the Ninki cap and only when ready at level 15");
         check(Ogcds(St(tcjReady:true)).Contains(NinRotation.TenChiJin) &&
-            Ogcds(St(area:true,tcjReady:true)).All(a=>a!=NinRotation.TenChiJin) &&
-            Ogcds(St(tcjReady:true,kassatsuReady:true)).All(a=>a!=NinRotation.TenChiJin) &&
+            Ogcds(St(area:true,tcjReady:true)).First()==NinRotation.TenChiJin &&
+            Ogcds(St(tcjReady:true,kassatsuReady:true)).First()==NinRotation.TenChiJin &&
             Ogcds(St(tcjReady:true,kassatsu:true)).All(a=>a!=NinRotation.TenChiJin) &&
             Ogcds(St(tcjReady:true,trick:0)).All(a=>a!=NinRotation.TenChiJin) &&
             Ogcds(St(level:69,tcjReady:true)).All(a=>a!=NinRotation.TenChiJin),
-            "NIN Ten Chi Jin is level 70 single-target only and waits for Kassatsu/Suiton preparations");
+            "NIN permits TCJ in packs, respects active Kassatsu and single-target Suiton");
         check(Ogcds(St(dream:true,assassinate:true)).SequenceEqual(new uint[]
             { NinRotation.DreamWithinADream, NinRotation.Assassinate }) &&
             Ogcds(St(level:55,dream:true,assassinate:true)).SequenceEqual(new uint[]{NinRotation.Assassinate}) &&
@@ -159,6 +162,30 @@ internal static class NinChecks
             !NinRotation.CanUseWeaponskill(true,0.06f),
             "NIN second weave and weaponskill readiness boundaries");
 
+        check(CombatGate.AllowSingleInPack(30,2258) && !CombatGate.AllowSingleInPack(30,2240),
+            "Pack change preserves Trick but not filler");
+        check(NinRotation.CanStartTenChiJin(St(tcjReady:true,trick:0),false) &&
+            !NinRotation.CanStartTenChiJin(St(tcjReady:true,mudra:true),false),"TCJ may supply Suiton without charges");
+        var seq=new NinSequence();
+        seq.Waiting(1,0,false,false);
+        seq.Seal(NinjutsuKind.Suiton,100);
+        check(seq.Waiting(1,350,false,false) && seq.Step==1,"Keep step across delayed seal acknowledgement");
+        check(!seq.Waiting(1,800,true,false) && seq.Step==1,"Resume on confirmation");
+        seq.Seal(NinjutsuKind.Suiton,900);
+        check(!seq.Waiting(1,1250,true,false) && seq.Step==2,"Retarget preserves second seal");
+        seq.Seal(NinjutsuKind.Suiton,1400);
+        seq.Finish(1900);
+        check(seq.AwaitShadow(2150,false) && !seq.AwaitShadow(2300,true),"Allow for post-Suiton status delay");
+        check(seq.ReserveTrick(2300,true) && !seq.ReserveTrick(3600,true),"Do not lock the next seals on an unavailable Trick");
+        seq.StartTenChiJin(4000);
+        check(seq.Waiting(1,4350,false,false) && seq.HoldingTenChiJin(4350),"TCJ activation latency");
+        seq.Waiting(1,4600,false,true);
+        seq.AdvanceTenChiJin(4700);
+        check(!seq.Waiting(1,5800,false,true) && seq.TenChiJinStep==1,"TCJ target switch");
+        seq.Waiting(1,6400,false,false);
+        check(seq.TenChiJinStep==0,"TCJ expiration");
+        seq.Seal(NinjutsuKind.Raiton,7000);
+        check(!seq.Waiting(1,8000,false,false) && seq.Step==0,"Recover missing seal");
         Console.WriteLine("Ninja level-70 mudra plans, combo, Kazematoi, Trick/Suiton, Kassatsu, Ten Chi Jin, Ninki and weave timing passed.");
     }
 }

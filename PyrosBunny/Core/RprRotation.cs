@@ -53,6 +53,10 @@ internal static class RprRotation
         var level = ClampLevel(s.Level);
         var area = s.Area && level >= 25;
 
+        if (level>=60 && s.SoulReady && s.Soul<=50 && (level<70 || s.ReaverStacks==0) &&
+            s.DeathDesignRemaining>DotRefresh)
+            return area && level>=65 ? SoulScythe : SoulSlice;
+
         if (area)
         {
             var refresh = level >= 35 && s.DeathDesignRemaining <= DotRefresh;
@@ -118,20 +122,13 @@ internal static class RprRotation
         return Gibbet;
     }
 
-    // Ordered oGCD candidates. SoulReady is the live action-manager readiness
-    // of the correct Soul Slice/Scythe button and therefore remains true while
-    // the second charge is available.
     public static IEnumerable<uint> OffGlobals(RprState s)
     {
         if (s.Level < 1) yield break;
         var level = ClampLevel(s.Level);
         if (level < 50) yield break;
-        var area = s.Area && level >= 25;
-
         if (s.AvatarReady && s.Soul >= 50 && (level < 70 || s.ReaverStacks == 0))
             yield return AvatarStrike(s);
-        if (level >= 60 && s.SoulReady && s.Soul <= 50)
-            yield return area && level >= 65 ? SoulScythe : SoulSlice;
     }
 
     private static uint AvatarStrike(RprState s)
@@ -144,7 +141,7 @@ internal static class RprRotation
     }
 
     public static bool IsOffGlobal(uint action) =>
-        action is SoulSlice or SoulScythe or BloodStalk or UnveiledGibbet or UnveiledGallows or GrimSwathe;
+        action is BloodStalk or UnveiledGibbet or UnveiledGallows or GrimSwathe;
 
     public static bool CanWeave(uint action, float gcdRemaining, int weavesUsed)
     {

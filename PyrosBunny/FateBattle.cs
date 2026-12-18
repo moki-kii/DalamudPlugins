@@ -11,14 +11,16 @@ using NativeObject = FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject;
 
 namespace PyrosBunny;
 
-internal sealed class FateBattle(IFateTable fates, IObjectTable objects, ITargetManager targets, Configuration config,
-    BossRotation rotation,IJobGauges gauges,IDataManager data) : IFateBattle
+internal sealed partial class FateBattle(IFateTable fates, IObjectTable objects, ITargetManager targets, Configuration config,
+    BossRotation rotation,IJobGauges gauges,IDataManager data, IBuddyList? buddies=null) : IFateBattle
 {
     private readonly JobRotation jobs=new(gauges);
     private int weaves;
-    private NinjutsuKind ninPlan;
-    private int ninMudraStep;
-    private int tcjStep;
+    private readonly NinSequence ninja=new();
+    public string NinjaReport {get;private set;}="还没有忍者内置输出记录。";
+    public bool HoldingTenChiJin=>config.Mode==PlayMode.BuiltIn && Job==30 &&
+        (ninja.HoldingTenChiJin(Environment.TickCount64) ||
+         objects.LocalPlayer?.StatusList.Any(x=>x.StatusId is 1186 or 1317)==true);
     // Read game data on first use in combat, not during DR's module initialization.
     private Lumina.Excel.ExcelSheet<GameAction>? actions;
     private Lumina.Excel.ExcelSheet<GameAction> Actions => actions ??= data.GetExcelSheet<GameAction>();
@@ -28,13 +30,12 @@ internal sealed class FateBattle(IFateTable fates, IObjectTable objects, ITarget
     public string? Problem { get; private set; }
     public bool Running => fates.Any(f=>f.FateId==Hunt.SouthFate && f.State==Dalamud.Game.ClientState.Fates.FateState.Running && f.Progress<100);
     public uint Job => objects.LocalPlayer?.ClassJob.RowId ?? 0;
+    public float PreferredRange => objects.LocalPlayer is { } me ? jobs.PreferredRange(Job,me.Level) : float.MaxValue;
     public AreaShape BasicArea => Shape(Adjust(BasicActions.Area(Job).First));
 
     private AreaShape Shape(uint id)
     {
         if (id==0 || Actions.GetRowOrDefault(id) is not { } row) return default;
-        // Pet orders have a single hostile target but trigger an area attack.
-        if (id is 7429 or 25805 or 25806 or 25807) return new(2,25,5);
         return new(row.CastType,row.Range<0 ? 25 : row.Range,row.EffectRange,row.XAxisModifier);
     }
 
@@ -117,9 +118,6 @@ internal sealed class FateBattle(IFateTable fates, IObjectTable objects, ITarget
     public void Release()
     {
         rotation.Release();
-        ninPlan=NinjutsuKind.None;
-        ninMudraStep=0;
-        tcjStep=0;
         Problem=null;
         if (selected!=0 && targets.Target?.GameObjectId==selected) targets.Target=null;
         selected=0;
@@ -146,13 +144,29 @@ internal sealed class FateBattle(IFateTable fates, IObjectTable objects, ITarget
             mgr->UseActionLocation(ActionType.Action,id,target.GameObjectId,&position);
     }
 
-    private unsafe bool TrySkill(uint action, CombatAim aim, IReadOnlyList<FateUnit> units, IBattleChara me, IBattleNpc enemy,
-        bool areaOnly=false)
+    private static uint Resolve(uint job,uint action)
     {
-        // Raw dance steps and finishes are internal actions ActionManager
-        // expects verbatim; re-adjusting them can lose the active dance row.
-        var id=Job==38 && DncRotation.IsRawDanceAction(action) ? action : Adjust(action);
+        if (job==38)
+        {
+            if (DncRotation.IsRawDanceAction(action)) return action;
+            if (action is DncRotation.StandardFinish or DncRotation.TechnicalFinish)
+                return DncRotation.FullFinish(action,Adjust(action==DncRotation.StandardFinish
+                    ? DncRotation.StandardStep : DncRotation.TechnicalStep));
+        }
+        if (job==20 && action is MnkRotation.ElixirField or MnkRotation.FlintStrike or MnkRotation.CelestialRevolution)
+        {
+            var blitz=Adjust(25764);
+            return blitz==25764 ? 0 : blitz;
+        }
+        return Adjust(action);
+    }
+
+    private unsafe bool TrySkill(uint action, CombatAim aim, IReadOnlyList<FateUnit> units, IBattleChara me, IBattleNpc enemy,
+        bool areaOnly=false,bool defending=false)
+    {
+        var id=Resolve(Job,action);
         // Never detonate Wildfire early or send an untransformed placeholder.
+        if (action==NinRotation.Ninjutsu && id==action) return false;
         if (id is 0 or 16766 or 16155 or 25822 or 35920 || Actions.GetRowOrDefault(id) is not { } row) return false;
         // Native 71+ jobs auto-upgrade base actions (for example Dosis to
         // Dosis II at 72). Refuse that >70 replacement instead of requesting
@@ -163,15 +177,11 @@ internal sealed class FateBattle(IFateTable fates, IObjectTable objects, ITarget
         if (Job==33 && id==AstRotation.EarthlyStar) return !areaOnly && UseGround(id,enemy);
         // Ley Lines is a self-placed ground effect and is not enemy-targeted.
         if (Job==25 && id==BlmRotation.LeyLines) return !areaOnly && UseGround(id,me);
-        // Searing Light is a self-centred party buff whose action row is
-        // target-type 2; it must be used on the player, not treated as an AoE.
-        if (Job==27 && id==SmnRotation.SearingLight) return !areaOnly && UseAdjusted(id,me);
         // Embolden is likewise a self-centred party buff with target-type 2.
         if (Job==35 && id==RdmRotation.Embolden) return !areaOnly && UseAdjusted(id,me);
-        // Starry Muse is a self-centred party buff whose adjusted action row
-        // is target-type 2; send it to the player rather than a hostile.
-        if (Job==42 && id==PctRotation.StarryMuse) return !areaOnly && UseAdjusted(id,me);
-        if (id==16552 || id==3557 || row.CanTargetSelf && row.CastType==1) return !areaOnly && UseAdjusted(id,me);
+        if (Job==42 && id==PctRotation.StarryMuse) return !areaOnly && UseGround(id,me);
+        if (Job==38 && id is 16192 or 16196) return !areaOnly && UseAdjusted(id,me);
+        if (id is 16552 or 3557 or 7396 or 118 || row.CanTargetSelf && row.CastType==1) return !areaOnly && UseAdjusted(id,me);
         IGameObject target=enemy;
         var hits=1;
         var shape=Shape(id);
@@ -179,17 +189,17 @@ internal sealed class FateBattle(IFateTable fates, IObjectTable objects, ITarget
         {
             // Recount after combo/proc replacement. A cone, a line and a splash can have
             // different best targets even when they share the same combo button.
-            var best=shape.Best(me.Position,aim.Target,units);
+            var best=defending ? shape.Defense(me.Position,aim.Target) : shape.Best(me.Position,aim.Target,units);
             hits=best.Hits;
             // Dragoon's damaging oGCDs and Nastrond/Geirskogul/Wyrmwind lines are valid
             // against a single target. AoE weaponskills still require three enemies.
-            var drgSingle=Job==22 && row.CooldownGroup!=58 && hits>=1 &&
+            var drgSingle=Job==22 && !CombatGate.IsGcd(row.CooldownGroup,row.AdditionalCooldownGroup) && hits>=1 &&
                 id is 96 or 3555 or 7400 or 16480 or 25773 or 36953 or 36956;
             var whmSingle=Job==24 && hits>=1 && WhmRotation.CanUseOnSingleTarget(id);
             // Dokumori (the level-66 Mug upgrade) is a short cone even in a
             // single-target rotation. Its 15-second cooldown makes it worthwhile
             // without waiting for three targets.
-            var ninSingle=Job==30 && id==36957 && hits>=1;
+            var ninSingle=Job==30 && (id==36957 && hits>=1 || action==NinRotation.Ninjutsu && !areaOnly);
             // Perfect Balance's level-70 payoff, Elixir Field, is a point-blank
             // AoE that deals its full 800 potency to the primary target. Do not
             // discard it just because a bunny FATE pull has fewer than three foes.
@@ -218,16 +228,13 @@ internal sealed class FateBattle(IFateTable fates, IObjectTable objects, ITarget
             // Foul has full primary-target potency, so it is also cast on a
             // single rabbit instead of waiting for a three-target pack.
             var blmSingle=Job==25 && BlmRotation.CanUseOnSingleTarget(id) && hits>=1;
-            // Deathflare and Ruin IV deal full damage to their primary target,
-            // so their splash radius is never a reason to drop them soloing.
-            var smnSingle=Job==27 && SmnRotation.CanUseOnSingleTarget(id) && hits>=1;
             // Red Mage's finishers and Contre Sixte deal full primary-target
             // potency; its ordinary enchanted combo splashes stay single-target.
             var rdmSingle=Job==35 && RdmRotation.CanUseOnSingleTarget(id) && hits>=1;
             // Pictomancer's Pom/Winged Muse, Mog of the Ages and Hammer Stamp
             // deal full primary-target damage, so they also fire on one rabbit.
             var pctSingle=Job==42 && PctRotation.CanUseOnSingleTarget(id) && hits>=1;
-            if (!best.Area && !drgSingle && !whmSingle && !ninSingle && !mnkSingle && !samSingle && !drkSingle && !gnbSingle && !astSingle && !sgeSingle && !brdSingle && !dncSingle && !blmSingle && !smnSingle && !rdmSingle && !pctSingle) return false;
+            if (!best.Area && !(hits>0 && CombatGate.AllowSplashOnOne(Job,id)) && !drgSingle && !whmSingle && !ninSingle && !mnkSingle && !samSingle && !drkSingle && !gnbSingle && !astSingle && !sgeSingle && !brdSingle && !dncSingle && !blmSingle && !rdmSingle && !pctSingle) return false;
             if (shape.Centered) target=me;
             else if (best.Target.Id!=aim.Target.Id)
             {
@@ -236,17 +243,13 @@ internal sealed class FateBattle(IFateTable fates, IObjectTable objects, ITarget
                 target=other;
             }
         }
-        // Summon Bahamut starts a phase and transforms both basic spells.
-        // Summon Ifrit/Titan/Garuda are single-target-cast summons whose pet
-        // action automatically splashes around that target.  They are valid
-        // openers in a pack just like Summon Bahamut.
-        else if (areaOnly || shape.Cast!=1 || aim.Area && id!=7427 && !(Job==27 && SmnRotation.IsSummonAction(id))) return false;
+        else if (areaOnly || shape.Cast!=1 || aim.Area && !CombatGate.AllowSingleInPack(Job,id)) return false;
         // Reserve Reassemble for a ready Drill instead of consuming it on filler.
-        if (id==16498 && !me.StatusList.Any(s=>s.StatusId==851) &&
+        if (Job==31 && id==MchRotation.Drill && !me.StatusList.Any(s=>s.StatusId==851) &&
             ActionManager.Instance()->GetActionStatus(ActionType.Action,id,target.GameObjectId)==0 && Use(2876,me))
             return true;
         if (!UseAdjusted(id,target)) return false;
-        if (id!=7427) LastHits=hits;
+        LastHits=hits;
         return true;
     }
 
@@ -266,6 +269,7 @@ internal sealed class FateBattle(IFateTable fates, IObjectTable objects, ITarget
         var live=Read(enemy);
         if (defending ? !live.Threatens(me.GameObjectId) || !me.StatusList.Any(s=>s.StatusId==Hunt.GuidingStatus)
                       : !live.Enemy) return false;
+        if (defending) aim=new(live,1);
         if (!Attackable(enemy,me.ClassJob.RowId)) return false;
         var mgr=ActionManager.Instance();
         var job=me.ClassJob.RowId;
@@ -282,9 +286,10 @@ internal sealed class FateBattle(IFateTable fates, IObjectTable objects, ITarget
             return Problem==null;
         }
         if (mgr->ActionQueued || mgr->AnimationLock>0) return false;
-        var timedWeaves=job is 19 or 20 or 21 or 22 or 23 or 24 or 25 or 27 or 28 or 30 or 31 or 32 or 33 or 34 or 35 or 37 or 38 or 39 or 41 or 42;
+        if (job==27) return SummonerAttack(me,enemy,aim);
+        var timedWeaves=job is 19 or 20 or 21 or 22 or 23 or 24 or 25 or 28 or 30 or 31 or 32 or 33 or 34 or 35 or 37 or 38 or 39 or 40 or 41 or 42;
         FFXIVClientStructs.FFXIV.Client.Game.RecastDetail* timedGcd=null;
-        if (timedWeaves) timedGcd=mgr->GetRecastGroupDetail(58);
+        if (timedWeaves) timedGcd=mgr->GetRecastGroupDetail(CombatGate.Index(CombatGate.GcdGroup));
         var timedGcdActive=timedWeaves && timedGcd!=null && timedGcd->IsActive;
         if (timedWeaves && !timedGcdActive) weaves=0;
         var timedGcdRemaining=timedGcdActive ? MathF.Max(0,timedGcd->Total-timedGcd->Elapsed) : 0f;
@@ -293,20 +298,15 @@ internal sealed class FateBattle(IFateTable fates, IObjectTable objects, ITarget
         bool TryCandidate(uint candidate,bool areaOnly)
         {
             if (candidate==0) return false;
-            if (!timedWeaves) return TrySkill(candidate,aim,units,me,enemy,areaOnly);
-            var adjusted=job==38 && DncRotation.IsRawDanceAction(candidate) ? candidate : Adjust(candidate);
+            if (!timedWeaves) return TrySkill(candidate,aim,units,me,enemy,areaOnly,defending);
+            var adjusted=Resolve(job,candidate);
             if (Actions.GetRowOrDefault(adjusted) is not { } timedRow) return false;
-            // Hot Shot and Drill use their own recast groups but are still
-            // weaponskills; MCH must not classify them as oGCD weaves.
-            var isGcd=job==31 ? MchRotation.IsGcdAction(adjusted)
-                : job==38 ? DncRotation.IsGcdAction(candidate)
-                : job==41 ? VprRotation.IsGcdAction(adjusted)
-                : timedRow.CooldownGroup==58;
+            var isGcd=CombatGate.IsGcd(timedRow.CooldownGroup,timedRow.AdditionalCooldownGroup) ||
+                (job==38 && DncRotation.IsGcdAction(candidate)) ||
+                (job==41 && VprRotation.IsGcdAction(adjusted)) ||
+                (job==31 && MchRotation.IsGcdAction(adjusted));
             var canUse=job switch
             {
-                27 => isGcd
-                    ? SmnRotation.CanUseWeaponskill(timedGcdActive,timedGcdRemaining)
-                    : SmnRotation.CanWeave(adjusted,timedGcdRemaining,weaves),
                 25 => isGcd
                     ? BlmRotation.CanUseWeaponskill(timedGcdActive,timedGcdRemaining)
                     : BlmRotation.CanWeave(adjusted,timedGcdRemaining,weaves),
@@ -358,6 +358,7 @@ internal sealed class FateBattle(IFateTable fates, IObjectTable objects, ITarget
                 42 => isGcd
                     ? PctRotation.CanUseWeaponskill(timedGcdActive,timedGcdRemaining)
                     : PctRotation.CanWeave(adjusted,timedGcdRemaining,weaves),
+                40 => isGcd && (!timedGcdActive || timedGcdRemaining<=0.05f),
                 41 => isGcd
                     ? VprRotation.CanUseWeaponskill(timedGcdActive,timedGcdRemaining)
                     : VprRotation.CanWeave(adjusted,timedGcdRemaining,weaves),
@@ -365,9 +366,10 @@ internal sealed class FateBattle(IFateTable fates, IObjectTable objects, ITarget
                     ? NinRotation.CanUseWeaponskill(timedGcdActive,timedGcdRemaining)
                     : NinRotation.CanWeave(adjusted,timedGcdRemaining,weaves)
             };
-            if (!canUse)
+            if (!canUse && !(job==25 && adjusted==BlmRotation.Manafont && !timedGcdActive) && !CombatGate.NeedsTranspose(job,adjusted,timedGcdActive,jobs.WaitingForStance))
                 return false;
-            if (!TrySkill(candidate,aim,units,me,enemy,areaOnly)) return false;
+            if (!TrySkill(candidate,aim,units,me,enemy,areaOnly,defending)) return false;
+            if(job==42 && isGcd) jobs.NotePainting(candidate);
             if(job==25) jobs.NoteBlackMageCast(adjusted);
             if (isGcd) weaves=0;
             else
@@ -377,7 +379,8 @@ internal sealed class FateBattle(IFateTable fates, IObjectTable objects, ITarget
             }
             return true;
         }
-        if (me.MaxHp>0 && me.CurrentHp<me.MaxHp*0.65f)
+        if (me.MaxHp>0 && me.CurrentHp<me.MaxHp*0.65f &&
+            (job!=30 || ninja.Step==0 && !me.StatusList.Any(s=>s.StatusId is 496 or 1186 or 1317)))
         {
             uint aid=job switch
             {
@@ -393,72 +396,105 @@ internal sealed class FateBattle(IFateTable fates, IObjectTable objects, ITarget
         if (job==30)
         {
             bool HasStatus(uint statusId) => me.StatusList.Any(s=>s.StatusId==statusId);
-            float Cooldown(int group)
+            bool Ready(uint action,bool self=false)
             {
-                var detail=mgr->GetRecastGroupDetail(group);
-                return detail!=null && detail->IsActive ? MathF.Max(0,detail->Total-detail->Elapsed) : 0f;
+                var adjusted=Adjust(action);
+                return adjusted!=0 && mgr->GetActionStatus(ActionType.Action,adjusted,
+                    self ? me.GameObjectId : enemy.GameObjectId)==0;
             }
-
+            var now=Environment.TickCount64;
             var tcjActive=HasStatus(1186)||HasStatus(1317);
             var mudraActive=HasStatus(496);
-            if (!tcjActive) tcjStep=0;
-            if (tcjActive || ninMudraStep>0 && !mudraActive)
-            {
-                ninPlan=NinjutsuKind.None;
-                ninMudraStep=0;
-            }
+            if (ninja.Waiting(me.GameObjectId,now,mudraActive,tcjActive)) return false;
             var ninGauge=gauges.Get<NINGauge>();
             var shadow=HasStatus(3848)||HasStatus(507)||HasStatus(614)||HasStatus(1316);
+            var trick=Adjust(NinRotation.TrickAttack);
+            var cooldown=mgr->IsRecastTimerActive(ActionType.Action,trick)
+                ? Math.Max(0f,mgr->GetRecastTime(ActionType.Action,trick)-mgr->GetRecastTimeElapsed(ActionType.Action,trick))
+                : 0f;
+            var ready=HasStatus(497) || mgr->GetCurrentCharges(NinRotation.Ten)>0;
             var ninState=new NinState(aim.Area,me.Level,combo,ninGauge.Ninki,ninGauge.Kazematoi,
-                Cooldown(9),shadow,HasStatus(497),tcjActive,mudraActive,ninPlan,ninMudraStep,
-                Cooldown(22)<=0.05f,Cooldown(12)<=0.05f,Cooldown(10)<=0.05f,
-                Cooldown(11)<=0.05f,Cooldown(20)<=0.05f,Cooldown(1)<=0.05f);
+                cooldown,shadow,HasStatus(497),tcjActive,mudraActive,ninja.Plan,ninja.Step,
+                Ready(NinRotation.Mug),Ready(NinRotation.DreamWithinADream),Ready(NinRotation.Assassinate),
+                Ready(NinRotation.Kassatsu,true),Ready(NinRotation.TenChiJin,true),
+                Ready(aim.Area || me.Level<68 ? NinRotation.HellfrogMedium : NinRotation.Bhavacakra));
 
+            NinjaReport=$"[南兔·忍者] 等级 {me.Level}，忍隐 {shadow}，攻其不备 CD {cooldown:F1} 秒，"+
+                $"背刺状态码 {mgr->GetActionStatus(ActionType.Action,trick,enemy.GameObjectId)}，"+
+                $"天地人状态码 {mgr->GetActionStatus(ActionType.Action,Adjust(NinRotation.TenChiJin),me.GameObjectId)}，"+
+                $"天地人 {tcjActive} 第 {ninja.TenChiJinStep}/3 步，生杀 {ninState.KassatsuActive}，结印 {ninja.Plan} {ninja.Step}。";
+            var sealAim=new CombatAim(aim.Target,1);
             if (tcjActive)
             {
-                var tcjAction=NinRotation.TenChiJinMudra(tcjStep);
-                if (tcjAction==0 ||
+                var tcjAction=NinRotation.TenChiJinMudra(ninja.TenChiJinStep);
+                if (tcjAction==0 || Adjust(tcjAction)==tcjAction ||
                     !NinRotation.CanUseWeaponskill(timedGcdActive,timedGcdRemaining) ||
-                    !TrySkill(tcjAction,aim,units,me,enemy)) return false;
-                tcjStep++;
+                    !TrySkill(tcjAction,sealAim,units,me,enemy,defending:defending)) return false;
+                ninja.AdvanceTenChiJin(now);
                 weaves=0;
                 return true;
             }
             // A Mudra status we did not start belongs to a manual/unknown
             // sequence. Do not mix weaponskills into it and fail our own plan.
-            if (mudraActive && ninPlan==NinjutsuKind.None) return false;
+            if (mudraActive && ninja.Plan==NinjutsuKind.None) return false;
 
-            // oGCDs share the weaponskill's weave budget. Mudra gestures do not.
-            if (timedGcdActive)
+            if (!mudraActive && ninja.Plan==NinjutsuKind.None)
             {
-                foreach (var candidate in NinRotation.OffGlobals(ninState))
-                    if (TryCandidate(candidate,false)) return true;
+                // Do not let a second charge steal the short post-Suiton window.
+                var pending=ninja.AwaitShadow(now,shadow);
+                var trickDue=shadow && cooldown<=0.05f;
+                var reserve=ninja.ReserveTrick(now,trickDue);
+                if (trickDue && Ready(NinRotation.TrickAttack) &&
+                    TrySkill(NinRotation.TrickAttack,aim,units,me,enemy,defending:defending))
+                {
+                    weaves++;
+                    return true;
+                }
+                // If out of range, keep the normal weaponskill available instead of waiting forever.
+                if (pending || reserve)
+                {
+                    var normal=NinRotation.Weaponskill(ninState);
+                    if (normal!=0 && TryCandidate(normal,false)) return true;
+                    return false;
+                }
+                if (NinRotation.CanStartTenChiJin(ninState,ready) &&
+                    mgr->UseAction(ActionType.Action,Adjust(NinRotation.TenChiJin),me.GameObjectId))
+                {
+                    ninja.StartTenChiJin(now);
+                    weaves++;
+                    return true;
+                }
+                if (timedGcdActive)
+                    foreach (var candidate in NinRotation.OffGlobals(ninState))
+                        if (candidate is not (NinRotation.TenChiJin or NinRotation.TrickAttack) &&
+                            TryCandidate(candidate,false)) return true;
             }
 
-            var nextMudra=NinRotation.NextMudra(ninState);
+            var nextMudra=NinRotation.NextMudra(ninState,ready);
             if (nextMudra!=0)
             {
-                if (!TrySkill(nextMudra,aim,units,me,enemy)) return false;
-                if (ninPlan==NinjutsuKind.None) ninPlan=NinRotation.ChoosePlan(ninState);
-                ninMudraStep++;
-                return true;
+                if (TrySkill(nextMudra,aim,units,me,enemy,defending:defending))
+                {
+                    ninja.Seal(NinRotation.ChoosePlan(ninState),now);
+                    return true;
+                }
+                if (ninja.Plan!=NinjutsuKind.None || mudraActive) return false;
+                // First seal unavailable: leave the ordinary combo eligible.
             }
 
             var finish=NinRotation.NinjutsuReady(ninState);
             if (finish!=0)
             {
                 if (!NinRotation.CanUseWeaponskill(timedGcdActive,timedGcdRemaining)) return false;
-                // Kassatsu changes Raiton/Katon into their empowered versions.
-                if (NinRotation.WantsKassatsu(ninState) &&
-                    TrySkill(NinRotation.Kassatsu,aim,units,me,enemy)) return true;
-                if (!TryCandidate(finish,false)) return false;
-                ninPlan=NinjutsuKind.None;
-                ninMudraStep=0;
+                // Finish the committed sequence even if the pack size changed.
+                if (!TrySkill(finish,sealAim,units,me,enemy,defending:defending)) return false;
+                weaves=0;
+                ninja.Finish(now);
                 return true;
             }
 
             if (!timedGcdActive && NinRotation.WantsKassatsu(ninState) &&
-                TrySkill(NinRotation.Kassatsu,aim,units,me,enemy)) return true;
+                TrySkill(NinRotation.Kassatsu,aim,units,me,enemy,defending:defending)) return true;
             var filler=NinRotation.Weaponskill(ninState);
             return filler!=0 && TryCandidate(filler,false);
         }
@@ -480,17 +516,14 @@ internal sealed class FateBattle(IFateTable fates, IObjectTable objects, ITarget
         // Viper's combo and Twinblade branches are explicit; never let the
         // legacy basic fallback send Serpent's Tail or an off-sequence attack.
         if (job==41) return false;
-        // Summoner's concrete attunement rows and held Ruin IV are deliberate;
-        // the generic fallback would cast the wrong elemental form.
-        if (job==27) return false;
         // Red Mage waits for its next short/long spell or weave window rather
         // than letting the generic fallback cast an unenchanted combo.
-        if (job==35) return false;
+        if (job==35) return TryCandidate(aim.Area ? RdmRotation.Scatter : RdmRotation.Jolt,false);
         // Pictomancer's motif, hammer and subtractive priorities are explicit;
         // the generic Fire-in-Red fallback would ignore its current hue state.
         if (job==42) return false;
         var action=skills.Next(combo,Adjust(skills.First),Adjust(skills.Second));
-        return TrySkill(action,aim,units,me,enemy) ||
-            action!=skills.First && TrySkill(skills.First,aim,units,me,enemy);
+        return TrySkill(action,aim,units,me,enemy,defending:defending) ||
+            action!=skills.First && TrySkill(skills.First,aim,units,me,enemy,defending:defending);
     }
 }

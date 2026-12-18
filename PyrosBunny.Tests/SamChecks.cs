@@ -36,11 +36,11 @@ internal static class SamChecks
         check(Gcd(St(getsu:true,ka:true,setsu:true))==SamRotation.Iaijutsu &&
             Gcd(St(level:49,getsu:true,ka:true))==SamRotation.Iaijutsu &&
             Gcd(St(setsu:true,dot:10))==SamRotation.Iaijutsu &&
-            Gcd(St(getsu:true,ka:true,dot:10))==SamRotation.Iaijutsu &&
+            Gcd(St(getsu:true,ka:true,dot:10))==SamRotation.Hakaze &&
             Gcd(St(setsu:true,dot:20))==SamRotation.Hakaze &&
             Gcd(St(level:29,setsu:true,dot:10))!=SamRotation.Iaijutsu &&
             Gcd(St(getsu:true,setsu:true,meikyoStacks:1,dot:5))==SamRotation.Kasha,
-            "SAM Iaijutsu waits for three Sen, refreshes a due/missing Higanbana at one or two Sen, but not mid-Meikyo");
+            "SAM Iaijutsu waits for three Sen, refreshes a due/missing Higanbana at one Sen, but not mid-Meikyo");
 
         check(Gcd(St(combo:SamRotation.Hakaze,dot:60,fugetsu:30,fuka:30,getsu:true,ka:true))==SamRotation.Yukikaze &&
             Gcd(St(combo:SamRotation.Hakaze,dot:60,fugetsu:30,fuka:30,getsu:true,setsu:true))==SamRotation.Shifu &&

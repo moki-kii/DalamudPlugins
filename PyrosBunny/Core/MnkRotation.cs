@@ -53,6 +53,9 @@ internal static class MnkRotation
     public const uint CelestialRevolution = 25765;
     public const uint FlintStrike = 25882;
 
+    public static int CountBeasts(int kind,int first,int second,int third) =>
+        (first==kind ? 1 : 0)+(second==kind ? 1 : 0)+(third==kind ? 1 : 0);
+
     public static uint Weaponskill(MnkState s)
     {
         if (s.Level < 1) return 0;

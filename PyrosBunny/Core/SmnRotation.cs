@@ -30,8 +30,8 @@ internal static class SmnRotation
     public const int MaxLevel = 70;
 
     // Summoner (job 27), all learned at or before level 70.
-    public const uint Ruin = 17869;
-    public const uint RuinII = 17870;
+    public const uint Ruin = 163;
+    public const uint RuinII = 172;
     public const uint Fester = 181;
     public const uint EnergyDrain = 16508;
     public const uint EnergySiphon = 16510;
@@ -90,7 +90,7 @@ internal static class SmnRotation
     {
         if (level >= 54) return area ? Outburst : RuinIII;
         if (area && level >= 26) return Outburst;
-        if (level >= 38) return RuinII;
+        if (level >= 30) return RuinII;
         return Ruin;
     }
 
@@ -118,6 +118,8 @@ internal static class SmnRotation
         if (level >= 30 && s.IfritReady) return SummonIfrit;
         if (level >= 45 && s.GarudaReady) return SummonGaruda;
 
+        if (level>=MaxLevel && s.BahamutReady) return SummonBahamut;
+
         // Further Ruin should not displace Bahamut's Astral Impulse/Flare.
         if (s.FurtherRuin && level >= 62) return RuinIV;
         return Filler(s.Area, level);
@@ -128,11 +130,6 @@ internal static class SmnRotation
     {
         if (s.Level < 1) yield break;
         var level = Math.Min(s.Level, MaxLevel);
-
-        // Begin the minute loop only when no Arcanum or attunement is waiting.
-        if (level >= MaxLevel && s.BahamutReady && !s.InBahamut && s.Attunement == 0 &&
-            !s.IfritReady && !s.TitanReady && !s.GarudaReady)
-            yield return SummonBahamut;
 
         if (s.InBahamut)
         {
@@ -160,14 +157,14 @@ internal static class SmnRotation
     }
 
     public static bool IsOffGlobal(uint action) =>
-        action is SummonBahamut or EnkindleBahamut or SearingLight or Deathflare
+        action is EnkindleBahamut or SearingLight or Deathflare
             or EnergyDrain or EnergySiphon or Fester or Painflare;
 
     public static bool IsSummonAction(uint action) =>
         action is SummonIfrit or SummonTitan or SummonGaruda;
 
     public static bool IsGcdAction(uint action) =>
-        action is Ruin or RuinII or RuinIII or Outburst or RuinIV or SummonIfrit or SummonTitan or SummonGaruda
+        action is SummonBahamut or Ruin or RuinII or RuinIII or Outburst or RuinIV or SummonIfrit or SummonTitan or SummonGaruda
             or RubyRuin or TopazRuin or EmeraldRuin
             or RubyRuinII or TopazRuinII or EmeraldRuinII
             or RubyOutburst or TopazOutburst or EmeraldOutburst
@@ -175,7 +172,7 @@ internal static class SmnRotation
             or AstralImpulse or AstralFlare;
 
     /// <summary>Full-primary splash spells that are worthwhile against one bunny.</summary>
-    public static bool CanUseOnSingleTarget(uint action) => action is Deathflare or RuinIV;
+    public static bool CanUseOnSingleTarget(uint action) => IsSummonAction(action) || action is EnkindleBahamut or Deathflare or RuinIV;
 
     public static bool CanUseWeaponskill(bool gcdActive, float gcdRemaining) =>
         !gcdActive || gcdRemaining <= 0.05f;

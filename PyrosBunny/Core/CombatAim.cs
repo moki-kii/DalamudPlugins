@@ -19,6 +19,15 @@ internal readonly record struct AreaShape(int Cast, float Reach, float Radius, f
 {
     public bool Centered => Cast==2 && Reach==0;
 
+    // AttackCore has validated this aggressor against the player's current target ID.
+    // Count only that unit, without making outside mobs eligible for normal FATE selection.
+    public CombatAim Defense(Vector3 player,FateUnit attacker)
+    {
+        var distance=Vector3.Distance(player,attacker.Position)-attacker.Radius;
+        var limit=Centered ? Radius : Cast==2 ? Reach : Math.Min(Reach,Radius);
+        return new(attacker,Cast is 2 or 3 or 4 && Radius>0 && distance<=limit ? 1 : 0);
+    }
+
     public CombatAim Best(Vector3 player, FateUnit preferred, IReadOnlyList<FateUnit> units)
     {
         var best=new CombatAim(preferred,0);

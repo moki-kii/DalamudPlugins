@@ -51,11 +51,11 @@ internal static class SamRotation
 
         // Iaijutsu chooses its result from the number of stored Sen. Single
         // target waits for three Sen (Midare) instead of spending two on Tenka;
-        // an active-due or missing Higanbana takes one or two Sen before that.
+        // an active-due or missing Higanbana takes exactly one Sen before that.
         if (level >= 40 && s.Area && sen >= 2) return Iaijutsu;
         if (level >= 50 && sen >= 3) return Iaijutsu;
         if (level >= 40 && level < 50 && !s.Area && sen >= 2) return Iaijutsu;
-        if (level >= 30 && !s.Area && sen is >= 1 and < 3 && s.MeikyoStacks == 0 &&
+        if (level >= 30 && !s.Area && sen == 1 && s.MeikyoStacks == 0 &&
             s.DotRemaining <= DotRefresh) return Iaijutsu;
 
         if (s.Area)

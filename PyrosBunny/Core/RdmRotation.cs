@@ -25,7 +25,8 @@ internal readonly record struct RdmState(
     bool FlecheReady,
     bool ContreSixteReady,
     bool EngagementReady,
-    bool CorpsACorpsReady)
+    bool CorpsACorpsReady,
+    bool InMoulinetRange=false)
 {
     public bool InMeleeCombo => ComboAction is RdmRotation.EnchantedRiposte or RdmRotation.BaseRiposte
         or RdmRotation.EnchantedZwerchhau or RdmRotation.BaseZwerchhau
@@ -153,7 +154,7 @@ internal static class RdmRotation
     {
         starter = 0;
         var hasSwordplay = s.Swordplay;
-        var canReach = hasSwordplay || s.InMeleeRange;
+        var canReach = s.InMeleeRange || area && level>=52 && s.InMoulinetRange;
         if (!canReach) return false;
 
         if (area && level >= 52)
@@ -194,6 +195,9 @@ internal static class RdmRotation
 
     private static uint MeleeWeaponskill(RdmState s, int level, bool area)
     {
+        var continuingArea = s.ComboAction is EnchantedMoulinet or BaseMoulinet or EnchantedMoulinetDeux;
+        if (s.InMeleeCombo && !s.InMeleeRange && !(continuingArea && s.InMoulinetRange))
+            return area ? AreaSpell(s, level) : SingleSpell(s, level);
         var canPayNext = s.Swordplay || CanSpend(s.BlackMana, s.WhiteMana, 15);
         switch (s.ComboAction)
         {
@@ -265,7 +269,8 @@ internal static class RdmRotation
         or EnchantedMoulinet or EnchantedMoulinetDeux or EnchantedMoulinetTrois
         or Verflare or Verholy;
 
-    public static bool CanUseOnSingleTarget(uint action) => action is Verflare or Verholy or ContreSixte;
+    public static bool CanUseOnSingleTarget(uint action) => action is Verflare or Verholy or ContreSixte
+        or EnchantedMoulinet or EnchantedMoulinetDeux or EnchantedMoulinetTrois;
 
     /// <summary>
     /// Fast enchanted weaponskills only expose one comfortable weave; normal

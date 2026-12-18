@@ -17,7 +17,7 @@ internal static class SmnChecks
         static uint[] Off(SmnState s)=>SmnRotation.OffGlobals(s).ToArray();
 
         check(SmnRotation.MaxLevel==70 &&
-            SmnRotation.Ruin==17869 && SmnRotation.Fester==181 &&
+            SmnRotation.Ruin==163 && SmnRotation.RuinII==172 && SmnRotation.Fester==181 &&
             SmnRotation.EnergyDrain==16508 && SmnRotation.EnergySiphon==16510 &&
             SmnRotation.Painflare==3578 && SmnRotation.RuinIII==3579 &&
             SmnRotation.Outburst==16511 && SmnRotation.RuinIV==7426 &&
@@ -42,7 +42,7 @@ internal static class SmnChecks
             SmnRotation.IsGcdAction(SmnRotation.RuinIV) &&
             SmnRotation.IsGcdAction(SmnRotation.SummonTitan),
             "SMN excludes base forms and level-71+ upgrades from its GCD kit");
-        check(SmnRotation.IsOffGlobal(SmnRotation.SummonBahamut) &&
+        check(SmnRotation.IsGcdAction(SmnRotation.SummonBahamut) && !SmnRotation.IsOffGlobal(SmnRotation.SummonBahamut) &&
             SmnRotation.IsOffGlobal(SmnRotation.EnkindleBahamut) &&
             SmnRotation.IsOffGlobal(SmnRotation.SearingLight) &&
             SmnRotation.IsOffGlobal(SmnRotation.Deathflare) &&
@@ -64,6 +64,8 @@ internal static class SmnChecks
         check(!SmnRotation.CanUseOnSingleTarget(SmnRotation.AstralFlare) &&
             !SmnRotation.CanUseOnSingleTarget(SmnRotation.RubyOutburst) &&
             !SmnRotation.CanUseOnSingleTarget(SmnRotation.RubyRuinIII) &&
+            SmnRotation.CanUseOnSingleTarget(SmnRotation.SummonTitan) &&
+            SmnRotation.CanUseOnSingleTarget(SmnRotation.EnkindleBahamut) &&
             SmnRotation.CanUseOnSingleTarget(SmnRotation.Deathflare) &&
             SmnRotation.CanUseOnSingleTarget(SmnRotation.RuinIV),
             "SMN keeps splash weaponskills pack-only but allows full-primary Deathflare and Ruin IV");
@@ -115,10 +117,10 @@ internal static class SmnChecks
 
         // Complete minute loop: Bahamut, then Titan -> Ifrit -> Garuda, then Ruin IV / filler.
         var opener=St(bahamutReady:true,searingReady:true,enkindleReady:true,energyDrainReady:true);
-        check(Off(opener).Contains(SmnRotation.SummonBahamut) &&
+        check(!Off(opener).Contains(SmnRotation.SummonBahamut) &&
             !Off(opener).Any(SmnRotation.IsGcdAction) &&
-            Gcd(opener)==SmnRotation.RuinIII,
-            "SMN starts the minute loop with Summon Bahamut woven before normal filler");
+            Gcd(opener)==SmnRotation.SummonBahamut,
+            "SMN starts the minute loop with Summon Bahamut on the GCD before normal filler");
         var trance=St(inBahamut:true,searingReady:true,enkindleReady:true,energyDrainReady:true,ifritReady:true,titanReady:true,garudaReady:true);
         var tranceOff=Off(trance);
         check(tranceOff.Length==4 && tranceOff[0]==SmnRotation.SearingLight &&
@@ -151,10 +153,10 @@ internal static class SmnChecks
             "SMN uses held Ruin IV after all primals, then Ruin III while waiting");
 
         // No early Bahamut while an Arcanum or attunement is still outstanding.
-        check(!Off(spent with { BahamutReady=false }).Contains(SmnRotation.SummonBahamut) &&
-            !Off(ready with { BahamutReady=true }).Contains(SmnRotation.SummonBahamut) &&
-            !Off(ready with { BahamutReady=true,Attunement=1,TitanAttuned=true }).Contains(SmnRotation.SummonBahamut) &&
-            Off(spent with { BahamutReady=true }).Contains(SmnRotation.SummonBahamut),
+        check(Gcd(spent with { BahamutReady=false })!=SmnRotation.SummonBahamut &&
+            Gcd(ready with { BahamutReady=true })!=SmnRotation.SummonBahamut &&
+            Gcd(ready with { BahamutReady=true,Attunement=1,TitanAttuned=true })!=SmnRotation.SummonBahamut &&
+            Gcd(spent with { BahamutReady=true })==SmnRotation.SummonBahamut,
             "SMN waits for all primals to be spent before summoning Bahamut again");
 
         check(Gcd(St(furtherRuin:true))==SmnRotation.RuinIV &&
@@ -163,7 +165,7 @@ internal static class SmnChecks
             Gcd(St(level:70))==SmnRotation.RuinIII &&
             Gcd(St(area:true,level:70))==SmnRotation.Outburst &&
             Gcd(St(level:53))==SmnRotation.RuinII &&
-            Gcd(St(level:37))==SmnRotation.Ruin &&
+            Gcd(St(level:30))==SmnRotation.RuinII && Gcd(St(level:29))==SmnRotation.Ruin &&
             Gcd(St(level:1))==SmnRotation.Ruin,
             "SMN filler follows Ruin IV/Ruin III/Outburst/Ruin II/Ruin level gates");
 
@@ -183,5 +185,52 @@ internal static class SmnChecks
             !Off(trance with { EnkindleReady=false }).Contains(SmnRotation.EnkindleBahamut) &&
             Off(St(level:70,searingReady:true)).All(a=>a!=SmnRotation.SearingLight),
             "SMN keeps Searing Light in Bahamut and respects action readiness");
+
+        check(SmnExecution.SelfTarget(SmnExecution.Carbuncle) && SmnExecution.SelfTarget(SmnRotation.SearingLight) &&
+            !SmnExecution.SelfTarget(SmnRotation.SummonBahamut) && !SmnExecution.SelfTarget(SmnRotation.EnkindleBahamut) &&
+            !SmnExecution.SelfTarget(SmnRotation.SummonTitan),"SMN uses the proper status and cast target");
+        check(SmnExecution.DemiActive(25820,0,0) && SmnExecution.DemiActive(3579,3582,16511) &&
+            SmnExecution.DemiActive(3579,25822,25821) && !SmnExecution.DemiActive(3579,25822,16511),
+            "Recognize a manual Bahamut without treating a primal animation as a demi");
+        foreach (var area in new[]{false,true})
+        {
+            var flow=new SmnExecution();
+            var attempts=new List<uint>();
+            uint Act(SmnState state,long time,float remaining,bool pet,params uint[] accept)
+            {
+                attempts.Clear();
+                return flow.Execute(state with {Area=area},pet,false,remaining,time,
+                    id=>{attempts.Add(id);return accept.Contains(id);});
+            }
+            check(Act(opener,0,0,false,25798)==25798,"Summon missing Carbuncle before attacking");
+            check(!flow.TryPet(false,false,200,_=>true) && !flow.TryPet(false,true,6000,_=>true),
+                "Do not spam a pet while casting or during transitions");
+            check(Act(opener,2800,0,true,7427)==7427,"Summon Bahamut on target");
+            check(Act(trance,3500,1.8f,false,25801)==25801 &&
+                Act(trance,4300,1.0f,false,7429)==0,"No late second weave");
+            uint astral=area?25821u:25820u;
+            check(Act(trance,5400,0,false,astral)==astral && !attempts.Contains(25798u),"Keep active Bahamut");
+            check(Act(trance,6200,1.7f,false,7429)==7429 &&
+                Act(trance,6900,0.9f,false,3582)==0,"Rejecting a buff does not block Enkindle");
+            check(Act(trance,8000,0,false,astral)==astral && Act(trance,8700,1.8f,false,3582)==3582,
+                "Deathflare after manual trance");
+            check(Act(ready,18500,0,false,25806)==25806 && !attempts.Contains(25798u),
+                "Returning Carbuncle does not preempt Titan");
+            uint topaz=area?25815u:25818u;
+            check(Act(ready with {Attunement=2,TitanAttuned=true},21000,0,false,topaz)==topaz,
+                "Spend Titan attunement");
+            check(Act(pack,21800,0,true,area?3578u:181u)==(area?3578u:181u),
+                "Last successful spell protects a weave when the timer is missing");
+            check(Act(ready,24000,0,true,25805)==25805 && attempts.Take(2).SequenceEqual(new uint[]{25806,25805}),
+                "Continue past rejected Titan to Ifrit");
+            check(Act(ready,27000,0,true,25807)==25807,"Continue to Garuda");
+            uint filler=area?16511u:3579u;
+            check(Act(ready,30000,0,true,filler)==filler,"All pet orders rejected: cast filler immediately");
+            check(Act(ready with {Attunement=1},33000,0,true,filler)==filler,"Unknown element never stalls GCD");
+            check(Act(opener,36000,0,true,filler)==filler,"Rejected Bahamut falls through");
+            check(Act(trance,40000,0,false,7429)==7429 &&
+                Act(trance,40800,0,false,7429,astral)==astral,"Manual burst recovers without a measured window");
+            check(Act(pack,41600,1.7f,true,area?3578u:181u)==(area?3578u:181u),"Spend Aetherflow");
+        }
     }
 }

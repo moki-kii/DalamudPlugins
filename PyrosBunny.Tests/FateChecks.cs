@@ -11,6 +11,7 @@ internal static class FateChecks
         public void RequestSync()=>SyncCalls++;
         public uint Job {get;set;}=19;
         public bool Delegated {get;set;}
+        public bool HoldingTenChiJin {get;set;}
         public AreaShape BasicArea=>Job switch {27=>new(2,25,5),31=>new(3,12,12),_=>new(2,0,5)};
         public int Sprints;
         public bool TrySprint() { Sprints++; return true; }
@@ -60,6 +61,27 @@ internal static class FateChecks
 
     public static void Run(Action<bool,string> check)
     {
+        {
+            var origin=Hunt.ReturnCenter;
+            var hunt=new Hunt();
+            hunt.Update(Hunt.Pyros,false,origin);
+            var nin=new World {Job=30,Mounted=false,Running=true,HoldingTenChiJin=true};
+            var nav=new Navigation(hunt,nin);
+            var fight=new FateLoop(hunt,nav,nin,nin);
+            fight.Start(origin);
+            var mob=new FateUnit(90,Hunt.SouthFate,7765,origin+Vector3.UnitX*12,1);
+            nin.Mobs=[mob];
+            fight.Tick(origin,false,true,false,100);
+            nin.Mobs=[mob with {Id=91}];
+            fight.Tick(origin,false,true,false,500);
+            check(nin.Hits.SequenceEqual(new ulong[]{90,91}) && !nav.Active,"TCJ retargets in place beyond melee");
+            nin.Mobs=[mob with {Position=origin+Vector3.UnitX*30}];
+            fight.Tick(origin,false,true,false,900);
+            check(!nav.Active && nin.Hits.Count==2,"Do not run after distant enemies during TCJ");
+            nin.HoldingTenChiJin=false;
+            fight.Tick(origin,false,true,false,1300);
+            check(nav.Fighting,"Resume normal pursuit after TCJ");
+        }
         var h=new Hunt();
         var w=new World();
         var n=new Navigation(h,w);

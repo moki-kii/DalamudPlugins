@@ -57,15 +57,23 @@ internal static class DncRotation
     public static bool IsDanceStep(uint action) =>
         action is Emboite or Entrechat or Jete or Pirouette;
 
-    // Step actions and finishes are internal rows that ActionManager cannot
-    // reliably adjust a second time. They are sent verbatim while dancing.
+    // Only the four gauge-provided steps are sent verbatim.
     public static bool IsRawDanceAction(uint action) =>
-        IsDanceStep(action) || action is StandardFinish or TechnicalFinish;
+        IsDanceStep(action);
+
+    // Only requested after the gauge confirms all two/four steps.
+    public static uint FullFinish(uint intent,uint adjusted) => intent switch
+    {
+        StandardFinish when adjusted is StandardStep or StandardFinish or 16192 => 16192u,
+        TechnicalFinish when adjusted is TechnicalStep or TechnicalFinish or 16196 => 16196u,
+        StandardFinish or TechnicalFinish => 0,
+        _ => adjusted
+    };
 
     public static bool IsGcdAction(uint action) => action is
         Cascade or Fountain or ReverseCascade or Fountainfall or
         Windmill or Bladeshower or RisingWindmill or Bloodshower or
-        StandardStep or TechnicalStep or StandardFinish or TechnicalFinish or
+        >= 16191 and <= 16196 or StandardStep or TechnicalStep or StandardFinish or TechnicalFinish or
         Emboite or Entrechat or Jete or Pirouette;
 
     public static uint Weaponskill(DncState s)
@@ -149,5 +157,5 @@ internal static class DncRotation
     // centred effects that deal their full listed potency to the primary
     // target. Fan Dance II remains restricted to genuine three-target packs.
     public static bool CanUseOnSingleTarget(uint action) =>
-        action is StandardFinish or TechnicalFinish or FanDanceIII;
+        action is >= 16191 and <= 16196 or StandardFinish or TechnicalFinish or FanDanceIII;
 }

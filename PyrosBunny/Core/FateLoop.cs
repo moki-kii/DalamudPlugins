@@ -7,6 +7,7 @@ internal interface IFateBattle
     bool Running { get; }
     string? Problem => null;
     bool Delegated => false;
+    bool HoldingTenChiJin => false;
     SyncState Sync { get; }
     void RequestSync();
     IEnumerable<FateUnit> Nearby();
@@ -14,8 +15,10 @@ internal interface IFateBattle
     bool Defend(FateUnit attacker);
     int LastHits => 0;
     uint Job { get; }
+    float PreferredRange => float.MaxValue;
     AreaShape BasicArea { get; }
     bool TrySprint();
+    bool PreparePet(long now)=>false;
     bool Attack(CombatAim aim, IReadOnlyList<FateUnit> units);
     void Release();
 }
@@ -136,6 +139,12 @@ internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBa
                 fighting=false;
                 returnAfter=now+5000;
             }
+            if (!battle.Delegated && battle.Job==27 && !inCombat && now>=returnAfter &&
+                !game.Mounted && !game.Occupied && !nav.Active && nav.CanAutoStart && battle.PreparePet(now))
+            {
+                Status="等待南兔，正在召唤宝石兽。";
+                return;
+            }
             // Home is a trip destination, not an anchor while waiting inside the FATE.
             Status=now<returnAfter ? "南兔事件已结束，等待发放兔子。" : "等待南兔 FATE 刷新，可在范围内自由移动。";
             return;
@@ -202,6 +211,15 @@ internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBa
             aim=best.Area ? best : new(pick.Enemy,best.Hits);
             pick=pick with { Enemy=aim.Target };
         }
+        var hold=battle.HoldingTenChiJin;
+        if (hold)
+        {
+            if (nav.Fighting) nav.Stop("");
+            var target=units.Where(u=>u.Enemy && Vector3.Distance(player,u.Position)<=20+u.Radius)
+                .OrderBy(u=>u.Id==focus ? -1f : Vector3.DistanceSquared(player,u.Position)).FirstOrDefault();
+            if (!target.Enemy) { Status="天地人期间原地等待可攻击目标。"; return; }
+            aim=new CombatAim(target,1);
+        }
         var foe=aim.Target;
         // The navigation request owns the destination, even while vnavmesh is still planning.
         // When enemies appear during pursuit, keep that leg through retargets and wave gaps.
@@ -216,6 +234,7 @@ internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBa
             lastAttack=now;
             nextPath=now;
         }
+        if (hold) { Attack(aim,units,now,false); return; }
         if (finishLeg)
         {
             approachKind=ApproachKind.FiringPosition;
@@ -245,11 +264,13 @@ internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBa
             else if (nav.Fighting) nav.Stop("");
             return;
         }
-        var range=aim.Area ? BasicActions.Range(battle.Job,false) : singleRange;
+        var closeCombo=aim.Area && !battle.Delegated && battle.Job is 37 or 41 && !inReach;
+        var range=aim.Area && !closeCombo ? BasicActions.Range(battle.Job,false) : singleRange;
+        if (!battle.Delegated && !aim.Area) range=Math.Min(range,battle.PreferredRange);
         if (range<=0) { Stop("当前职业没有可用的基础循环。"); return; }
         if (range>3 && now-lastAttack>9000) range=2.8f;
         // Don't give up a usable group shot to move to a different firing position.
-        var destination=aim.Area && now-lastAttack<=9000 ? null : spread?.Invoke()==true && nav.GroundReady
+        var destination=aim.Area && !closeCombo && now-lastAttack<=9000 ? null : spread?.Invoke()==true && nav.GroundReady
             ? spacing.Destination(pick,player,range,now,nav.CombatGround)
             : Vector3.Distance(player,foe.Position)>range+foe.Radius ? pick.Approach(player) : (Vector3?)null;
         if (destination.HasValue)

@@ -23,7 +23,7 @@ internal static class WhmRotation
         if (s.Level < 1) return 0;
         var level = Math.Min(s.Level, MaxLevel);
 
-        // Aero is instant and ticks independently, so refresh it first even in a pack.
+        if (s.Area && level >= 45) return 139; // Holy
         if (level >= 46)
         {
             if (s.DotRemaining <= RefreshAt) return 132; // Aero II
@@ -33,7 +33,6 @@ internal static class WhmRotation
             return 121; // Aero
         }
 
-        if (s.Area && level >= 45) return 139; // Holy
         if (level >= 64) return 7431; // Stone IV
         if (level >= 54) return 3568; // Stone III
         if (level >= 18) return 127; // Stone II

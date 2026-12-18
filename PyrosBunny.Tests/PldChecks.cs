@@ -52,9 +52,8 @@ internal static class PldChecks
             Ogcds(St(area:true,circle:true,spirits:true,requiescat:true))
                 .SequenceEqual(new uint[]{PldRotation.Requiescat,PldRotation.CircleOfScorn,PldRotation.SpiritsWithin}),
             "PLD oGCD priority opens Fight or Flight, spends Requiescat, then Circle of Scorn and Spirits Within");
-        check(Gcd(St(area:true,combo:PldRotation.FastBlade))==PldRotation.RiotBlade &&
-            Gcd(St(area:true,goring:true))==PldRotation.GoringBlade,
-            "PLD has no damaging area weaponskill at 70 so uses the strongest single-target weaponskills even in groups");
+        check(Gcd(St(area:true,combo:PldRotation.FastBlade))==7381 &&
+            Gcd(St(area:true,combo:7381))==16457,"PLD area combo");
 
         var allowed=new HashSet<uint>{PldRotation.FightOrFlight,PldRotation.Requiescat,
             PldRotation.CircleOfScorn,PldRotation.SpiritsWithin};
@@ -66,7 +65,7 @@ internal static class PldChecks
         foreach(int level in new[]{1,3,4,25,26,53,54,59,60,63,64,67,68,70,80,100})
         foreach(bool area in new[]{false,true})
             check(new[]{PldRotation.FastBlade,PldRotation.RiotBlade,PldRotation.RageOfHalone,
-                PldRotation.RoyalAuthority,PldRotation.GoringBlade,PldRotation.HolySpirit}
+                PldRotation.RoyalAuthority,PldRotation.GoringBlade,PldRotation.HolySpirit,7381u,16457u}
                 .Contains(Gcd(St(level:level,area:area,goring:true,req:4,divine:true))),
                 $"PLD offline rotation stays inside its level-70 weaponskill/spell kit (area={area}, level={level})");
         check(PldRotation.IsOffGlobal(PldRotation.FightOrFlight) &&

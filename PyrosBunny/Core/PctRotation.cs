@@ -22,7 +22,7 @@ internal readonly record struct PctState(
     bool StrikingMuseReady,
     bool StarryMuseReady,
     bool SubtractivePaletteReady,
-    bool MogReady)
+    bool MogReady, bool FreePalette=false)
 {
     public int Hue => AetherhuesII ? 2 : Aetherhues ? 1 : 0;
 }
@@ -88,7 +88,9 @@ internal static class PctRotation
         return FireInRed;
     }
 
-    public static uint Weaponskill(PctState s)
+    public static bool IsMotif(uint action)=>action is LandscapeMotif or CreatureMotif or WeaponMotif;
+
+    public static uint Weaponskill(PctState s,bool allowMotifs=true)
     {
         if (s.Level < 1) return 0;
         var level = Math.Min(s.Level, MaxLevel);
@@ -97,13 +99,13 @@ internal static class PctRotation
         // only painted while their Muse has a charge available: painting one
         // during the 40s/60s recharge would waste a buff GCD that cannot be
         // converted into its Muse yet.
-        if (level >= 70 && !s.LandscapeMotifDrawn && s.StarryMuseReady)
+        if (allowMotifs && level >= 70 && !s.LandscapeMotifDrawn && s.StarryMuseReady)
             return LandscapeMotif;
         if (level >= 50 && s.HammerStacks > 0)
             return HammerStamp;
-        if (level >= 30 && !s.CreatureMotifDrawn && s.LivingMuseReady)
+        if (allowMotifs && level >= 30 && !s.CreatureMotifDrawn && s.LivingMuseReady)
             return CreatureMotif;
-        if (level >= 50 && s.HammerStacks == 0 && !s.WeaponMotifDrawn && s.StrikingMuseReady)
+        if (allowMotifs && level >= 50 && s.HammerStacks == 0 && !s.WeaponMotifDrawn && s.StrikingMuseReady)
             return WeaponMotif;
 
         if (level >= 60 && s.SubtractiveStacks > 0)
@@ -121,7 +123,7 @@ internal static class PctRotation
         // Spend gauge before printing plain RGB and immediately enter the
         // Blue combo. This also beats Muses in the weave order when several
         // abilities become ready together.
-        if (level >= 60 && s.PaletteGauge >= 50 && s.SubtractiveStacks <= 0 &&
+        if (level >= 60 && (s.PaletteGauge >= 50 || s.FreePalette) && s.SubtractiveStacks <= 0 &&
             s.SubtractivePaletteReady)
             yield return SubtractivePalette;
         if (level >= 30 && s.MooglePortraitReady && s.MogReady)

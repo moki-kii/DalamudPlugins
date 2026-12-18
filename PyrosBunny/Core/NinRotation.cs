@@ -97,10 +97,10 @@ internal static class NinRotation
     // A normal mudra preparation: gestures are not GCDs and are fed one at a
     // time while weaponskill recast is running. Returns 0 when the sequence is
     // complete, unavailable, or the game already has an unknown Mudra status.
-    public static uint NextMudra(NinState s)
+    public static uint NextMudra(NinState s,bool firstReady=true)
     {
         if (s.Level < 30 || s.TenChiJinActive) return 0;
-        if (s.Plan == NinjutsuKind.None && s.MudraActive) return 0;
+        if (s.Plan == NinjutsuKind.None && (!firstReady || s.MudraActive)) return 0;
         var plan = ChoosePlan(s);
         if (plan == NinjutsuKind.None) return 0;
         var step = s.Plan == NinjutsuKind.None ? 0 : s.MudraStep;
@@ -151,6 +151,11 @@ internal static class NinRotation
         }
     }
 
+    public static bool CanStartTenChiJin(NinState s,bool sealsAvailable) =>
+        s.Level>=70 && s.TenChiJinReady && !s.KassatsuActive && !s.TenChiJinActive &&
+        s.Plan==NinjutsuKind.None && s.MudraStep==0 && !s.MudraActive &&
+        (s.Area || !sealsAvailable || s.ShadowWalker || s.TrickCooldown>SuitonLead);
+
     // Ordered offensive/share-buff oGCD candidates. Live use still checks the
     // game's action status. Mudras and the finishing Ninjutsu are timed
     // separately because they belong to the mudra preparation state.
@@ -158,16 +163,10 @@ internal static class NinRotation
     {
         if (s.Level < 1 || s.TenChiJinActive) yield break;
         var level = ClampLevel(s.Level);
-        var plan = s.Plan != NinjutsuKind.None ? s.Plan : ChoosePlan(s);
-        var needsSuiton = level >= 45 && !s.ShadowWalker && s.TrickCooldown <= SuitonLead;
-
         if (level >= 18 && s.ShadowWalker && s.TrickCooldown <= 0.05f) yield return TrickAttack;
+        if (CanStartTenChiJin(s,true)) yield return TenChiJin;
         if (WantsKassatsu(s)) yield return Kassatsu;
         if (level >= 15 && s.MugReady && s.Ninki <= 60) yield return Mug;
-        if (level >= 70 && !s.Area && s.TenChiJinReady && !s.KassatsuActive &&
-            !WantsKassatsu(s) && !needsSuiton && s.Plan == NinjutsuKind.None &&
-            s.MudraStep == 0 && !s.MudraActive)
-            yield return TenChiJin;
         if (level >= 56 && s.DreamReady) yield return DreamWithinADream;
         if (level >= 40 && s.AssassinateReady) yield return Assassinate;
         if (level >= 62 && s.NinkiReady && s.Ninki >= 50)

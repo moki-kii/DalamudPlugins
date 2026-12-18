@@ -106,6 +106,15 @@ foreach (var target in points)
         Check(solver.Candidates.Contains(target), "Lost target after simulated jitter");
     }
 }
+Check(CombatGate.AllowSingleInPack(41,34621) && CombatGate.AllowSingleInPack(41,34622) &&
+    CombatGate.AllowSplashOnOne(41,34624) && CombatGate.AllowSplashOnOne(41,34625),"VPR finish either branch after pack change");
+Check(CombatGate.AllowSingleInPack(34,7487) && CombatGate.AllowSingleInPack(35,7528) &&
+    RdmRotation.CanUseOnSingleTarget(37003),"SAM and RDM finish across target counts");
+Check(MnkRotation.CountBeasts(3,3,0,0)==1 && MnkRotation.CountBeasts(1,1,1,1)==3,"MNK slot counts");
+Check(DncRotation.FullFinish(16003,15997)==16192 && DncRotation.FullFinish(16004,16196)==16196 &&
+    DncRotation.IsGcdAction(16196) && DncRotation.CanUseOnSingleTarget(16192),"DNC full finishes");
+Check(new AreaShape(2,25,5).Defense(default,default).Hits==1 &&
+    new AreaShape(2,0,5).Defense(new(10,0,0),default).Hits==0,"defense counts one aggressor in range");
 NavigationChecks.Run(Check);
 SurveyChecks.Run(Check, Simulate);
 RoundChecks.Run(Check, Simulate);
@@ -115,6 +124,15 @@ SnowbankChecks.Run(Check);
 FateChecks.Run(Check);
 StatsChecks.Run(Check);
 CombatChecks.Run(Check);
+Check(CombatGate.Index(58)==57 && CombatGate.Index(1)==0 && CombatGate.Index(22)==21,"Native recast indexes");
+foreach (var group in new[]{5,8,9,10,14,15,20})
+    Check(CombatGate.IsGcd(group,58) && !CombatGate.IsGcd(group,0),"Secondary GCD");
+Check(CombatGate.IsGcd(58,0) && !CombatGate.IsGcd(16,72),"Primary GCD vs charges");
+Check(CombatGate.OwnEffect(44,44) && !CombatGate.OwnEffect(22,44),"Ignore another player's DoT");
+Check(CombatGate.AllowSingleInPack(31,16498) && CombatGate.AllowSingleInPack(31,2872) &&
+    !CombatGate.AllowSingleInPack(31,2866) && CombatGate.AllowSingleInPack(25,154),"Pack exceptions");
+Check(CombatGate.NeedsTranspose(25,149,false,true) && !CombatGate.NeedsTranspose(25,149,false,false),
+    "BLM recovers after missing the stance weave");
 DrgChecks.Run(Check);
 WhmChecks.Run(Check);
 NinChecks.Run(Check);

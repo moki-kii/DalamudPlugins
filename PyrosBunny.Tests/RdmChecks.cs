@@ -14,6 +14,13 @@ internal static class RdmChecks
         static uint Gcd(RdmState s)=>RdmRotation.Weaponskill(s);
         static uint[] Off(RdmState s)=>RdmRotation.OffGlobals(s).ToArray();
 
+        check(Gcd(St(sword:true))==RdmRotation.JoltII &&
+            Gcd(St(sword:true,combo:RdmRotation.EnchantedRiposte))==RdmRotation.JoltII &&
+            Gcd(St(area:true,sword:true))==RdmRotation.VerthunderII,"RDM casts at range during Swordplay");
+        check(Gcd(St(area:true,sword:true) with {InMoulinetRange=true})==RdmRotation.EnchantedMoulinet &&
+            Gcd(St(sword:true,combo:RdmRotation.EnchantedMoulinet) with {InMoulinetRange=true})==RdmRotation.EnchantedMoulinetDeux &&
+            Gcd(St(sword:true,combo:RdmRotation.EnchantedRiposte) with {InMoulinetRange=true})==RdmRotation.JoltII,
+            "RDM 8y Moulinet range differs from 3y Riposte range after target count changes");
         check(RdmRotation.MaxLevel==70 && RdmRotation.Jolt==7503 && RdmRotation.JoltII==7524 &&
             RdmRotation.Verthunder==7505 && RdmRotation.Veraero==7507 &&
             RdmRotation.Verfire==7510 && RdmRotation.Verstone==7511 &&
@@ -100,16 +107,16 @@ internal static class RdmChecks
         // Level-70 single-target enchanted combo and finisher.
         check(Gcd(St(black:49,white:49,melee:true))==RdmRotation.JoltII &&
             Gcd(St(black:50,white:50,melee:true))==RdmRotation.EnchantedRiposte &&
-            Gcd(St(black:50,white:50,sword:true))==RdmRotation.EnchantedRiposte &&
+            Gcd(St(black:50,white:50,sword:true,melee:true))==RdmRotation.EnchantedRiposte &&
             Gcd(St(black:50,white:50))==RdmRotation.JoltII,
-            "RDM starts a paid combo only in melee range or a free combo via Magicked Swordplay");
-        check(Gcd(St(combo:RdmRotation.EnchantedRiposte,black:15,white:15))==RdmRotation.EnchantedZwerchhau &&
-            Gcd(St(combo:RdmRotation.BaseRiposte,black:15,white:15))==RdmRotation.EnchantedZwerchhau &&
+            "RDM starts a paid combo or free combo only in melee range");
+        check(Gcd(St(combo:RdmRotation.EnchantedRiposte,black:15,white:15,melee:true))==RdmRotation.EnchantedZwerchhau &&
+            Gcd(St(combo:RdmRotation.BaseRiposte,black:15,white:15,melee:true))==RdmRotation.EnchantedZwerchhau &&
             Gcd(St(combo:RdmRotation.EnchantedRiposte,black:14,white:15))==RdmRotation.JoltII &&
-            Gcd(St(combo:RdmRotation.EnchantedZwerchhau,black:15,white:15))==RdmRotation.EnchantedRedoublement &&
-            Gcd(St(combo:RdmRotation.BaseZwerchhau,black:15,white:15))==RdmRotation.EnchantedRedoublement &&
+            Gcd(St(combo:RdmRotation.EnchantedZwerchhau,black:15,white:15,melee:true))==RdmRotation.EnchantedRedoublement &&
+            Gcd(St(combo:RdmRotation.BaseZwerchhau,black:15,white:15,melee:true))==RdmRotation.EnchantedRedoublement &&
             Gcd(St(combo:RdmRotation.EnchantedZwerchhau,black:15,white:14))==RdmRotation.JoltII &&
-            Gcd(St(combo:RdmRotation.EnchantedZwerchhau,black:0,white:0,sword:true))==RdmRotation.EnchantedRedoublement,
+            Gcd(St(combo:RdmRotation.EnchantedZwerchhau,black:0,white:0,sword:true,melee:true))==RdmRotation.EnchantedRedoublement,
             "RDM continues the enchanted combo only while its next step is affordable");
         check(Gcd(St(stacks:3,black:10,white:12))==RdmRotation.Verflare &&
             Gcd(St(stacks:3,black:12,white:10))==RdmRotation.Verholy &&
@@ -122,15 +129,15 @@ internal static class RdmChecks
 
         // AoE combo, finishers and Impact gates.
         check(Gcd(St(area:true,black:50,white:50,melee:true))==RdmRotation.EnchantedMoulinet &&
-            Gcd(St(area:true,black:50,white:50,sword:true))==RdmRotation.EnchantedMoulinet &&
+            Gcd(St(area:true,black:50,white:50,sword:true,melee:true))==RdmRotation.EnchantedMoulinet &&
             Gcd(St(area:true,black:49,white:49,melee:true))==RdmRotation.VerthunderII &&
             Gcd(St(area:true,black:50,white:50,melee:true,level:51))==RdmRotation.EnchantedRiposte,
             "RDM opens the enchanted Moulinet chain at 52+ in packs and respects its 50-mana cost");
-        check(Gcd(St(area:true,combo:RdmRotation.EnchantedMoulinet,black:15,white:15))==RdmRotation.EnchantedMoulinetDeux &&
-            Gcd(St(area:true,combo:RdmRotation.BaseMoulinet,black:15,white:15))==RdmRotation.EnchantedMoulinetDeux &&
-            Gcd(St(area:true,combo:RdmRotation.EnchantedMoulinetDeux,black:15,white:15))==RdmRotation.EnchantedMoulinetTrois &&
+        check(Gcd(St(area:true,combo:RdmRotation.EnchantedMoulinet,black:15,white:15,melee:true))==RdmRotation.EnchantedMoulinetDeux &&
+            Gcd(St(area:true,combo:RdmRotation.BaseMoulinet,black:15,white:15,melee:true))==RdmRotation.EnchantedMoulinetDeux &&
+            Gcd(St(area:true,combo:RdmRotation.EnchantedMoulinetDeux,black:15,white:15,melee:true))==RdmRotation.EnchantedMoulinetTrois &&
             Gcd(St(area:true,combo:RdmRotation.EnchantedMoulinetDeux,black:14,white:15,melee:true))==RdmRotation.VerthunderII &&
-            Gcd(St(area:true,combo:RdmRotation.EnchantedMoulinetDeux,black:0,white:0,sword:true))==RdmRotation.EnchantedMoulinetTrois,
+            Gcd(St(area:true,combo:RdmRotation.EnchantedMoulinetDeux,black:0,white:0,sword:true,melee:true))==RdmRotation.EnchantedMoulinetTrois,
             "RDM advances Moulinet to Deux and Trois with proper resource and level gates");
         check(Gcd(St(area:true,black:10,white:20))==RdmRotation.VerthunderII &&
             Gcd(St(area:true,black:20,white:10))==RdmRotation.VeraeroII &&

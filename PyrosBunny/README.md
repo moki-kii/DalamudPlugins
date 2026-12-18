@@ -1,4 +1,14 @@
-# 涌火南兔寻宝 · PyrosBunny 0.12.8
+# 涌火南兔寻宝 · PyrosBunny 0.12.8.1 多职业修复测试版
+
+本版针对第 2 档内置输出。修复蝰蛇和赤魔在敌人数变化时接不上连招、赤魔远距离重复请求剑技、武士双闪误用居合、舞者收尾和武僧兽印计数。拿兔后自卫时，范围技只对已确认攻击自己的目标判定命中。调整团辅、短射程站位、画布与部分能力技优先级。保留忍者和召唤师修复。已做离线回归，仍需游戏内验证。
+
+第 2 档忍者可用 /tz nin 查看最近一次战斗判定。状态码 0 表示客户端允许请求。天地人期间暂停追怪，可在 20 码内换目标继续释放。
+
+第 2 档在南兔范围内等待时，未骑乘且空闲会尝试补召宝石兽。开打时也会检查。手动开龙神后会根据技能变化继续输出。三神按土、火、风的顺序尝试，保留属性技能，召唤不可用时继续尝试其他法术。输入 /tz smn 查看最近一次召唤师战斗的状态、技能编号和状态码。状态码 0 表示客户端当时允许请求，冷却中也会返回非零值。
+
+使用与公开版相同的插件标识和配置。先停用原插件，保留原文件供回退。单独解压后加载本目录的 PyrosBunny.dll，避免同时启用其他使用 /tz 的插件。切换为第 2 档后用 /tz loop 重新启动。
+
+修正公共冷却索引、附加冷却组分类和自身持续伤害识别。修复忍者首印不可用时的基础连击、黑魔群体起手和星灵移位、机工群体高优先级技能、绝枪连段、召唤巴哈姆特及钐镰客资源技能。仅做离线验证。
 
 展开「累计开箱」可查看青铜、白银、黄金箱数和未鉴定的治愈、守势文理碎晶数量。只统计本插件确认的自动开箱，按交互前后的背包净增加量记录碎晶。每箱在本地聊天栏显示结果并保存到当前插件配置。独立版和 DR 分开统计，换岛和重启不会清空，旧版记录无法补算。
 
@@ -60,8 +70,8 @@
 
 - 70 级单体连招按连击阶段使用 Spinning Edge → Gust Slash；Gust Slash 后有 Kazematoi 时打 Aeolian Edge 消耗一层，没有层数时打 Armor Crush 补三层，避免在满层时浪费续层或让增益断档。群体只使用 70 级可用的 Death Blossom → Hakke Mujinsatsu，不请求 72 级起的后续技能；低等级按已学技能逐级回退。
 - 普通结印按固定顺序分帧发送且不占 GCD：Fuma 为 Ten，Katon 为 Chi→Ten，Raiton 为 Ten→Chi，Suiton 为 Ten→Chi→Jin；结印完成后等 GCD 就绪才发 Ninjutsu。Trick Attack 前约 2.5 秒且自身没有 Shadow Walker 时准备 Suiton，否则单体打 Raiton、群体打 Katon；Katon 只在多目标环境使用，群体环境不会准备 Suiton。
-- Kassatsu 只留给 Raiton 或 Katon：有预备时先开 Kassatsu 再发忍术；它不会把 Kassatsu 浪费在 Suiton/Fuma 上，也不会在已有 Kassatsu 时重复开启。70 级单体在不会干扰 Kassatsu/Suiton 准备的窗口使用 Ten Chi Jin，按 Ten→Chi→Jin 连发 Fuma→Raiton→Suiton；Ten Chi Jin 期间不手插普通结印或其他技能，群体不使用。
-- 进攻 oGCD 会在 Trick Attack 可用且自身有 Shadow Walker 时优先使用，其次 Kassatsu、Mug（调整后的 Dokumori 短锥形允许单体使用，但仅在 Ninki 不超过 60 时避免溢出）、Ten Chi Jin、Dream Within a Dream、Assassinate，最后在 Ninki 至少 50 时打 Bhavacakra（群体或低于 68 级用 Hellfrog Medium）。每个 GCD 最多两次，第一次至少留 0.7 秒、第二次至少留 1.3 秒；结印不占插入次数。
+- 生杀予夺生效时不启动天地人。天地人可在单体或群体时使用，按风魔手里剑、雷遁、水遁收尾。
+- 水遁后优先检查攻其不备，群怪时也可以对当前目标释放。暂时无法释放时保留普通战技，避免一直等待。
 - 只用 70 级以内技能，不请求 71 级后的升级连招、Raiju、Bunshin、Meisui 等；只有伤害和增伤技能，不包含治疗、减伤、复活或手动远程拉怪。
 
 ### 战士（已完成）
@@ -91,7 +101,7 @@
 - 70 级单体按连击走 Slice → Waxing Slice → Infernal Slice；群体 25 级起用 Spinning Scythe，45 级起接 Nightmare Scythe。Shadow of Death（10 级起）与 Whorl of Death（35 级起，群体）负责 10% 易伤：没有或剩余 12 秒以内会补，并利用延长 30 秒、上限 60 秒的机制。若当前连段仍来得及在易伤结束前打完，会先收掉连段再续，不让刷新打断输出；连段时间不够时立刻补 DoT。
 - Soul Reaver 在 70 级最多两层：拥有层数且没有进行中的普通连段时，用 Gibbet 或 Gallows 消耗一层，并优先对应身上的 Enhanced Gibbet / Enhanced Gallows 强化。70 级以下没有这些消耗技，不会乱打，也不会为了等待尚不可用的技能卡住连招。
 - 灵魂量谱达到 50 即尝试让化身出手：50 级起单体用 Blood Stalk，55 级起群体用 Grim Swathe；70 级且有强化触发时改用对应威力的 Unveiled Gibbet / Unveiled Gallows。70 级仍有两层 Soul Reaver 时暂缓化身攻击，避免其“已有层数时只补到一层”的覆盖规则浪费一层。
-- Soul Slice（60 级起）与 Soul Scythe（65 级起、群体）各有两层充能，只在没有灵魂或灵魂不超过 50、不会溢出 100 时使用；是否可用按充能判断，不把正在转的下一层充能误判为整组不可用。所有消耗都以实际灵魂值为准。
+- Soul Slice（60 级起）与 Soul Scythe（65 级起、群体）按公共冷却技能处理，只在没有灵魂或灵魂不超过 50、不会溢出 100 时使用；是否可用按充能判断，不把正在转的下一层充能误判为整组不可用。所有消耗都以实际灵魂值为准。
 - 只用 70 级以内技能，不请求 Gluttony（76）、Enshroud / Void / Cross Reaping（80+）、Plentiful Harvest、Arcane Circle、Communio 或 Perfectio 等 71 级以上技能；不加入 Harpe 远程拉怪、Ingress/Egress、Arcane Crest、治疗、团减或复活。每个武器 GCD 最多两次进攻 oGCD，第一次至少留 0.7 秒、第二次至少留 1.3 秒，使用行动管理器的真实可用状态与实际冷却检查。
 
 ### 暗黑骑士 / Dark Knight（已完成）
@@ -156,13 +166,13 @@
 
 - 70 级单体循环为 Blizzard III → Blizzard IV → Fire III → Fire IV 七连，随后用 Blizzard III 返回冰系；冰阶段先确保三层 Umbral Hearts 与足够魔力，火阶段根据每层心是否仍在决定 Fire IV 的 800 / 1600 魔力门槛。Firestarter 生效时用 Fire III 消耗；Thunderhead 生效且目标雷 DoT 剩余不超过 3 秒时才补 Thunder III（低等级回退 Thunder），不为了额外触发浪费能力技。70 级有 Polyglot 时立即打 Foul，满级封顶后不请求 Despair、Xenoglossy、High Fire/Blizzard 或 Flare Star。
 - 70 级群体为 Freeze 建立三层 Umbral Hearts 与魔力 → Transpose → 两次 Flare → Transpose 回冰；等待 Transpose 的冷却时由 Foul、Thunder IV（64 级起；58–63 级用 Thunder II）或继续 Freeze 填充。火系尾段优先使用 Manafont 重置资源与 Flare 计数，再打一轮双 Flare；只有未满足双 Flare 条件时才会转用 Transpose，避免提前切回冰系。40–49 级群体以 Freeze 为主，35–39 级及更低等级按解锁顺序回退到 Blizzard II / Fire II / Blizzard / Fire。
-- 进攻能力技按 Riddle of Fire（68 级）与 Ley Lines（52 级）就绪即用；Ley Lines 以角色脚下为落点、自身已有 Ley Lines 状态时不覆盖。每个 GCD 最多两个进攻 oGCD，考虑 70 级法术吟唱短于 GCD 后，第一次插技窗口放宽到剩余至少 0.4 秒以便实际开出增益，第二次仍需至少 1.25 秒。Foul 的 600 威力对主目标不衰减，因此保留单体判定例外；Flare、Freeze 等其余范围法术仍只在真实三目标以上群体使用。主动位移与功能技能（Triplecast、Between the Lines、Sharpcast 等）不进入伤害循环。
+- Ley Lines（52 级）就绪时尝试使用。Ley Lines 以角色脚下为落点、自身已有 Ley Lines 状态时不覆盖。每个 GCD 最多两个进攻 oGCD，考虑 70 级法术吟唱短于 GCD 后，第一次插技窗口放宽到剩余至少 0.4 秒以便实际开出增益，第二次仍需至少 1.25 秒。Foul 的 600 威力对主目标不衰减，因此保留单体判定例外；Flare、Freeze 等其余范围法术仍只在真实三目标以上群体使用。主动位移与功能技能（Triplecast、Between the Lines、Sharpcast 等）不进入伤害循环。
 - 纯决策层同时支持低于 70 级的等级回退；无论原生等级多高都按 70 级封顶，绝不请求 71 级以上技能。保留行动层原有的应急自保、三目标群攻几何与导航，不加入主动治疗、团减或复活。新增边界测试覆盖冰冻/星灵切换、七连 Fire IV 与心/魔力边界、双 Flare 与 Manafont 尾段、Thunderhead 与 DoT 窗口、Foul 单体例外、插技窗口、等级回退/原生等级封顶、全部动作白名单及小状态穷举。离线检查当前通过 `1,651,181` 项，Release 构建 0 警告 0 错误；尚未在本局游戏内实战验证。
 
 ### 召唤师 / Summoner（已完成）
 
 - 70 级按 Titan → Ifrit → Garuda 的顺序消耗全部宝石兽阶段，再进入 Bahamut；每个阶段用对应元素的直接派生法术，避免在原生等级超过 70 时被游戏自动升级成超过 70 级的技能。70 级 Bahamut 阶段单体打 Astral Impulse、群体打 Astral Flare，随后用 Deathflare 和 Enkindle Bahamut 收尾；Searing Light 在 Bahamut 内且冷却结束时施放。宝石兽阶段和 Bahamut 状态退出后才重新召唤，避免覆盖尚未消耗的 Attunement。
-- 非爆发阶段的填充在 54 级起单体用 Ruin III、群体用 Outburst；60 级前按 38 级 Ruin II、6 级 Ruin 逐级回退。目标带有 Further Ruin 且达到 62 级时优先打 Ruin IV；若此时 Bahamut 尚未就绪，则继续等待而不是提前进入下一轮。低等级阶段按 Titan（35 级）→ Ifrit（30 级）→ Garuda（45 级）中已解锁且可用的顺序召唤，对应元素派生法术与填充同样按解锁等级逐级回退。
+- 非爆发阶段的填充在 54 级起单体用 Ruin III、群体用 Outburst；54 级前按 30 级 Ruin II、1 级 Ruin 逐级回退。目标带有 Further Ruin 且达到 62 级时优先打 Ruin IV；若此时 Bahamut 尚未就绪，则继续等待而不是提前进入下一轮。低等级阶段按 Titan（35 级）→ Ifrit（30 级）→ Garuda（45 级）中已解锁且可用的顺序召唤，对应元素派生法术与填充同样按解锁等级逐级回退。
 - Aetherflow 只补到两层，避免浪费充能；可用时先 Energy Drain（52 级起在三目标以上改 Energy Siphon），再消耗剩余层数：群攻用 Painflare（40 级且有三目标以上），单体用 Fester。进一步强化 Ruin 的 Further Ruin 只在 62 级起使用；低等级保持单体 Ruin / Ruin II，不请求 71 级以上任何技能。
 - 进攻 oGCD 的插入遵循每 GCD 最多两次：第一次至少剩 0.4 秒、第二次至少剩 1.25 秒，以适应瞬时宝石兽法术后的插技窗口。Searing Light 的施法类型是自身目标的能力技，单独放行；Deathflare 与 Ruin IV 的主目标全额溅射保留单体判定例外，其余群攻依旧要求真实三目标以上。保留行动层原有的应急自保、三目标群攻几何与导航，不加入主动治疗、团减或复活；不做模式 3/4。新增边界测试覆盖各等级派生与封顶、宝石兽顺序和全消耗、Bahamut 入场条件、Aetherflow 管理、全部动作白名单及插技窗口。离线检查当前通过 `1,651,205` 项，Release 构建 0 警告 0 错误；尚未在本局游戏内实战验证。
 

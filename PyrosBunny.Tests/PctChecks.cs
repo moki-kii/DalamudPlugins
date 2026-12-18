@@ -13,6 +13,9 @@ internal static class PctChecks
         static uint Gcd(PctState s)=>PctRotation.Weaponskill(s);
         static uint[] Off(PctState s)=>PctRotation.OffGlobals(s).ToArray();
 
+        check(Off(St(subReady:true) with {FreePalette=true}).Contains(PctRotation.SubtractivePalette) &&
+            PctRotation.Weaponskill(St(starry:true,living:true,striking:true),false)==PctRotation.FireInRed,
+            "PCT uses free palette and interleaves damage between motifs");
         check(PctRotation.MaxLevel==70 && PctRotation.FireInRed==34650 &&
             PctRotation.AeroInGreen==34651 && PctRotation.WaterInBlue==34652 &&
             PctRotation.BlizzardInCyan==34653 && PctRotation.StoneInYellow==34654 &&

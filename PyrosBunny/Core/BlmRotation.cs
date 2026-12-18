@@ -14,7 +14,6 @@ internal readonly record struct BlmState(
     bool Thunderhead,
     float ThunderRemaining,
     int FlareCasts,
-    bool RiddleOfFireReady,
     bool LeyLinesReady,
     bool ManafontReady,
     bool TransposeReady);
@@ -39,7 +38,6 @@ internal static class BlmRotation
     public const uint LeyLines = 3573;
     public const uint BlizzardIV = 3576;
     public const uint FireIV = 3577;
-    public const uint RiddleOfFire = 7395;
     public const uint ThunderIV = 7420;
     public const uint Foul = 7422;
     public const uint BlizzardII = 25793;
@@ -239,7 +237,6 @@ internal static class BlmRotation
         if (s.Level < 1) yield break;
         var level = Math.Min(s.Level, MaxLevel);
 
-        if (level >= 68 && s.RiddleOfFireReady) yield return RiddleOfFire;
         if (level >= 52 && s.LeyLinesReady) yield return LeyLines;
 
         // Manafont extends the tail of an Astral Fire phase. In the high-level
@@ -280,7 +277,7 @@ internal static class BlmRotation
     }
 
     public static bool IsOffGlobal(uint action) =>
-        action is RiddleOfFire or LeyLines or Manafont or Transpose;
+        action is LeyLines or Manafont or Transpose;
 
     public static bool IsGcdAction(uint action) => action is
         Fire or Blizzard or Thunder or FireII or FireIII or ThunderIII or
@@ -292,7 +289,7 @@ internal static class BlmRotation
         if (gcdRemaining <= 0f || weavesUsed < 0 || weavesUsed >= 2) return false;
         if (!IsOffGlobal(action)) return false;
         // Most level-70 casts are shorter than the GCD. Allow one modestly
-        // clipped weave after a hardcast instead of never using Riddle/Ley Lines;
+        // clipped weave after a hardcast instead of never using Ley Lines;
         // a second weave still needs the larger remaining window after an instant.
         var needed = weavesUsed == 0 ? 0.4f : 1.25f;
         return gcdRemaining >= needed;

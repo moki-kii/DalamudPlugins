@@ -86,30 +86,23 @@ internal static class RprChecks
             Ogcds(St(area:true,soul:50,eGib:true,eGal:true,avatarReady:true)).SequenceEqual(new uint[]{RprRotation.GrimSwathe}),
             "RPR uses matching Unveiled strike at 70, never below 70 and never over area Grim Swathe");
         check(Ogcds(St(level:70,reaver:1,soul:100,avatarReady:true)).Length==0 &&
-            Ogcds(St(level:70,reaver:2,soul:50,soulReady:true,avatarReady:true)).SequenceEqual(new uint[]{RprRotation.SoulSlice}) &&
+            Ogcds(St(level:70,reaver:2,soul:50,soulReady:true,avatarReady:true)).Length==0 &&
             Ogcds(St(level:69,reaver:2,soul:50,avatarReady:true)).SequenceEqual(new uint[]{RprRotation.BloodStalk}),
             "RPR holds avatar spend while a level-70 Reaver stack still needs consuming");
 
-        check(Ogcds(St(level:59,soulReady:true)).Length==0 &&
-            Ogcds(St(level:60,soulReady:true)).SequenceEqual(new uint[]{RprRotation.SoulSlice}) &&
-            Ogcds(St(level:60,soul:50,soulReady:true)).SequenceEqual(new uint[]{RprRotation.SoulSlice}) &&
-            Ogcds(St(level:60,soul:51,soulReady:true)).Length==0 &&
-            Ogcds(St(level:60,soulReady:false)).Length==0 &&
-            Ogcds(St(level:64,area:true,soulReady:true)).SequenceEqual(new uint[]{RprRotation.SoulSlice}) &&
-            Ogcds(St(level:65,area:true,soulReady:true)).SequenceEqual(new uint[]{RprRotation.SoulScythe}) &&
-            Ogcds(St(level:65,area:false,soulReady:true)).SequenceEqual(new uint[]{RprRotation.SoulSlice}),
-            "RPR Soul builder starts at 60, never overcaps above 50, and uses Soul Scythe only in area at 65+");
-        check(Ogcds(St(soul:50,soulReady:true,avatarReady:true)).SequenceEqual(new uint[]{
-                RprRotation.BloodStalk,RprRotation.SoulSlice}),
-            "RPR at 50 Soul offers avatar spend before the second-charge Soul builder");
-        check(Ogcds(St(soul:40,soulReady:true,avatarReady:true)).SequenceEqual(new uint[]{RprRotation.SoulSlice}),
-            "RPR at 40 Soul only tops up with the builder because the avatar still needs 50");
-        check(Ogcds(St(soul:0,soulReady:true,avatarReady:true)).SequenceEqual(new uint[]{RprRotation.SoulSlice}) &&
-            Ogcds(St(soul:90,soulReady:true,avatarReady:true)).SequenceEqual(new uint[]{RprRotation.BloodStalk}) &&
-            Ogcds(St(soul:90,soulReady:true,avatarReady:false)).Length==0 &&
-            Ogcds(St(area:true,soul:50,soulReady:true,avatarReady:true)).SequenceEqual(new uint[]{
-                RprRotation.GrimSwathe,RprRotation.SoulScythe}),
-            "RPR holds the Soul builder above 50 and uses area avatar/Soul Scythe in area mode");
+        check(Gcd(St(level:59,soulReady:true))!=RprRotation.SoulSlice &&
+            Gcd(St(level:60,soulReady:true))==RprRotation.SoulSlice &&
+            Gcd(St(soul:50,soulReady:true))==RprRotation.SoulSlice &&
+            Gcd(St(soul:51,soulReady:true))!=RprRotation.SoulSlice &&
+            Gcd(St(soulReady:false))!=RprRotation.SoulSlice &&
+            Gcd(St(level:64,area:true,soulReady:true))==RprRotation.SoulSlice &&
+            Gcd(St(level:65,area:true,soulReady:true))==RprRotation.SoulScythe &&
+            Gcd(St(reaver:1,soulReady:true))==RprRotation.Gibbet,
+            "Soul builders use a GCD, respect level, Reaver and overcap");
+        check(Ogcds(St(soul:50,soulReady:true,avatarReady:true)).SequenceEqual(new[]{RprRotation.BloodStalk}) &&
+            Ogcds(St(soul:40,soulReady:true,avatarReady:true)).Length==0 &&
+            Ogcds(St(area:true,soul:50,soulReady:true,avatarReady:true)).SequenceEqual(new[]{RprRotation.GrimSwathe}),
+            "Only avatar actions are woven");
 
         var allowed=new HashSet<uint>{RprRotation.Slice,RprRotation.WaxingSlice,RprRotation.InfernalSlice,
             RprRotation.SpinningScythe,RprRotation.NightmareScythe,RprRotation.ShadowOfDeath,RprRotation.WhorlOfDeath,
@@ -120,8 +113,8 @@ internal static class RprChecks
             !allowed.Contains(24402) && !allowed.Contains(24404) && !allowed.Contains(24405),
             "RPR whitelist has exactly the level-70 damage kit, no Shadowstep/Ingress/Crest or late skills");
 
-        check(RprRotation.IsOffGlobal(RprRotation.SoulSlice) &&
-            RprRotation.IsOffGlobal(RprRotation.SoulScythe) &&
+        check(!RprRotation.IsOffGlobal(RprRotation.SoulSlice) &&
+            !RprRotation.IsOffGlobal(RprRotation.SoulScythe) &&
             RprRotation.IsOffGlobal(RprRotation.BloodStalk) &&
             RprRotation.IsOffGlobal(RprRotation.UnveiledGibbet) &&
             RprRotation.IsOffGlobal(RprRotation.UnveiledGallows) &&
@@ -129,7 +122,7 @@ internal static class RprChecks
             !RprRotation.IsOffGlobal(RprRotation.Slice) &&
             !RprRotation.IsOffGlobal(RprRotation.Gibbet) &&
             !RprRotation.IsOffGlobal(RprRotation.Guillotine) &&
-            RprRotation.CanWeave(RprRotation.SoulSlice,0.7f,0) &&
+            !RprRotation.CanWeave(RprRotation.SoulSlice,0.7f,0) &&
             !RprRotation.CanWeave(RprRotation.SoulSlice,0.69f,0) &&
             RprRotation.CanWeave(RprRotation.BloodStalk,1.3f,1) &&
             !RprRotation.CanWeave(RprRotation.BloodStalk,1.29f,1) &&
@@ -275,6 +268,9 @@ internal static class RprChecks
                 case RprRotation.InfernalSlice: _combo=0; GainSoul(10); break;
                 case RprRotation.SpinningScythe: _combo=RprRotation.SpinningScythe; GainSoul(10); break;
                 case RprRotation.NightmareScythe: _combo=0; GainSoul(10); break;
+                case RprRotation.SoulSlice:
+                case RprRotation.SoulScythe:
+                    UseCharge(); GainSoul(50); SoulBuilderUses++; break;
                 case RprRotation.ShadowOfDeath:
                 case RprRotation.WhorlOfDeath:
                     _combo=0; Dot=Math.Min(60f,Dot+30f); DotApplications++; break;
@@ -292,9 +288,6 @@ internal static class RprChecks
         {
             switch(action)
             {
-                case RprRotation.SoulSlice:
-                case RprRotation.SoulScythe:
-                    UseCharge(); GainSoul(50); SoulBuilderUses++; break;
                 case RprRotation.BloodStalk:
                 case RprRotation.UnveiledGibbet:
                 case RprRotation.UnveiledGallows:

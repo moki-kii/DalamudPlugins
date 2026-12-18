@@ -6,9 +6,9 @@ internal static class BlmChecks
     {
         static BlmState St(bool area=false,int level=70,uint mp=10000,bool fire=false,bool ice=false,
             int hearts=0,int poly=0,bool firestarter=false,bool thunderhead=false,float thunder=0,
-            int flares=0,bool riddle=false,bool leylines=false,bool manafont=false,bool transpose=false) =>
+            int flares=0,bool leylines=false,bool manafont=false,bool transpose=false) =>
             new(area,level,mp,fire,ice,hearts,poly,firestarter,thunderhead,thunder,flares,
-                riddle,leylines,manafont,transpose);
+                leylines,manafont,transpose);
         static uint Gcd(BlmState s)=>BlmRotation.Weaponskill(s);
         static uint[] Off(BlmState s)=>BlmRotation.OffGlobals(s).ToArray();
 
@@ -20,7 +20,7 @@ internal static class BlmChecks
             BlmRotation.Manafont==158 && BlmRotation.Freeze==159 && BlmRotation.Flare==162 &&
             BlmRotation.ThunderII==7447 && BlmRotation.LeyLines==3573 &&
             BlmRotation.BlizzardIV==3576 && BlmRotation.FireIV==3577 &&
-            BlmRotation.RiddleOfFire==7395 && BlmRotation.ThunderIV==7420 &&
+            BlmRotation.ThunderIV==7420 &&
             BlmRotation.Foul==7422 && BlmRotation.BlizzardII==25793,
             "BLM level-70 action IDs and cap");
         check(BlmRotation.FirestarterStatus==165 && BlmRotation.LeyLinesStatus==737 &&
@@ -36,17 +36,17 @@ internal static class BlmChecks
             BlmRotation.FireIICost(3)==1500,
             "BLM flare counts, MP costs and Heart discounts");
         check(!BlmRotation.IsGcdAction(BlmRotation.Transpose) && !BlmRotation.IsGcdAction(BlmRotation.Manafont) &&
-            !BlmRotation.IsGcdAction(BlmRotation.RiddleOfFire) && !BlmRotation.IsGcdAction(BlmRotation.LeyLines) &&
+            !BlmRotation.IsGcdAction(BlmRotation.LeyLines) &&
             BlmRotation.IsOffGlobal(BlmRotation.Transpose) && BlmRotation.IsOffGlobal(BlmRotation.Manafont) &&
-            BlmRotation.IsOffGlobal(BlmRotation.RiddleOfFire) && BlmRotation.IsOffGlobal(BlmRotation.LeyLines) &&
+            BlmRotation.IsOffGlobal(BlmRotation.LeyLines) &&
             !BlmRotation.IsOffGlobal(BlmRotation.FireIV) && !BlmRotation.IsOffGlobal(BlmRotation.Flare),
             "BLM classifies GCD spells and oGCD tools");
-        check(Gcd(St(level:0))==0 && Gcd(St(area:true,level:-1))==0 && Off(St(level:0,riddle:true,manafont:true)).Length==0,
+        check(Gcd(St(level:0))==0 && Gcd(St(area:true,level:-1))==0 && Off(St(level:0,manafont:true)).Length==0,
             "BLM requests nothing below level one");
         check(Gcd(St(ice:true,hearts:3,mp:10000,level:70))==Gcd(St(ice:true,hearts:3,mp:10000,level:100)) &&
             Gcd(St(area:true,fire:true,hearts:3,flares:0,mp:10000,level:70))==Gcd(St(area:true,fire:true,hearts:3,flares:0,mp:10000,level:100)) &&
-            Off(St(ice:true,hearts:3,mp:10000,riddle:true,leylines:true,transpose:true,level:70)).SequenceEqual(
-                Off(St(ice:true,hearts:3,mp:10000,riddle:true,leylines:true,transpose:true,level:120))) &&
+            Off(St(ice:true,hearts:3,mp:10000,leylines:true,transpose:true,level:70)).SequenceEqual(
+                Off(St(ice:true,hearts:3,mp:10000,leylines:true,transpose:true,level:120))) &&
             Off(St(level:70,fire:true,mp:200,manafont:true)).SequenceEqual(
                 Off(St(level:100,fire:true,mp:200,manafont:true))),
             "BLM clamps native levels above 70 to the exact level-70 kit");
@@ -147,14 +147,14 @@ internal static class BlmChecks
             "BLM only allows Foul as a single-target area-geometry exception");
 
         // Cooldowns, weaves and phase-transition timings.
-        check(Off(St(riddle:true,leylines:true,level:70)).Take(2).SequenceEqual(new[]{BlmRotation.RiddleOfFire,BlmRotation.LeyLines}) &&
-            Off(St(riddle:true,leylines:true,level:67)).All(a=>a!=BlmRotation.RiddleOfFire) &&
-            Off(St(riddle:true,leylines:true,level:67)).Contains(BlmRotation.LeyLines) &&
-            Off(St(riddle:true,leylines:true,level:51)).All(a=>a!=BlmRotation.RiddleOfFire&&a!=BlmRotation.LeyLines) &&
+        check(Off(St(leylines:true,level:70)).Take(2).SequenceEqual(new[]{BlmRotation.LeyLines}) &&
+            Off(St(leylines:true,level:67)).All(a=>a!=7395) &&
+            Off(St(leylines:true,level:67)).Contains(BlmRotation.LeyLines) &&
+            Off(St(leylines:true,level:51)).All(a=>a!=BlmRotation.LeyLines) &&
             Off(St(leylines:true,level:52)).Contains(BlmRotation.LeyLines) &&
             Off(St(leylines:true,level:51)).All(a=>a!=BlmRotation.LeyLines) &&
-            Off(St(riddle:false,leylines:false,level:70)).Length==0,
-            "BLM gates Riddle of Fire at 68, Ley Lines at 52 and respects readiness");
+            Off(St(leylines:false,level:70)).Length==0,
+            "BLM gates out other jobs, Ley Lines at 52 and respects readiness");
         check(Off(St(fire:true,hearts:0,mp:1599,manafont:true)).Contains(BlmRotation.Manafont) &&
             Off(St(fire:true,hearts:0,mp:1600,manafont:true)).All(a=>a!=BlmRotation.Manafont) &&
             Off(St(ice:true,hearts:0,mp:0,manafont:true)).All(a=>a!=BlmRotation.Manafont) &&
@@ -174,8 +174,8 @@ internal static class BlmChecks
             Off(St(area:true,level:45,ice:true,hearts:3,mp:10000,transpose:true))!.All(a=>a!=BlmRotation.Transpose),
             "BLM low-level area cycle uses Transpose below 40; level 40-49 stays in Freeze stance");
 
-        check(BlmRotation.CanWeave(BlmRotation.RiddleOfFire,0.4f,0) &&
-            !BlmRotation.CanWeave(BlmRotation.RiddleOfFire,0.39f,0) &&
+        check(BlmRotation.CanWeave(BlmRotation.Manafont,0.4f,0) &&
+            !BlmRotation.CanWeave(BlmRotation.Manafont,0.39f,0) &&
             BlmRotation.CanWeave(BlmRotation.LeyLines,1.25f,1) &&
             !BlmRotation.CanWeave(BlmRotation.LeyLines,1.24f,1) &&
             !BlmRotation.CanWeave(BlmRotation.LeyLines,2f,2) &&
@@ -193,7 +193,7 @@ internal static class BlmChecks
             BlmRotation.Fire,BlmRotation.Blizzard,BlmRotation.Thunder,BlmRotation.FireII,
             BlmRotation.Transpose,BlmRotation.FireIII,BlmRotation.ThunderIII,BlmRotation.BlizzardIII,
             BlmRotation.Manafont,BlmRotation.Freeze,BlmRotation.Flare,BlmRotation.ThunderII,
-            BlmRotation.LeyLines,BlmRotation.BlizzardIV,BlmRotation.FireIV,BlmRotation.RiddleOfFire,
+            BlmRotation.LeyLines,BlmRotation.BlizzardIV,BlmRotation.FireIV,
             BlmRotation.ThunderIV,BlmRotation.Foul,BlmRotation.BlizzardII};
         var allowed=actions.ToHashSet();
         var minLevel=new Dictionary<uint,int>{
@@ -201,7 +201,7 @@ internal static class BlmChecks
             [BlmRotation.BlizzardII]=12,[BlmRotation.FireII]=18,[BlmRotation.ThunderII]=26,[BlmRotation.Manafont]=30,
             [BlmRotation.FireIII]=35,[BlmRotation.BlizzardIII]=35,[BlmRotation.Freeze]=40,[BlmRotation.ThunderIII]=45,
             [BlmRotation.Flare]=50,[BlmRotation.LeyLines]=52,[BlmRotation.BlizzardIV]=58,[BlmRotation.FireIV]=60,
-            [BlmRotation.ThunderIV]=64,[BlmRotation.RiddleOfFire]=68,[BlmRotation.Foul]=70};
+            [BlmRotation.ThunderIV]=64,[BlmRotation.Foul]=70};
         uint[] forbidden={7419,7421,3574,16505,16507,16508,16509,16510,16511,16512,16513,16514,16515,16516,16517,16518,16519,16520,16521,16522,16523,16524,16525,16526,16527,16528,16529,16530,16531,16532,16533,16534,16535,16536,16537,16538,16539,16540,16541,36989,25865,25866,25867,25868,25869,25870,25871,25872,25873,25874,25875};
         check(forbidden.All(id=>!allowed.Contains(id)) &&
             !BlmRotation.IsGcdAction(7419) && !BlmRotation.IsGcdAction(7421) && !BlmRotation.IsGcdAction(3574) &&
@@ -221,7 +221,7 @@ internal static class BlmChecks
         foreach(var dot in new[]{0f,2.5f,4f})
         foreach(var flares in new[]{0,1,2})
         {
-            var s=new BlmState(area,level,mp,stance==1,stance==2,hearts,poly,false,head,dot,flares,true,true,true,true);
+            var s=new BlmState(area,level,mp,stance==1,stance==2,hearts,poly,false,head,dot,flares,true,true,true);
             var g=BlmRotation.Weaponskill(s);
             if(g==0 && level>=1)
             {

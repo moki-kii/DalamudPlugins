@@ -42,6 +42,7 @@ internal static class PldRotation
     {
         if (s.Level < 1) return 0;
         var level = ClampLevel(s.Level);
+        if (s.Area && level >= 6) return level >= 40 && s.Combo == 7381 ? 16457u : 7381u;
         if (level >= 54 && s.GoringReady) return GoringBlade;
         if (level >= 64 && s.Mana >= HolySpiritCost)
         {
