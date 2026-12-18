@@ -220,7 +220,7 @@
     "Author": "moki-kii",
     "Name": "铭牌拾影",
     "InternalName": "PlateAlbum",
-    "AssemblyVersion": "1.6.3.0",
+    "AssemblyVersion": "1.6.4.0",
     "DalamudApiLevel": 15,
     "ApplicableVersion": "any",
     "Punchline": "按本次游戏记录铭牌与小队肖像，查看搭配并在自己的编辑器中试用。",
@@ -231,10 +231,10 @@
       "幻化"
     ],
     "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/PlateAlbum",
-    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50250046977.1/PlateAlbum-1.6.3.0.zip",
-    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50250046977.1/PlateAlbum-1.6.3.0.zip",
-    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50250046977.1/PlateAlbum-1.6.3.0.zip",
-    "LastUpdate": "1797579689"
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50331735544.1/PlateAlbum-1.6.4.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50331735544.1/PlateAlbum-1.6.4.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50331735544.1/PlateAlbum-1.6.4.0.zip",
+    "LastUpdate": "1797609293"
   },
   {
     "Author": "moki-kii",
