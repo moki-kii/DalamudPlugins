@@ -9,7 +9,7 @@ using FFXIVClientStructs.Expansion;
 using OmenTools;
 using OmenTools.OmenService;
 
-namespace NewFolder3;
+namespace DeepHoard;
 
 public sealed class Plugin : IDalamudPlugin, IDisposable
 {
@@ -18,7 +18,7 @@ public sealed class Plugin : IDalamudPlugin, IDisposable
     private readonly IFramework _framework;
     private readonly Configuration _configuration;
     private readonly WindowSystem _windows = new(ProductIdentity.InternalName);
-    private readonly INewFolder3AccessGate _accessGate;
+    private readonly IDeepHoardAccessGate _accessGate;
     private readonly FsdApplication _application;
     private readonly YAxisAdjustController _yAxis;
     private readonly CombatWatch _watch;
@@ -74,7 +74,7 @@ public sealed class Plugin : IDalamudPlugin, IDisposable
                 _configuration.Fsd.UseDetailedMap = false;
                 _configuration.Save(_configuration.Fsd);
             }
-            _accessGate = NewFolder3BuildProfile.CreateAccessGate(pluginInterface, pluginLog);
+            _accessGate = DeepHoardBuildProfile.CreateAccessGate(pluginInterface, pluginLog);
             string hostVersion = typeof(Plugin).Assembly.GetName().Version?.ToString()
                 ?? throw new InvalidOperationException("Standalone host version is unavailable.");
 
@@ -87,7 +87,7 @@ public sealed class Plugin : IDalamudPlugin, IDisposable
                 _configuration,
                 ProductIdentity.HostIdentity,
                 hostVersion,
-                NewFolder3BuildProfile.CreateDetailedMapHostOptions(MapNotice.Draw),
+                DeepHoardBuildProfile.CreateDetailedMapHostOptions(MapNotice.Draw),
                 playerYOffsetProvider: () => yAxisController.ActualYOffset,
                 tryAuthorizeFsdStart: _accessGate.TryAuthorizeFsdStart,
                 fsdStartDenialNoticeProvider: () => _accessGate.FsdStartDenialNotice);

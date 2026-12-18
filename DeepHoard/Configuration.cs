@@ -3,7 +3,7 @@ using Dalamud.Plugin;
 using DeepDungeon.Fsd.Runtime;
 using System.Security.Cryptography;
 
-namespace NewFolder3;
+namespace DeepHoard;
 
 [Serializable]
 public sealed class Configuration : IPluginConfiguration, IFsdSettingsStore
@@ -15,6 +15,7 @@ public sealed class Configuration : IPluginConfiguration, IFsdSettingsStore
     public FsdSettings Fsd { get; set; } = new();
     public float MovementYSubtract { get; set; }
     public bool CombatDiagnostics { get; set; } = true;
+    public bool RestartRsrInAuto { get; set; }
     public bool RecoverRotation { get; set; } = true;
     public bool AutoYAxisAdjustment { get; set; }
     public bool MovementYDisableInParty { get; set; }

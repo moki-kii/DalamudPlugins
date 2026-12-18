@@ -2,15 +2,15 @@ using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
 using DeepDungeon.Fsd.Dalamud;
 
-namespace NewFolder3;
+namespace DeepHoard;
 
 /// <summary>
 /// Explicit online-service and access-gate capabilities for this host build.
 /// Public checkouts resolve to <see cref="PublicNoService"/>. Official private
 /// builds may stage <c>OfficialBuildProfile.g.cs</c> to replace these values via
-/// <see cref="NewFolder3BuildProfile.ProvideOfficialCapabilities"/>.
+/// <see cref="DeepHoardBuildProfile.ProvideOfficialCapabilities"/>.
 /// </summary>
-internal sealed class NewFolder3BuildCapabilities
+internal sealed class DeepHoardBuildCapabilities
 {
     public Uri? DetailedMapCatalogEndpoint { get; init; }
     public Uri? CommunityEvidenceEndpoint { get; init; }
@@ -19,14 +19,14 @@ internal sealed class NewFolder3BuildCapabilities
     public bool ContributesAnonymousEvidence { get; init; }
     public bool DeleteCatalogsWhenDisabled { get; init; }
     public bool SupportsControlledPtSurvey { get; init; }
-    public NewFolder3AccessGateFactory? CreateAccessGate { get; init; }
+    public DeepHoardAccessGateFactory? CreateAccessGate { get; init; }
 
     public bool HasOnlineCatalogService => DetailedMapCatalogEndpoint != null;
     public bool HasCommunityEvidenceUpload => CommunityEvidenceEndpoint != null;
     public bool HasUsageTelemetry => UsageTelemetryEndpoint != null;
     public bool HasLongRunLogUpload => LongRunLogEndpoint != null;
 
-    public static NewFolder3BuildCapabilities PublicNoService { get; } = new()
+    public static DeepHoardBuildCapabilities PublicNoService { get; } = new()
     {
         DetailedMapCatalogEndpoint = null,
         CommunityEvidenceEndpoint = null,
@@ -43,22 +43,22 @@ internal sealed class NewFolder3BuildCapabilities
 /// Build-profile extension boundary. Without an official overlay this is the
 /// public no-service profile: no catalog URI, no evidence URI, allow-all gate.
 /// </summary>
-internal static partial class NewFolder3BuildProfile
+internal static partial class DeepHoardBuildProfile
 {
-    internal static NewFolder3BuildCapabilities Capabilities { get; } = ResolveCapabilities();
+    internal static DeepHoardBuildCapabilities Capabilities { get; } = ResolveCapabilities();
 
-    internal static INewFolder3AccessGate CreateAccessGate(
+    internal static IDeepHoardAccessGate CreateAccessGate(
         IDalamudPluginInterface pluginInterface,
         IPluginLog pluginLog)
     {
         ArgumentNullException.ThrowIfNull(pluginInterface);
         ArgumentNullException.ThrowIfNull(pluginLog);
 
-        NewFolder3AccessGateFactory? factory = Capabilities.CreateAccessGate;
+        DeepHoardAccessGateFactory? factory = Capabilities.CreateAccessGate;
         if (factory != null)
             return factory(pluginInterface, pluginLog);
 
-        return new NewFolder3AllowAllAccessGate();
+        return new DeepHoardAllowAllAccessGate();
     }
 
     internal static DetailedMapHostOptions CreateDetailedMapHostOptions(Action? drawUnavailable = null)
@@ -72,12 +72,12 @@ internal static partial class NewFolder3BuildProfile
     /// <c>OfficialBuildProfile.g.cs</c>; public builds leave this unimplemented.
     /// </summary>
     static partial void ProvideOfficialCapabilities(
-        ref NewFolder3BuildCapabilities? capabilities);
+        ref DeepHoardBuildCapabilities? capabilities);
 
-    private static NewFolder3BuildCapabilities ResolveCapabilities()
+    private static DeepHoardBuildCapabilities ResolveCapabilities()
     {
-        NewFolder3BuildCapabilities? official = null;
+        DeepHoardBuildCapabilities? official = null;
         ProvideOfficialCapabilities(ref official);
-        return official ?? NewFolder3BuildCapabilities.PublicNoService;
+        return official ?? DeepHoardBuildCapabilities.PublicNoService;
     }
 }

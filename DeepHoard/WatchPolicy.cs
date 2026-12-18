@@ -1,9 +1,23 @@
-// NewFolder3 CN 2026-12-18, GPL-3.0
-namespace NewFolder3;
+// DeepHoard CN 2026-12-18, GPL-3.0
+namespace DeepHoard;
 
 internal enum WatchStep { None, Suspect, Refocus, Restart, Unresolved, OutputSeen }
 internal sealed class WatchPolicy
 {
+    // ClassJob.Role: tank, melee, ranged, healer, caster. Do not act on non-combat jobs.
+    public static int AttackRange(int role) => role switch
+    {
+        1 or 2 => 3,
+        3 or 4 or 5 => 25,
+        _ => 0
+    };
+
+    public static string RestartMode(bool auto) => auto ? "Auto" : "Manual";
+
+    public static bool MayRecover(int role, float range, bool enabled, bool? active, bool casting, bool sameTarget)
+        => enabled && active == true && !casting && sameTarget && AttackRange(role) > 0 &&
+            float.IsFinite(range) && range <= AttackRange(role);
+
     private long start, last, lastHit, nextRetry, refocused;
     private ulong enemy;
     private int stage;

@@ -1,6 +1,6 @@
 using DeepDungeon.Fsd.Dalamud.Runtime;
 
-namespace NewFolder3;
+namespace DeepHoard;
 
 internal sealed class CompositeRunTelemetryObserver : IRunTelemetryObserver
 {

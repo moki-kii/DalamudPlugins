@@ -10,7 +10,7 @@ using Dalamud.Plugin.Services;
 using DeepDungeon.Fsd.Core;
 using DeepDungeon.Fsd.Dalamud.Runtime;
 
-namespace NewFolder3;
+namespace DeepHoard;
 
 internal static class CommunityUsageEventTypes
 {

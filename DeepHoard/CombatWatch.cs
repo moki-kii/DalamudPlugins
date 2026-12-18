@@ -1,4 +1,4 @@
-// NewFolder3 CN 2026-12-18, GPL-3.0
+// DeepHoard CN 2026-12-18, GPL-3.0
 using System.Numerics;
 using System.Text.Json;
 using Dalamud.Bindings.ImGui;
@@ -9,7 +9,7 @@ using Dalamud.Plugin.Services;
 using DeepDungeon.Fsd.Runtime;
 using DeepDungeon.Fsd.Dalamud;
 
-namespace NewFolder3;
+namespace DeepHoard;
 
 internal sealed class CombatWatch(FsdApplication app, Configuration cfg, YAxisAdjustController axis,
     IDalamudPluginInterface pi, IPluginLog log, IObjectTable objects, IPartyList party,
@@ -43,18 +43,19 @@ internal sealed class CombatWatch(FsdApplication app, Configuration cfg, YAxisAd
     {
         var mode = pi.GetIpcSubscriber<string, object>(Ipc + "ChangeOperatingMode");
         if (!mode.HasAction || Active() != true) return "IPC 不可用或 RSR 已关闭";
+        string requested = WatchPolicy.RestartMode(cfg.RestartRsrInAuto);
         // Never leave a delayed restart pending across floors or after unload.
         try { mode.InvokeAction("Off"); }
         finally
         {
-            try { mode.InvokeAction("Manual"); }
+            try { mode.InvokeAction(requested); }
             catch (Exception e)
             {
                 Report(e);
-                if (Active() == false) mode.InvokeAction("Manual");
+                if (Active() == false) mode.InvokeAction(requested);
             }
         }
-        return Active() == true ? "已请求 Manual，等待伤害技能" : "未确认启动，请检查 RSR";
+        return Active() == true ? $"已请求 {requested}，等待伤害技能" : "未确认启动，请检查 RSR";
     }
 
     public void Tick()
@@ -95,17 +96,19 @@ internal sealed class CombatWatch(FsdApplication app, Configuration cfg, YAxisAd
         var id = target?.GameObjectId ?? 0;
         float range = target == null ? -1 : Vector3.Distance(player.Position, target.Position)
             - player.HitboxRadius - target.HitboxRadius;
+        int role = player.ClassJob.Value.Role;
+        int maxRange = WatchPolicy.AttackRange(role);
         string gate = !combat ? "未进入战斗" : !obs.Ready ? "技能观测不可用" :
             obs.Gate.Length != 0 ? obs.Gate :
             !player.IsTargetable || condition[ConditionFlag.OccupiedInCutSceneEvent] ||
             condition[ConditionFlag.SufferingStatusAffliction2] ||
             player.StatusList.Any(x => x.StatusId is 960 or 2 or 3 or 6 or 7) ? "角色状态受限" :
             target == null || id == 0 || target.IsDead || !target.IsTargetable || target.CurrentHp == 0 ?
-            "无有效目标" : !float.IsFinite(range) || range > 25 ? "距离过远" : "";
+            "无有效目标" : maxRange == 0 ? "非战斗职业" : !float.IsFinite(range) || range > maxRange ? "距离过远" : "";
         if (!combat && !changed && !inFight) return;
         bool? rsr = Active();
-        bool recover = cfg.RecoverRotation && rsr == true && !player.IsCasting &&
-            player.ClassJob.RowId is 31 or 27 && targets.Target?.GameObjectId == id;
+        bool recover = WatchPolicy.MayRecover(role, range, cfg.RecoverRotation, rsr, player.IsCasting,
+            targets.Target?.GameObjectId == id);
         var step = policy.Sample(now, gate == "" ? id : 0, obs.HitAt, recover);
         string result = "";
         if (step == WatchStep.Refocus && target != null)
@@ -135,7 +138,7 @@ internal sealed class CombatWatch(FsdApplication app, Configuration cfg, YAxisAd
             attemptedSkill = attempt.Skill, requestAgeMs = attempt.At == 0 ? -1 : now - attempt.At,
             attempt.Blocked, attempt.Accepted,
             at = DateTimeOffset.Now, floor, dungeon = s.DungeonId, job = player.ClassJob.RowId,
-            combat, gate, rsr, recover, step = step.ToString(), result, policy.Seconds,
+            combat, gate, rsr, recover, role, maxRange, restartMode = WatchPolicy.RestartMode(cfg.RestartRsrInAuto), step = step.ToString(), result, policy.Seconds,
             target = target?.BaseId, hp = target?.CurrentHp, range = float.IsFinite(range) ? Math.Round(range, 2) : -1,
             configuredY = cfg.MovementYSubtract, activeY = axis.ActualYOffset, localY = player.Position.Y,
             bossOffsetWarning = s.FloorKind == DeepDungeonFloorKind.Boss && axis.ActualYOffset != 0,
@@ -167,7 +170,7 @@ internal sealed class CombatWatch(FsdApplication app, Configuration cfg, YAxisAd
 
     public void Draw()
     {
-        ImGui.TextWrapped("简体诊断版 1 · 仅在 FSD 单人运行期间监测");
+        ImGui.TextWrapped("深宫挖宝 · 仅在 FSD 单人运行期间监测");
         bool enabled = cfg.CombatDiagnostics, recover = cfg.RecoverRotation;
         if (ImGui.Checkbox("记录战斗诊断", ref enabled))
         {
@@ -175,13 +178,20 @@ internal sealed class CombatWatch(FsdApplication app, Configuration cfg, YAxisAd
             cfg.Save(cfg.Fsd);
         }
         ImGui.BeginDisabled(!enabled);
-        if (ImGui.Checkbox("机工士和召唤师自动恢复 RSR", ref recover))
+        if (ImGui.Checkbox("全战斗职业自动恢复 RSR", ref recover))
         {
             cfg.RecoverRotation = recover;
             cfg.Save(cfg.Fsd);
         }
+        bool auto = cfg.RestartRsrInAuto;
+        if (ImGui.Checkbox("重启后使用 Auto（自动选敌）", ref auto))
+        {
+            cfg.RestartRsrInAuto = auto;
+            cfg.Save(cfg.Fsd);
+        }
         ImGui.EndDisabled();
-        ImGui.TextWrapped("同一目标 15 秒无伤害技能时重新选中，25 秒时将已开启的 RSR 切回 Manual。请使用 Manual 模式。");
+        ImGui.TextWrapped("未勾选时重启到 Manual，由 FSD 选敌。无法自动识别原模式，请按 RSR 设置选择。Auto 可能切换目标。");
+        ImGui.TextWrapped("同一目标 15 秒无伤害技能时重新选中，25 秒时尝试重启已开启的 RSR。");
         ImGui.Separator();
         ImGui.TextWrapped(status);
         ImGui.TextWrapped("最近事件：" + lastEvent);

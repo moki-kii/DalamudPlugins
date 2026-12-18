@@ -4,7 +4,7 @@ using System.Threading.Channels;
 using Dalamud.Plugin.Services;
 using DeepDungeon.Fsd.Core;
 
-namespace NewFolder3;
+namespace DeepHoard;
 
 internal sealed class CommunityEvidenceCollector : IFloorEvidenceObserver, IDisposable
 {

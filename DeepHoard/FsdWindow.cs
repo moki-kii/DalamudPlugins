@@ -3,7 +3,7 @@ using Dalamud.Interface.Windowing;
 using Dalamud.Bindings.ImGui;
 using DeepDungeon.Fsd.Dalamud;
 
-namespace NewFolder3;
+namespace DeepHoard;
 
 internal sealed class FsdWindow : Window
 {
@@ -12,7 +12,7 @@ internal sealed class FsdWindow : Window
 
     private readonly CombatWatch _watch;
     public FsdWindow(FsdApplication application, YAxisAdjustController yAxis, CombatWatch watch)
-        : base("你是坏孩子###NewFolder3")
+        : base("深宫挖宝###DeepHoard")
     {
         _watch = watch;
         _application = application ?? throw new ArgumentNullException(nameof(application));

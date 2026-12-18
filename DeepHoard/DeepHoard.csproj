@@ -2,9 +2,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <Import Project="Dalamud.Plugin.Bootstrap.targets" />
   <PropertyGroup>
-    <AssemblyName>NewFolder3</AssemblyName>
-    <RootNamespace>NewFolder3</RootNamespace>
-    <Version>0.7.55.27</Version>
+    <AssemblyName>DeepHoard</AssemblyName>
+    <RootNamespace>DeepHoard</RootNamespace>
+    <Version>1.0.0.0</Version>
     <Description>Standalone Deep Dungeon FSD host.</Description>
     <IsPackable>false</IsPackable>
     <TargetFramework>net10.0-windows</TargetFramework>
@@ -47,6 +47,6 @@
     <Reference Include="Newtonsoft.Json"><HintPath>$(DalamudLibPath)\Newtonsoft.Json.dll</HintPath><Private>False</Private></Reference>
   </ItemGroup>
   <ItemGroup>
-    <None Include="NewFolder3.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="DeepHoard.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

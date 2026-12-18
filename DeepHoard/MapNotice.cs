@@ -2,7 +2,7 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 
-namespace NewFolder3;
+namespace DeepHoard;
 
 internal static class MapNotice
 {

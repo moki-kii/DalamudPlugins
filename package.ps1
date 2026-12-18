@@ -36,13 +36,19 @@ foreach ($name in ($Plugin | Sort-Object -Unique)) {
         ($source -replace '("AssemblyVersion"\s*:\s*")[0-9.]+',('${1}'+$next)) | Set-Content $manifest -NoNewline
         Write-Host "$name $old -> $next"
     }
-    & $sdk build $project -c Release -p:NuGetAudit=false -p:DebugType=None | Out-Host
-    if ($LASTEXITCODE) { throw "$name build failed" }
-    if ((Test-Path "$PSScriptRoot/$tests") -or $name -notin 'AutoErrand','SpeedUp') {
-        & $sdk run --project "$PSScriptRoot/$tests" -c Release -p:NuGetAudit=false | Out-Host
-        if ($LASTEXITCODE) { throw "$name tests failed" }
+    if ($name -eq 'DeepHoard') {
+        $version=(Get-Content $manifest -Raw | ConvertFrom-Json).AssemblyVersion
+        & "$project/build.ps1" -Destination "$out/$name-$version.zip" | Out-Host
+        $bin="$project/artifacts/bin/$name/release"
+    } else {
+        & $sdk build $project -c Release -p:NuGetAudit=false -p:DebugType=None | Out-Host
+        if ($LASTEXITCODE) { throw "$name build failed" }
+        if ((Test-Path "$PSScriptRoot/$tests") -or $name -notin 'AutoErrand','SpeedUp') {
+            & $sdk run --project "$PSScriptRoot/$tests" -c Release -p:NuGetAudit=false | Out-Host
+            if ($LASTEXITCODE) { throw "$name tests failed" }
+        }
+        $bin="$project/bin/Release/net10.0-windows"
     }
-    $bin="$project/bin/Release/net10.0-windows"
     $dll="$bin/$name.dll"
     $json="$bin/$name.json"
     $m=Get-Content $json -Raw | ConvertFrom-Json -AsHashtable
@@ -53,9 +59,11 @@ foreach ($name in ($Plugin | Sort-Object -Unique)) {
         throw "$name manifest mismatch"
     }
     $zip="$name-$($m.AssemblyVersion).zip"
-    $contents=@($dll,$json)
-    if (Test-Path "$project/THIRD-PARTY-NOTICES.txt") { $contents+="$project/THIRD-PARTY-NOTICES.txt" }
-    Compress-Archive -LiteralPath $contents -DestinationPath "$out/$zip" -Force
+    if ($name -ne 'DeepHoard') {
+        $contents=@($dll,$json)
+        if (Test-Path "$project/THIRD-PARTY-NOTICES.txt") { $contents+="$project/THIRD-PARTY-NOTICES.txt" }
+        Compress-Archive -LiteralPath $contents -DestinationPath "$out/$zip" -Force
+    }
     $checks+="$((Get-FileHash "$out/$zip").Hash.ToLowerInvariant())  $zip"
     $m.RepoUrl="$repo/tree/main/$name"
     $m.DownloadLinkInstall="$repo/releases/download/$Tag/$zip"

@@ -1,6 +1,7 @@
 #requires -Version 7.0
-param([string]$UpstreamZip)
+param([string]$UpstreamZip, [string]$Destination)
 $ErrorActionPreference = 'Stop'
+if ($env:DalamudLibPath) { $env:DALAMUD_HOME = $env:DalamudLibPath }
 $sdk = Join-Path $PSScriptRoot '../.tools/dotnet/dotnet.exe'
 if (!(Test-Path $sdk)) { $sdk = (Get-Command dotnet).Source }
 $deps = New-Item -ItemType Directory -Force "$PSScriptRoot/deps"
@@ -22,16 +23,16 @@ try {
     }
 } finally { $zip.Dispose() }
 
-& $sdk build "$PSScriptRoot/NewFolder3.csproj" -c Release -p:NuGetAudit=false "-p:RestoreSources=$deps"
+& $sdk build "$PSScriptRoot/DeepHoard.csproj" -c Release -p:NuGetAudit=false "-p:RestoreSources=$deps"
 if ($LASTEXITCODE) { throw 'Build failed' }
 & $sdk run --project "$PSScriptRoot/WatchTests/WatchTests.csproj" -c Release -p:NuGetAudit=false "-p:RestoreSources=$deps"
 if ($LASTEXITCODE) { throw 'Watch tests failed' }
 
-$bin = "$PSScriptRoot/artifacts/bin/NewFolder3/release"
-$names = @('NewFolder3.dll','NewFolder3.json','DeepDungeon.Fsd.Core.dll','DeepDungeon.Fsd.Runtime.dll','DeepDungeon.Fsd.Dalamud.dll','Gameplay.Dalamud.dll') + $libraries
+$bin = "$PSScriptRoot/artifacts/bin/DeepHoard/release"
+$names = @('DeepHoard.dll','DeepHoard.json','DeepDungeon.Fsd.Core.dll','DeepDungeon.Fsd.Runtime.dll','DeepDungeon.Fsd.Dalamud.dll','Gameplay.Dalamud.dll') + $libraries
 $files = @($names | ForEach-Object { "$bin/$_" })
 $files += "$PSScriptRoot/LICENSE","$PSScriptRoot/README.md","$PSScriptRoot/shared/DeepDungeon.Fsd/MechanicRuntime/LICENSE.BossModReborn"
-$dest = "$PSScriptRoot/artifacts/NewFolder3-CN-CombatWatch-v1.zip"
+$dest = if ($Destination) { $Destination } else { "$PSScriptRoot/artifacts/DeepHoard.zip" }
 Copy-Item "$PSScriptRoot/shared/DeepDungeon.Fsd/Native/LICENSE" "$PSScriptRoot/artifacts/LICENSE.Native" -Force
 $files += "$PSScriptRoot/artifacts/LICENSE.Native"
 Compress-Archive -LiteralPath $files -DestinationPath $dest -Force
