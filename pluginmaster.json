@@ -198,7 +198,7 @@
     "Name": "深宫挖宝",
     "Punchline": "深层迷宫寻宝、全战斗职业诊断与 RSR 恢复。",
     "InternalName": "DeepHoard",
-    "AssemblyVersion": "1.0.1.0",
+    "AssemblyVersion": "1.0.2.0",
     "ApplicableVersion": "any",
     "DalamudApiLevel": 15,
     "LoadRequiredState": 0,
@@ -211,9 +211,29 @@
       "FSD"
     ],
     "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/DeepHoard",
-    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50219743187.1/DeepHoard-1.0.1.0.zip",
-    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50219743187.1/DeepHoard-1.0.1.0.zip",
-    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50219743187.1/DeepHoard-1.0.1.0.zip",
-    "LastUpdate": "1797565671"
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50250046977.1/DeepHoard-1.0.2.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50250046977.1/DeepHoard-1.0.2.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50250046977.1/DeepHoard-1.0.2.0.zip",
+    "LastUpdate": "1797579683"
+  },
+  {
+    "Author": "moki-kii",
+    "Name": "铭牌拾影",
+    "InternalName": "PlateAlbum",
+    "AssemblyVersion": "1.6.3.0",
+    "DalamudApiLevel": 15,
+    "ApplicableVersion": "any",
+    "Punchline": "按本次游戏记录铭牌与小队肖像，查看搭配并在自己的编辑器中试用。",
+    "Description": "/palbum 打开临时相册。支持原人物、自己试演和纯铭牌预览、铭牌预设对照、单条删除和小队相框识别。在自己的编辑铭牌样式界面可尝试一键套用。不会自动保存。",
+    "Tags": [
+      "铭牌",
+      "肖像",
+      "幻化"
+    ],
+    "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/PlateAlbum",
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50250046977.1/PlateAlbum-1.6.3.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50250046977.1/PlateAlbum-1.6.3.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50250046977.1/PlateAlbum-1.6.3.0.zip",
+    "LastUpdate": "1797579689"
   }
 ]
