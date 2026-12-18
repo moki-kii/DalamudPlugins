@@ -95,7 +95,7 @@ public sealed class Plugin : IDalamudPlugin, IDisposable
 
             _watch = new CombatWatch(_application, _configuration, _yAxis, pluginInterface, pluginLog,
                 objectTable, partyList, targets, conditions);
-            _window = new FsdWindow(_application, _yAxis, _watch);
+            _window = new FsdWindow(_application, _yAxis, _watch, _configuration);
             _windows.AddWindow(_window);
 
             _commandManager.AddHandler(ProductIdentity.Command, new CommandInfo(OnCommand)

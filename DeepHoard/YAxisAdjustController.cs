@@ -159,6 +159,8 @@ internal sealed unsafe class YAxisAdjustController : IDisposable
             rounding: 2f);
     }
 
+    internal void RefreshPolicy() => _lastPolicyRevision = -1;
+
     public void DrawSettings()
     {
         ImGui.Text("坐标Y轴偏移");

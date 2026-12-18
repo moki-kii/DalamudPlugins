@@ -160,6 +160,8 @@ public sealed partial class FsdApplication : IFsdApplication
             Volatile.Read(ref host.LastLocalEffect), Volatile.Read(ref host.LastLocalSkill), gate);
     }
 
+    public void RefreshImportedSettings() => _module.RefreshImportedSettings();
+
     public bool IsRunActive => _module.IsRunActive;
     public string? ActiveDetailedMapReleaseId =>
         _module.ActiveDetailedMapReleaseId;

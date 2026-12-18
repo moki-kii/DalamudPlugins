@@ -11,12 +11,41 @@ internal sealed class FsdWindow : Window
     private readonly YAxisAdjustController _yAxis;
 
     private readonly CombatWatch _watch;
-    public FsdWindow(FsdApplication application, YAxisAdjustController yAxis, CombatWatch watch)
+    private readonly Configuration _configuration;
+    private string _message = "";
+    private bool _hasBackup;
+
+    public FsdWindow(FsdApplication application, YAxisAdjustController yAxis, CombatWatch watch, Configuration configuration)
         : base("深宫挖宝###DeepHoard")
     {
+        _configuration = configuration;
+        _hasBackup = File.Exists(configuration.BackupPath);
         _watch = watch;
         _application = application ?? throw new ArgumentNullException(nameof(application));
         _yAxis = yAxis ?? throw new ArgumentNullException(nameof(yAxis));
+    }
+
+    private void Import(bool restore)
+    {
+        if (_application.IsRunActive) return;
+        try
+        {
+            _configuration.Import(restore, () =>
+            {
+                _application.RefreshImportedSettings();
+                _yAxis.RefreshPolicy();
+            });
+            _hasBackup = true;
+            _message = restore ? "已恢复导入前配置。" : "导入成功，配置已生效。原版文件未改动。";
+        }
+        catch (FileNotFoundException)
+        {
+            _message = restore ? "未找到备份。" : "未找到 pluginConfigs 下的 NewFolder3.json，请确认原版已保存过设置。";
+        }
+        catch (Exception e)
+        {
+            _message = $"操作失败（{e.GetType().Name}），请检查配置格式和目录读写权限。";
+        }
     }
 
     public override void Draw()
@@ -26,6 +55,18 @@ internal sealed class FsdWindow : Window
 
         if (ImGui.BeginTabItem("说明"))
         {
+            bool running = _application.IsRunActive;
+            ImGui.BeginDisabled(running);
+            if (ImGui.Button("一键导入原版配置")) Import(false);
+            ImGui.SameLine();
+            ImGui.BeginDisabled(!_hasBackup);
+            if (ImGui.Button("恢复导入前配置")) Import(true);
+            ImGui.EndDisabled();
+            ImGui.EndDisabled();
+            ImGui.TextWrapped(running ? "请先停止 FSD，再导入或恢复设置。" :
+                "读取 NewFolder3.json，替换当前地宫、开箱、药剂和偏移等设置。导入前自动保留最近一份备份。");
+            if (_message.Length != 0) ImGui.TextWrapped(_message);
+            ImGui.Separator();
             _application.DrawCompanionSettings();
             ImGui.Spacing();
             ImGui.Separator();

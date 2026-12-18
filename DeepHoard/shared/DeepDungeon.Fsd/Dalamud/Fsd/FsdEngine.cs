@@ -152,6 +152,16 @@ namespace DeepDungeon.Fsd.Dalamud
             RefreshDeepDungeonStateSnapshot();
         }
 
+        internal void RefreshImportedSettings()
+        {
+            _fsfScenarioIndex = GetEffectiveScenarioIndex();
+            _fsfLoopInfinite = _configuration.NecromancerFsdLoopInfinite;
+            _fsfLoopCount = Math.Max(1, _configuration.NecromancerFsdLoopCount);
+            _startSource = 0;
+            _farmingError = null;
+            Map.FloorMapSource.Select(_configuration.UseBuiltInFloorMaps);
+        }
+
         private int GetEffectiveScenarioIndex()
         {
             if (_configuration.NecromancerFsdScenarioIndex is 4 or 5)

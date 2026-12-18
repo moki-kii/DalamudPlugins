@@ -40,6 +40,28 @@ public sealed class Configuration : IPluginConfiguration, IFsdSettingsStore
             .SavePluginConfig(this);
     }
 
+    internal string BackupPath => Path.Combine(_pluginInterface!.GetPluginConfigDirectory(), "BeforeImport.json");
+
+    internal void Import(bool restore, Action refresh)
+    {
+        string backup = BackupPath;
+        string source = restore ? backup : Path.GetFullPath(Path.Combine(
+            _pluginInterface!.GetPluginConfigDirectory(), "..", "NewFolder3.json"));
+        var current = new ImportSettings(Fsd, MovementYSubtract, AutoYAxisAdjustment,
+            MovementYDisableInParty, CombatDiagnostics, RecoverRotation, RestartRsrInAuto);
+        ImportSettings.Transfer(source, backup, current, value =>
+        {
+            value.CopyTo(Fsd);
+            MovementYSubtract = value.MovementYSubtract;
+            AutoYAxisAdjustment = value.AutoYAxisAdjustment;
+            MovementYDisableInParty = value.MovementYDisableInParty;
+            CombatDiagnostics = value.CombatDiagnostics ?? CombatDiagnostics;
+            RecoverRotation = value.RecoverRotation ?? RecoverRotation;
+            RestartRsrInAuto = value.RestartRsrInAuto ?? RestartRsrInAuto;
+            refresh();
+        }, () => Save(Fsd), restore);
+    }
+
     public string GetOrCreateCommunityEvidenceInstallationToken()
     {
         if (IsLowerHex(CommunityEvidenceInstallationToken, 32))

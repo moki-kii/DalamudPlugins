@@ -4,6 +4,14 @@
 
 在[合集订阅](../README.md)中搜索「深宫挖宝」，安装后输入 `/sgwb`。使用独立标识 `DeepHoard` 和配置目录，不覆盖原版设置。请停用 NewFolder3 及旧开发版，避免多个插件同时控制移动或选敌。同一客户端仍保留 FSD 的互斥保护。
 
+## 导入原版配置
+
+停用原版后输入 `/sgwb`，在「说明」页点击「一键导入原版配置」。插件读取同一启动器的 `pluginConfigs/NewFolder3.json`，兼容使用同名配置的旧简体诊断版。运行 FSD 期间不能导入或恢复。
+
+地宫、楼层、开箱偏好、循环、药剂和 Y 轴设置会立即生效。诊断与恢复选项仅在源文件包含对应字段时迁移。不会复制安装标识、日志、地图数据或 RSR 自身配置，在线详细地图保持关闭。原版文件只读。
+
+导入前的设置保存在 `pluginConfigs/DeepHoard/BeforeImport.json`。在同一页点击「恢复导入前配置」即可撤销。每次导入会更新这份备份，只保留最近一次。文件无法读取或未通过校验时保留现有设置。
+
 ## RSR 模式与职业
 
 在「战斗诊断」中设置恢复模式。两个模式均可在单人 FSD 中触发恢复，要求 [RotationSolverReborn](https://github.com/FFXIV-CombatReborn/RotationSolverReborn) 已开启。公开接口仅提供开关状态，重启时使用下表中的设置。
@@ -26,7 +34,7 @@
 | [FSD 状态读取](shared/DeepDungeon.Fsd/Dalamud/FsdApplication.cs) | 汇总目标、机制停手提示与技能观测状态，供诊断模块读取。保留原有 Boss 机制限制。 |
 | [战斗诊断](CombatWatch.cs) 与 [恢复策略](WatchPolicy.cs) | 新增本地滚动日志、同目标停手计时、重新选敌及 RSR 模式恢复。通过 [插件入口](Plugin.cs) 接入更新循环，开关保存在 [配置](Configuration.cs) 中。 |
 | [Y 轴偏移](YAxisAdjustController.cs) | 自动偏移已开启时，Boss 层即使楼层状态未更新，也会将偏离零的设置校正为零。手动模式只记录异常。 |
-| [离线测试](WatchTests/Program.cs) 与 [打包](build.ps1) | 增加 17 项策略测试、固定版本依赖校验和独立打包脚本。 |
+| [离线测试](WatchTests/Program.cs) 与 [打包](build.ps1) | 包含 17 项战斗策略测试、4 项配置迁移检查、固定版本依赖校验和独立打包脚本。 |
 
 原有寻路、Palantir 点位读取、职业输出循环与 Boss 机制设计不作为本版原创功能。未集成上游私有构建模块。
 

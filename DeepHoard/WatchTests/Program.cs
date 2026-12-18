@@ -46,3 +46,5 @@ if (WatchPolicy.MayRecover(0,0,true,true,false,true) || WatchPolicy.MayRecover(6
 Console.WriteLine("OK invalid role or range");
 if (WatchPolicy.RestartMode(false)!="Manual" || WatchPolicy.RestartMode(true)!="Auto") throw new Exception("restart mode");
 Console.WriteLine("OK restart mode");
+
+ImportChecks.Run(args);
