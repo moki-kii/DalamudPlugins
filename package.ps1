@@ -64,6 +64,18 @@ foreach ($name in ($Plugin | Sort-Object -Unique)) {
         if (Test-Path "$project/THIRD-PARTY-NOTICES.txt") { $contents+="$project/THIRD-PARTY-NOTICES.txt" }
         Compress-Archive -LiteralPath $contents -DestinationPath "$out/$zip" -Force
     }
+    # Verify the manifest that Dalamud will actually install.
+    $archive=[IO.Compression.ZipFile]::OpenRead("$out/$zip")
+    try {
+        $entries=@($archive.Entries | Where-Object FullName -eq "$name.json")
+        if ($entries.Count -ne 1) { throw "$name missing or duplicate packaged manifest" }
+        $stream=$entries[0].Open()
+        try { $packedHash=(Get-FileHash -InputStream $stream).Hash }
+        finally { $stream.Dispose() }
+        if ($packedHash -ne (Get-FileHash -LiteralPath $json).Hash) {
+            throw "$name packaged manifest differs from validated build"
+        }
+    } finally { $archive.Dispose() }
     $checks+="$((Get-FileHash "$out/$zip").Hash.ToLowerInvariant())  $zip"
     $m.RepoUrl="$repo/tree/main/$name"
     $m.DownloadLinkInstall="$repo/releases/download/$Tag/$zip"
