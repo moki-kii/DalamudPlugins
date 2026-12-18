@@ -1,6 +1,19 @@
 using DeepHoard;
 using static DeepHoard.WatchStep;
 
+if (WatchPolicy.GcdRecastIndex != 57) throw new Exception("wrong shared recast slot");
+var slots = new float?[59];
+slots[57] = 0.2f;
+var recastProbe = new GcdProbe();
+recastProbe.Observe(5000, 1, slots[WatchPolicy.GcdRecastIndex], true);
+slots[57] = null;
+slots[58] = 0.1f;
+recastProbe.Observe(5250, 1, slots[WatchPolicy.GcdRecastIndex], true);
+recastProbe.Observe(5500, 1, slots[WatchPolicy.GcdRecastIndex], true);
+if (!recastProbe.SawCooldown || recastProbe.LastStart != 5000)
+    throw new Exception("GCD baseline lost or adjacent cooldown counted");
+Console.WriteLine("OK GCD group 58 reads slot 57");
+
 void Check(string name, Func<int, (ulong id,long skill,bool recover)> frame, params WatchStep[] expected)
 {
     var watch = new WatchPolicy();

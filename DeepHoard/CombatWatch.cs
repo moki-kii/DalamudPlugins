@@ -72,7 +72,7 @@ internal sealed class CombatWatch(FsdApplication app, Configuration cfg, YAxisAd
         elapsed = null;
         var manager = ActionManager.Instance();
         if (manager == null) return false;
-        var gcd = manager->GetRecastGroupDetail(58);
+        var gcd = manager->GetRecastGroupDetail(WatchPolicy.GcdRecastIndex);
         if (gcd == null) return false;
         if (!gcd->IsActive) return true;
         if (!float.IsFinite(gcd->Elapsed) || gcd->Elapsed < 0) return false;
@@ -217,7 +217,7 @@ internal sealed class CombatWatch(FsdApplication app, Configuration cfg, YAxisAd
         nextLog = now + (policy.Seconds >= 10 ? 2000 : 5000);
         var attempt = app.LastSkillAttempt();
         Write(new {
-            metric, probeState = probe.State.ToString(), gcdElapsed = elapsed, gcdObserved = useGcd && probe.SawCooldown,
+            metric, gcdIndex = WatchPolicy.GcdRecastIndex, probeState = probe.State.ToString(), gcdElapsed = elapsed, gcdObserved = useGcd && probe.SawCooldown,
             attemptedSkill = attempt.Skill, requestAgeMs = attempt.At == 0 ? -1 : now - attempt.At,
             attempt.Blocked, attempt.Accepted,
             at = DateTimeOffset.Now, floor, dungeon = s.DungeonId, job = player.ClassJob.RowId,
