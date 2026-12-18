@@ -1,0 +1,11 @@
+{
+  "Author": "moki-kii",
+  "Name": "铭牌拾影",
+  "InternalName": "PlateAlbum",
+  "AssemblyVersion": "1.6.3.0",
+  "DalamudApiLevel": 15,
+  "ApplicableVersion": "any",
+  "Punchline": "按本次游戏记录铭牌与小队肖像，查看搭配并在自己的编辑器中试用。",
+  "Description": "/palbum 打开临时相册。支持原人物、自己试演和纯铭牌预览、铭牌预设对照、单条删除和小队相框识别。在自己的编辑铭牌样式界面可尝试一键套用。不会自动保存。",
+  "Tags": ["铭牌","肖像","幻化"]
+}

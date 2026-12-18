@@ -48,3 +48,104 @@ if (WatchPolicy.RestartMode(false)!="Manual" || WatchPolicy.RestartMode(true)!="
 Console.WriteLine("OK restart mode");
 
 ImportChecks.Run(args);
+
+static GcdProbe Stalled(int seconds, int interrupted = -1, int switched = -1, int resumed = -1)
+{
+    var probe = new GcdProbe();
+    var watch = new WatchPolicy();
+    int attempts = 0;
+    for (int ms = 0; ms <= seconds * 1000; ms += 250)
+    {
+        long now = 100000 + ms;
+        ulong id = ms == switched * 1000 ? 2UL : 1UL;
+        bool eligible = ms != interrupted * 1000;
+        // A GCD at the beginning, then only damage abilities; a fresh GCD cancels the probe.
+        float? elapsed = ms < 2000 ? ms / 1000f : ms == resumed * 1000 ? 0f : null;
+        probe.Observe(now,id,elapsed,eligible);
+        var step = watch.Sample(now,id,probe.LastStart,eligible);
+        if (step == WatchStep.Restart) probe.Arm(now,id);
+        if (probe.ShouldTry(now,id))
+        {
+            if (ms != 30000 || ++attempts > 1) throw new Exception("early or duplicate probe");
+            probe.MarkAttempt(now);
+        }
+    }
+    int expected = seconds >= 30 && interrupted < 0 && switched < 0 && resumed < 0 ? 1 : 0;
+    if (attempts != expected) throw new Exception("probe guard");
+    return probe;
+}
+
+Stalled(29);
+Stalled(42);
+Stalled(40,interrupted:27);
+Stalled(40,switched:29);
+Stalled(40,resumed:30);
+Console.WriteLine("OK single GCD timing, suppression, target switch, natural recovery");
+var observed = Stalled(30);
+if (!observed.Observe(130250,1,0.1f,true).Contains("首次") ||
+    observed.Observe(131250,1,1.1f,true)!="" ||
+    observed.Observe(132250,1,2.1f,true)!="" ||
+    !observed.Observe(132750,1,0.1f,true).Contains("后续"))
+    throw new Exception("confirmation requires a second recast");
+if (observed.Pending) throw new Exception("still pending");
+var retry = new WatchPolicy();
+var loop = new GcdProbe();
+List<int> attemptsAt = [];
+for(int t=0;t<=120000;t+=250)
+{
+    var old = loop.LastStart;
+    bool pending = loop.Pending;
+    long now = 100000 + t;
+    float? elapsed = t is 0 or 30250 or 32750 or 63000 ? 0f : null;
+    loop.Observe(now,1,elapsed,true);
+    if (loop.Pending) continue;
+    if (pending || old != loop.LastStart) retry.NewEpisode();
+    if (retry.Sample(now,1,loop.LastStart,true)==Restart) loop.Arm(now,1);
+    if (!loop.ShouldTry(now,1)) continue;
+    attemptsAt.Add(t);
+    loop.MarkAttempt(now);
+    retry.Clear();
+}
+if (!attemptsAt.SequenceEqual(new[]{30000,62750}) || loop.State != ProbeState.Stuck)
+    throw new Exception("repeat after recovery, suppress while stuck");
+if (!loop.Observe(220250,1,0f,true).Contains("后续") || loop.Pending)
+    throw new Exception("late resumption");
+Console.WriteLine("OK two stalls in one fight, no repeat while stuck, late resumption");
+
+foreach (bool atDeadline in new[]{true,false})
+{
+    var check = Stalled(30);
+    check.Observe(130250,1,0f,true);
+    for (int t=130500;t<145250;t+=250)
+        if (check.Observe(t,1,null,true)!="" || check.State!=ProbeState.AwaitNext)
+            throw new Exception("early deadline");
+    check.Observe(145250,1,atDeadline ? 0f : null,true);
+    if(check.State!=(atDeadline ? ProbeState.Idle : ProbeState.Stuck))
+        throw new Exception("15s deadline");
+}
+Console.WriteLine("OK 15 second boundary");
+var gated = Stalled(30);
+gated.Observe(130250,1,0f,false);
+gated.Observe(130500,0,null,false);
+var rejected = Stalled(30);
+rejected.Reject();
+if(gated.State!=ProbeState.Unconfirmed || rejected.State!=ProbeState.Unconfirmed ||
+   Stalled(46).State!=ProbeState.Unconfirmed)
+    throw new Exception("unconfirmed cast");
+Console.WriteLine("OK interruption, rejected action and missing first recast");
+for(uint job=0;job<=43;job++)
+{
+    bool supported = job is >=1 and <=7 or >=19 and <=42;
+    if (BasicGcd.Actions(job).IsEmpty == supported) throw new Exception($"job {job}");
+}
+if (BasicGcd.Actions(27)[0]!=163 || BasicGcd.Actions(28)[0]!=17869 ||
+    !BasicGcd.Actions(31).Contains(7411u)) throw new Exception("action mappings");
+Console.WriteLine("OK job coverage and action upgrades");
+var noSignal = new GcdProbe();
+for(int t=100000;t<=140000;t+=250)
+{
+    noSignal.Observe(t,1,null,true);
+    if(t==125000) noSignal.Arm(t,1);
+    if(noSignal.ShouldTry(t,1)) throw new Exception("no recast baseline");
+}
+Console.WriteLine("OK two GCD confirmation, one-shot limit, missing recast baseline");

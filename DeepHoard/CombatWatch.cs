@@ -1,5 +1,8 @@
 // DeepHoard CN 2026-12-18, GPL-3.0
 using System.Numerics;
+using DeepDungeon.Fsd.Dalamud.Actions;
+using FFXIVClientStructs.FFXIV.Client.Game;
+using NativeObject = FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject;
 using System.Text.Json;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.ClientState.Conditions;
@@ -15,6 +18,10 @@ internal sealed class CombatWatch(FsdApplication app, Configuration cfg, YAxisAd
     IDalamudPluginInterface pi, IPluginLog log, IObjectTable objects, IPartyList party,
     ITargetManager targets, ICondition condition)
 {
+    private readonly GcdProbe probe = new();
+    private uint monitoredJob;
+    private Vector3 lastPosition;
+    private long movedAt;
     private readonly WatchPolicy policy = new();
     private long nextTick, nextLog, nextError;
     private byte floor;
@@ -39,8 +46,9 @@ internal sealed class CombatWatch(FsdApplication app, Configuration cfg, YAxisAd
         log.Warning("[CombatWatch] " + e.GetType().Name + ": " + e.Message);
     }
 
-    private string Restart()
+    private string Restart(out bool confirmed)
     {
+        confirmed = false;
         var mode = pi.GetIpcSubscriber<string, object>(Ipc + "ChangeOperatingMode");
         if (!mode.HasAction || Active() != true) return "IPC 不可用或 RSR 已关闭";
         string requested = WatchPolicy.RestartMode(cfg.RestartRsrInAuto);
@@ -55,7 +63,44 @@ internal sealed class CombatWatch(FsdApplication app, Configuration cfg, YAxisAd
                 if (Active() == false) mode.InvokeAction(requested);
             }
         }
-        return Active() == true ? $"已请求 {requested}，等待伤害技能" : "未确认启动，请检查 RSR";
+        confirmed = Active() == true;
+        return confirmed ? $"已请求 {requested}，等待输出" : "未确认启动，请检查 RSR";
+    }
+
+    private static unsafe bool ReadRecast(out float? elapsed)
+    {
+        elapsed = null;
+        var manager = ActionManager.Instance();
+        if (manager == null) return false;
+        var gcd = manager->GetRecastGroupDetail(58);
+        if (gcd == null) return false;
+        if (!gcd->IsActive) return true;
+        if (!float.IsFinite(gcd->Elapsed) || gcd->Elapsed < 0) return false;
+        elapsed = gcd->Elapsed;
+        return true;
+    }
+
+    private unsafe string TryBasicGcd(long now, IBattleNpc enemy, ulong id)
+    {
+        var player = objects.LocalPlayer;
+        var mgr = ActionManager.Instance();
+        if (player == null || player.ClassJob.RowId != monitoredJob || player.IsCasting || player.IsDead ||
+            mgr == null || mgr->ActionQueued || mgr->AnimationLock > 0 || enemy.Address == 0 ||
+            enemy.TargetObjectId != player.GameObjectId || targets.Target?.GameObjectId != id ||
+            enemy.IsDead || !enemy.IsTargetable || !ReadRecast(out var elapsed) || elapsed != null)
+            return "";
+        var options = BasicGcd.Actions(monitoredJob);
+        if (options.IsEmpty) return "";
+        uint shot = mgr->GetAdjustedActionId(options[0]);
+        if (!options.Contains(shot) ||
+            (now - movedAt < 500 && ActionManager.GetAdjustedCastTime(ActionType.Action, shot) > 0) || mgr->GetActionStatus(ActionType.Action, shot, id) != 0 ||
+            !ActionManager.CanUseActionOnTarget(shot, (NativeObject*)enemy.Address) || Active() != true)
+            return "";
+        // Count even a rejected request. Never loop or clear the native action queue.
+        probe.MarkAttempt(now);
+        bool accepted = FsdActionExecutor.TryUseAction(ActionType.Action, shot, id, requireReady: true);
+        if (!accepted) probe.Reject();
+        return $"单次补技 {shot}，客户端{(accepted ? "已接受，等待后续 GCD" : "未接受")}";
     }
 
     public void Tick()
@@ -67,6 +112,7 @@ internal sealed class CombatWatch(FsdApplication app, Configuration cfg, YAxisAd
         catch (Exception e)
         {
             policy.Clear();
+            probe.Clear();
             status = "监测异常，已暂停恢复";
             Report(e);
             nextTick = now + 3000;
@@ -109,32 +155,69 @@ internal sealed class CombatWatch(FsdApplication app, Configuration cfg, YAxisAd
         bool? rsr = Active();
         bool recover = WatchPolicy.MayRecover(role, range, cfg.RecoverRotation, rsr, player.IsCasting,
             targets.Target?.GameObjectId == id);
-        var step = policy.Sample(now, gate == "" ? id : 0, obs.HitAt, recover);
-        string result = "";
+        uint job = player.ClassJob.RowId;
+        bool useGcd = cfg.SingleGcdRecovery && cfg.RecoverRotation && !BasicGcd.Actions(job).IsEmpty;
+        if (monitoredJob != (useGcd ? job : 0))
+        {
+            policy.NewEpisode();
+            probe.Clear();
+            monitoredJob = useGcd ? job : 0;
+        }
+        if (Vector3.DistanceSquared(lastPosition, player.Position) > 0.0001f) movedAt = now;
+        lastPosition = player.Position;
+        float? elapsed = null;
+        if (useGcd && !ReadRecast(out elapsed)) gate = "无法读取 GCD";
+        if (!combat) probe.Clear();
+        ulong valid = gate == "" ? id : 0;
+        bool pending = probe.Pending;
+        long previousStart = probe.LastStart;
+        string result = useGcd && combat ? probe.Observe(now, valid, elapsed, recover, rsr == true) : "";
+        if (useGcd && !probe.Pending && (pending || probe.LastStart != previousStart))
+            policy.NewEpisode();
+        var step = probe.Pending ? WatchStep.None :
+            policy.Sample(now, valid, useGcd ? probe.LastStart : obs.HitAt, recover);
+        string metric = useGcd ? "GCD" : "伤害技能";
         if (step == WatchStep.Refocus && target != null)
         {
             try { targets.Target = null; }
             finally { if (targets.Target == null && target.IsTargetable && !target.IsDead) targets.Target = target; }
             result = "重新选中原目标";
         }
-        if (step == WatchStep.Restart) result = Restart();
-        if (step == WatchStep.OutputSeen) result = "再次检测到伤害技能";
-        if (step == WatchStep.Suspect) result = "连续 10 秒未检测到伤害技能";
-        if (step == WatchStep.Unresolved) result = "60 秒仍无伤害技能，暂停重试";
+        if (step == WatchStep.Restart)
+        {
+            result = Restart(out bool confirmed);
+            if (useGcd && confirmed) probe.Arm(now, valid);
+        }
+        if (useGcd && recover && target != null && probe.ShouldTry(now, valid))
+        {
+            result = TryBasicGcd(now, target, valid);
+            if (probe.Pending) policy.Clear();
+        }
+        if (step == WatchStep.OutputSeen && result == "") result = $"再次检测到{metric}";
+        if (step == WatchStep.Suspect) result = $"连续 10 秒未检测到{metric}";
+        if (step == WatchStep.Unresolved) result = $"60 秒仍无{metric}，暂停重试";
         if (result != "")
         {
             lastEvent = DateTime.Now.ToString("HH:mm:ss ") + result;
             log.Info("[CombatWatch] " + lastEvent);
         }
         status = $"第 {floor} 层 · RSR {(rsr == true ? "开启" : rsr == false ? "关闭" : "不可用")} · " +
-            (gate != "" ? gate : $"连续 {policy.Seconds} 秒未见伤害技能");
+            (gate != "" ? gate : probe.State switch
+            {
+                ProbeState.Stuck => "完全卡死，等待后续 GCD",
+                ProbeState.Unconfirmed => "补技观察未确认，暂停恢复",
+                ProbeState.AwaitFirst => "等待补技启动 GCD",
+                ProbeState.AwaitNext => "等待后续 GCD（15 秒）",
+                _ => $"连续 {policy.Seconds} 秒未见{metric}"
+            });
         bool transition = changed || inFight != combat || gate != previousGate;
         previousGate = gate;
         inFight = combat;
-        if (step == WatchStep.None && !transition && now < nextLog) return;
+        if (result == "" && step == WatchStep.None && !transition && now < nextLog) return;
         nextLog = now + (policy.Seconds >= 10 ? 2000 : 5000);
         var attempt = app.LastSkillAttempt();
         Write(new {
+            metric, probeState = probe.State.ToString(), gcdElapsed = elapsed, gcdObserved = useGcd && probe.SawCooldown,
             attemptedSkill = attempt.Skill, requestAgeMs = attempt.At == 0 ? -1 : now - attempt.At,
             attempt.Blocked, attempt.Accepted,
             at = DateTimeOffset.Now, floor, dungeon = s.DungeonId, job = player.ClassJob.RowId,
@@ -151,6 +234,8 @@ internal sealed class CombatWatch(FsdApplication app, Configuration cfg, YAxisAd
     private void Reset()
     {
         policy.Clear();
+        probe.Clear();
+        monitoredJob = 0;
         inFight = false;
         previousGate = "";
         status = "等待 FSD 单人战斗";
@@ -183,6 +268,15 @@ internal sealed class CombatWatch(FsdApplication app, Configuration cfg, YAxisAd
             cfg.RecoverRotation = recover;
             cfg.Save(cfg.Fsd);
         }
+        ImGui.BeginDisabled(!recover);
+        bool single = cfg.SingleGcdRecovery;
+        if (ImGui.Checkbox("全职业：每次停手尝试一次基础 GCD（测试）", ref single))
+        {
+            cfg.SingleGcdRecovery = single;
+            cfg.Save(cfg.Fsd);
+        }
+        ImGui.EndDisabled();
+        ImGui.TextWrapped("重启 RSR 后再等 5 秒，若仍无 GCD 且目标正在攻击自己，尝试一次基础技能。补技启动后 15 秒无后续 GCD 判为完全卡死。检测到后续 GCD 后可再次恢复。");
         bool auto = cfg.RestartRsrInAuto;
         if (ImGui.Checkbox("重启后使用 Auto（自动选敌）", ref auto))
         {
@@ -191,7 +285,7 @@ internal sealed class CombatWatch(FsdApplication app, Configuration cfg, YAxisAd
         }
         ImGui.EndDisabled();
         ImGui.TextWrapped("未勾选时重启到 Manual，由 FSD 选敌。无法自动识别原模式，请按 RSR 设置选择。Auto 可能切换目标。");
-        ImGui.TextWrapped("同一目标 15 秒无伤害技能时重新选中，25 秒时尝试重启已开启的 RSR。");
+        ImGui.TextWrapped("同一目标连续停手 15 秒时重新选中，25 秒时尝试重启已开启的 RSR。");
         ImGui.Separator();
         ImGui.TextWrapped(status);
         ImGui.TextWrapped("最近事件：" + lastEvent);

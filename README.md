@@ -1,6 +1,6 @@
 # 国服卫月插件合集
 
-适用环境为 Windows x64、国服 Dalamud API 15。按需安装，十个插件可独立更新。
+适用环境为 Windows x64、国服 Dalamud API 15。按需安装，十一个插件可独立更新。
 
 ## 订阅安装
 
@@ -23,6 +23,7 @@ https://raw.githubusercontent.com/moki-kii/DalamudPlugins/main/pluginmaster.json
 | [连续鉴定与开箱](AutoInspect/) | `/ainspect` | 在 NPC 列表连续鉴定或开箱。用 `/ainspect stop` 停止。 |
 | [背包框选助手](BagBatch/) | `/bagbatch` | 批量丢弃或出售物品。确认前逐项核对清单，已执行的操作无法由插件撤回。 |
 | [卫月速搜](WeiyueSearch/) | `Alt+I` 或 `/isearchbar` | 中文和拼音查物品，查看持有位置、市场报价及获取途径。 |
+| [铭牌拾影](PlateAlbum/) | `/palbum` | 记录并预览铭牌与肖像，试用样式后手动保存。 |
 | [深宫挖宝](DeepHoard/) | `/sgwb` | 深层迷宫寻宝、全战斗职业停手诊断与 RSR 恢复。基于 transparent-duck 的 NewFolder3（John Smith）。请先停用原版。 |
 | [涌火南兔寻宝](PyrosBunny/) | `/tz` | 定位涌火南部宝箱。自动移动需要 vnavmesh，`/tz stop` 停止循环。 |
 | [AutoErrand](AutoErrand/) | `/autoerrand` | 自动收派雇员、交付装备及兑换军票。**默认允许交付 HQ 装备**，打开交付窗口前请先检查筛选。 |
