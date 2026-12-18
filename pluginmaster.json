@@ -198,7 +198,7 @@
     "Name": "深宫挖宝",
     "Punchline": "深层迷宫寻宝、全战斗职业诊断与 RSR 恢复。",
     "InternalName": "DeepHoard",
-    "AssemblyVersion": "1.0.0.0",
+    "AssemblyVersion": "1.0.1.0",
     "ApplicableVersion": "any",
     "DalamudApiLevel": 15,
     "LoadRequiredState": 0,
@@ -211,9 +211,9 @@
       "FSD"
     ],
     "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/DeepHoard",
-    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50218997114.1/DeepHoard-1.0.0.0.zip",
-    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50218997114.1/DeepHoard-1.0.0.0.zip",
-    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50218997114.1/DeepHoard-1.0.0.0.zip",
-    "LastUpdate": "1797565307"
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50219743187.1/DeepHoard-1.0.1.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50219743187.1/DeepHoard-1.0.1.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50219743187.1/DeepHoard-1.0.1.0.zip",
+    "LastUpdate": "1797565671"
   }
 ]
