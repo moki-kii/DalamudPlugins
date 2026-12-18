@@ -24,6 +24,8 @@ internal sealed class CombatWatch(FsdApplication app, Configuration cfg, YAxisAd
         cfg.Mode == CombatMode.External ? "外部 RSR" : "战斗接管关闭";
     private readonly GcdProbe probe = new();
     private uint monitoredJob;
+    private long incomingCount, incomingTotal;
+    private uint? previousHp;
     private Vector3 lastPosition;
     private long movedAt;
     private readonly WatchPolicy policy = new();
@@ -86,7 +88,7 @@ internal sealed class CombatWatch(FsdApplication app, Configuration cfg, YAxisAd
         elapsed = null;
         var manager = ActionManager.Instance();
         if (manager == null) return false;
-        var gcd = manager->GetRecastGroupDetail(58);
+        var gcd = manager->GetRecastGroupDetail(WatchPolicy.GcdRecastIndex);
         if (gcd == null) return false;
         if (!gcd->IsActive) return true;
         if (!float.IsFinite(gcd->Elapsed) || gcd->Elapsed < 0) return false;
@@ -138,6 +140,20 @@ internal sealed class CombatWatch(FsdApplication app, Configuration cfg, YAxisAd
     {
         var s = app.CurrentDeepDungeonState;
         var player = objects.LocalPlayer;
+        if (cfg.CombatDiagnostics && inFight && player is { IsDead: true } && floor == s.Floor && party.Length <= 1)
+        {
+            var final = app.DamageTaken();
+            Write(new {
+                at = DateTimeOffset.Now, floor, engine = cfg.Mode.ToString(), result = "角色死亡",
+                selfHp = player.CurrentHp, selfMaxHp = player.MaxHp,
+                hpDelta = (long)player.CurrentHp - (previousHp ?? player.CurrentHp),
+                incomingHits = Math.Max(0, final.Count - incomingCount),
+                incomingDamage = Math.Max(0, final.Total - incomingTotal),
+                lastIncomingAction = final.Count > incomingCount ? final.Skill : 0,
+                lastIncomingAmount = final.Count > incomingCount ? final.Amount : 0,
+                trace = cfg.Mode == CombatMode.BuiltIn ? embedded.TakeTrace(now) : null
+            });
+        }
         if (!cfg.CombatDiagnostics || !app.IsRunActive || !s.IsValid || !s.IsInDuty ||
             !s.IsInDeepDungeonTerritory || s.IsTransitioning || s.Floor == 0 ||
             s.FloorKind is not (DeepDungeonFloorKind.Mob or DeepDungeonFloorKind.Boss) ||
@@ -166,7 +182,15 @@ internal sealed class CombatWatch(FsdApplication app, Configuration cfg, YAxisAd
             player.StatusList.Any(x => x.StatusId is 960 or 2 or 3 or 6 or 7) ? "角色状态受限" :
             target == null || id == 0 || target.IsDead || !target.IsTargetable || target.CurrentHp == 0 ?
             "无有效目标" : maxRange == 0 ? "非战斗职业" : !float.IsFinite(range) || range > maxRange ? "距离过远" : "";
-        if (!combat && !changed && !inFight) return;
+        if (!combat && !changed && !inFight)
+        {
+            var idle = app.DamageTaken();
+            if (idle.Count == incomingCount && player.CurrentHp >= (previousHp ?? 0))
+            {
+                previousHp = player.CurrentHp;
+                return;
+            }
+        }
         if (cfg.Mode == CombatMode.BuiltIn && !embedded.Active && gate == "") gate = "内置循环暂停";
         bool? rsr = Active();
         bool recover = WatchPolicy.MayRecover(role, range, cfg.RecoverRotation, rsr, player.IsCasting,
@@ -229,12 +253,28 @@ internal sealed class CombatWatch(FsdApplication app, Configuration cfg, YAxisAd
         bool transition = changed || inFight != combat || gate != previousGate;
         previousGate = gate;
         inFight = combat;
-        if (result == "" && step == WatchStep.None && !transition && now < nextLog) return;
+        var incoming = app.DamageTaken();
+        bool received = incoming.Count > incomingCount;
+        long damage = received ? incoming.Total - incomingTotal : 0;
+        long hits = received ? incoming.Count - incomingCount : 0;
+        incomingCount = incoming.Count;
+        incomingTotal = incoming.Total;
+        long hpDelta = (long)player.CurrentHp - (previousHp ?? player.CurrentHp);
+        previousHp = player.CurrentHp;
+        if (!received && hpDelta >= 0 && result == "" && step == WatchStep.None && !transition && now < nextLog) return;
         nextLog = now + (policy.Seconds >= 10 ? 2000 : 5000);
         var attempt = app.LastSkillAttempt();
         Write(new {
             engine = cfg.Mode.ToString(), embedded.NextSkill, embedded.NextGcd,
-            lastDispatchAccepted = embedded.Accepted, metric, probeState = probe.State.ToString(), gcdElapsed = elapsed, gcdObserved = useGcd && probe.SawCooldown,
+            trace = cfg.Mode == CombatMode.BuiltIn ? embedded.TakeTrace(now) : null,
+            selfHp = player.CurrentHp, selfMaxHp = player.MaxHp, hpDelta,
+            incomingDamage = damage, incomingHits = hits,
+            lastIncomingAction = received ? incoming.Skill : 0,
+            lastIncomingAmount = received ? incoming.Amount : 0,
+            lastIncomingFromTarget = received && target != null && incoming.Source == target.EntityId,
+            targetAttackingSelf = target?.TargetObjectId == player.GameObjectId,
+            incomingAgeMs = incoming.At == 0 ? -1 : Math.Max(0, now - incoming.At),
+            lastDispatchAccepted = embedded.Accepted, metric, gcdIndex = WatchPolicy.GcdRecastIndex, probeState = probe.State.ToString(), gcdElapsed = elapsed, gcdObserved = useGcd && probe.SawCooldown,
             attemptedSkill = attempt.Skill, requestAgeMs = attempt.At == 0 ? -1 : now - attempt.At,
             attempt.Blocked, attempt.Accepted,
             at = DateTimeOffset.Now, floor, dungeon = s.DungeonId, job = player.ClassJob.RowId,
@@ -253,6 +293,11 @@ internal sealed class CombatWatch(FsdApplication app, Configuration cfg, YAxisAd
         policy.Clear();
         probe.Clear();
         monitoredJob = 0;
+        previousHp = null;
+        var incoming = app.DamageTaken();
+        incomingCount = incoming.Count;
+        incomingTotal = incoming.Total;
+        embedded.ClearTrace();
         inFight = false;
         previousGate = "";
         status = "等待 FSD 单人战斗";

@@ -68,7 +68,15 @@
 2. 内置模式请停用外部 RSR，保持原有导航和点位插件可用。先在场测试开怪、循环、机制停手和停止 FSD。
 3. 在「战斗诊断」页检查两个默认开启的选项。也可关闭自动恢复，只收集记录。观察正常打出攻击技能后计时是否归零。
 
+## 内置版诊断字段
+
+开启「记录战斗诊断」后，CombatWatch.jsonl 中的 trace 记录内置核心的候选技能 candidate、剩余公共冷却 remaining、提前释放窗口 ahead、动作队列 queued、动画锁 animationLock 和最后一次决策距今毫秒数 decisionAgeMs。reason 记录最新判断，counts 汇总两条日志间各决策结果的次数，包含正常等待及客户端接受。lastRejectedSkill、lastRejected 和 lastRejectedStatus 保留区间内最近被挡下的非零候选技能、原因及可用的客户端状态码。空状态码表示未走到该项检查。NextGcd 是预计技能，NextSkill 是通过核心检查后交给宿主的动作。
+
+selfHp、selfMaxHp 为自身血量，hpDelta 为相邻采样的净变化，hp 仍为敌方血量。incomingHits 和 incomingDamage 是本次新增的外部直接伤害事件数和合计值。lastIncomingAction、lastIncomingAmount、lastIncomingFromTarget 对应最后一条新增伤害，targetAttackingSelf 表示采样时目标是否选中自己。侦测到直接伤害或净掉血会提前写入日志。护盾、持续伤害、治疗和事件采样间隔可能导致两类数值不同。没有伤害事件不代表敌人没有尝试攻击。
+
 ## 自动恢复与日志
+
+公共冷却组编号 58 对应客户端数组下标 57。启用单次补技后，日志中 gcdObserved 表示本场已观察到公共冷却，gcdElapsed 是采样时当前公共冷却的已过秒数，空值表示采样时没有正在进行的冷却或未开启该监测。
 
 仅监测单人 FSD。以下为外部模式。关闭补技时，自动恢复要求 RSR 已开启。同一有效目标连续 10 秒没有观测到直接伤害技能时记录异常，15 秒重新选中原目标，25 秒尝试通过 IPC 先发送 Off，再按设置发送 Manual 或 Auto。60 秒仍异常时记录警告。连续停手期间最多重启一次，两次重启至少相隔 90 秒。
 

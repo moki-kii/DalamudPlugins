@@ -13,6 +13,8 @@ public sealed partial class EncounterMechanicHost
     // 2026-12-18: local combat diagnostics. Reuse existing effect observations.
     internal sealed record Hit(long At, uint Skill);
     internal Hit? LastHit;
+    internal sealed record Incoming(long At, uint Source, uint Skill, uint Amount, long Count, long Total);
+    internal Incoming? LastIncoming;
     internal sealed record ActionAttempt(long At, uint Skill, bool Blocked, bool Accepted);
     internal ActionAttempt? LatestAttempt;
     internal long LastLocalEffect;
@@ -78,6 +80,20 @@ public sealed partial class EncounterMechanicHost
                 : numTargets > 0 && targetEntityIds != null ? targetEntityIds[0].Id : 0UL;
             var firstSeen = _seenActionEffects.Count < MaxLoggedActionEffects && !_seenActionEffects.Contains((actorId, header->ActionId));
             var localId = Service.LocalPlayer?.EntityId ?? 0;
+            if (localId != 0 && actorId != localId)
+            {
+                uint amount = 0;
+                foreach (var recipient in targets)
+                    if (recipient.Id == localId)
+                        foreach (ulong raw in recipient.RawEffects)
+                            amount += IncomingDamage.Amount(raw);
+                if (amount > 0)
+                {
+                    var previous = Volatile.Read(ref LastIncoming);
+                    Volatile.Write(ref LastIncoming, new Incoming(Environment.TickCount64, actorId,
+                        header->ActionId, amount, (previous?.Count ?? 0) + 1, (previous?.Total ?? 0) + amount));
+                }
+            }
             if (localId != 0 && actorId == localId)
             {
                 long now = Environment.TickCount64;

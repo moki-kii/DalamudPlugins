@@ -45,3 +45,25 @@ patch("Engine/Actions/BaseItem.cs", "public virtual unsafe bool CanUse(out IActi
         return false; // FSD manages items.
     }
     private unsafe bool StandaloneItemCheck(out IAction item, bool clippingCheck)""")
+
+# Annotate the original decisions in place. Do not evaluate click/queue gates twice.
+def trace_returns(file, start, stop, literal, labels):
+    src = (project / file).read_text(encoding="utf-8-sig")
+    a = src.index(start)
+    section = src[a:src.index(stop, a)]
+    parts = section.split("return " + literal + ";")
+    if len(parts) != len(labels) + 1:
+        sys.exit("Unexpected gate count in " + start)
+    result = parts[0]
+    for label, tail in zip(labels, parts[1:]):
+        call = f'global::RotationSolver.RotationCore.Gate("{label}", {literal})' if label else literal
+        result += "return " + call + ";" + tail
+    patch(file, section, result)
+
+updater = "Updaters/ActionUpdater.cs"
+trace_returns(updater, "internal static bool CanDoAction()", "internal static bool PlayerHasLockActions()", "false",
+              ["仅选敌", "角色不可用", None, "状态禁止行动", "没有候选技能", "读条未结束", "动画锁"])
+trace_returns(updater, "private unsafe static bool IsPlayerOccupied()", "private static void LogError", "true",
+              ["角色不可选中", "角色忙碌", "队列中有其他动作"])
+trace_returns("Commands/RSCommands_Actions.cs", "internal static bool CanDoAnAction(bool isGCD)", "public static void DoAction()", "false",
+              ["循环尚未启动", "等待插入窗口", "公共冷却未就绪", "点击间隔"])

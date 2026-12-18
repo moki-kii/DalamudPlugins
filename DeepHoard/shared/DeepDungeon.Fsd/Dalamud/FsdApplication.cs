@@ -137,6 +137,13 @@ public sealed partial class FsdApplication : IFsdApplication
     public bool IsDebugNavigationActive => Coord.NavDebug.GotoActive;
     public void StopDebugNavigation() => Coord.NavDebug.StopGoto("stopped");
     // 2026-12-18: framework-thread observation for the local watchdog.
+    public (long At, uint Source, uint Skill, uint Amount, long Count, long Total) DamageTaken()
+    {
+        if (_ownedEncounter is not { } host || Volatile.Read(ref host.LastIncoming) is not { } hit)
+            return default;
+        return (hit.At, hit.Source, hit.Skill, hit.Amount, hit.Count, hit.Total);
+    }
+
     public (long At, uint Skill, bool Blocked, bool Accepted) LastSkillAttempt()
     {
         if (_ownedEncounter is not { } host || Volatile.Read(ref host.LatestAttempt) is not { } attempt)

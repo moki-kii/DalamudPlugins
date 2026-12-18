@@ -31,6 +31,16 @@ internal static class RotationSolverPlugin
 public sealed class RotationCore : IDisposable
 {
     private bool disposed, observing;
+    public static string Reason { get; private set; } = "";
+    internal static bool Gate(string reason, bool result)
+    {
+        Reason = reason;
+        return result;
+    }
+
+    public uint Candidate { get; private set; }
+    public float Remaining { get; private set; }
+    public float Ahead { get; private set; }
     public uint NextGcd => ActionUpdater.NextGCDAction?.AdjustedID ?? 0;
     public string Rotation => DataCenter.CurrentRotation?.GetType().Name ?? "无可用循环";
 
@@ -66,6 +76,9 @@ public sealed class RotationCore : IDisposable
 
     public (uint Action, ulong Target) Decide(ulong target)
     {
+        Candidate = 0;
+        Remaining = Ahead = 0;
+        Reason = "核心不可用或目标已切换";
         if (disposed || !MajorUpdater.IsValid || DataCenter.IsPvP ||
             Svc.Targets.Target?.GameObjectId != target) return default;
         if (!observing)
@@ -80,11 +93,23 @@ public sealed class RotationCore : IDisposable
         StateUpdater.UpdateState();
         RotationUpdater.UpdateRotationFrame();
         ActionUpdater.UpdateNextAction();
-        if (!ActionUpdater.CanDoAction() || ActionUpdater.NextAction is not BaseAction skill ||
-            skill.TargetInfo.IsTargetArea || Svc.Objects.LocalPlayer is not { } player)
+        Reason = "";
+        Candidate = ActionUpdater.NextAction?.AdjustedID ?? 0;
+        Remaining = DataCenter.DefaultGCDRemain;
+        Ahead = DataCenter.CalculatedActionAhead;
+        if (!ActionUpdater.CanDoAction()) return default;
+        if (ActionUpdater.NextAction is not BaseAction skill || skill.TargetInfo.IsTargetArea ||
+            Svc.Objects.LocalPlayer is not { } player)
+        {
+            Reason = "不支持的动作或角色不可用";
             return default;
+        }
         var id = skill.Target.Target?.GameObjectId ?? player.GameObjectId;
-        if (id != player.GameObjectId && id != target) return default;
+        if (id != player.GameObjectId && id != target)
+        {
+            Reason = "循环选择了未授权目标";
+            return default;
+        }
         return (skill.AdjustedID, id);
     }
 

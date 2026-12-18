@@ -1,5 +1,31 @@
 using DeepHoard;
+using Gameplay.Dalamud.Encounter;
 using static DeepHoard.WatchStep;
+
+if (WatchPolicy.GcdRecastIndex != 57) throw new Exception("wrong shared recast slot");
+var slots = new float?[59];
+slots[57] = 0.2f;
+var recastProbe = new GcdProbe();
+recastProbe.Observe(5000, 1, slots[WatchPolicy.GcdRecastIndex], true);
+slots[57] = null;
+slots[58] = 0.1f;
+recastProbe.Observe(5250, 1, slots[WatchPolicy.GcdRecastIndex], true);
+recastProbe.Observe(5500, 1, slots[WatchPolicy.GcdRecastIndex], true);
+if (!recastProbe.SawCooldown || recastProbe.LastStart != 5000)
+    throw new Exception("GCD baseline lost or adjacent cooldown counted");
+Console.WriteLine("OK GCD group 58 reads slot 57");
+
+foreach (ulong type in new ulong[]{3,5,6})
+{
+    ulong raw = type | (1234UL << 48);
+    if (IncomingDamage.Amount(raw) != 1234 ||
+        IncomingDamage.Amount(raw | (0x40UL << 40) | (2UL << 32)) != 132306 ||
+        IncomingDamage.Amount(raw | (0x80UL << 40)) != 0)
+        throw new Exception("incoming damage flags");
+}
+if (IncomingDamage.Amount(4UL | (42UL << 48)) != 0 || IncomingDamage.Amount(3) != 0)
+    throw new Exception("heals or zero damage counted");
+Console.WriteLine("OK incoming normal, block, parry, extended damage, source flag, heals and zero");
 
 void Check(string name, Func<int, (ulong id,long skill,bool recover)> frame, params WatchStep[] expected)
 {

@@ -29,21 +29,31 @@ public static class FsdActionExecutor
     public static unsafe bool Cast(uint actionId, ulong target = 0xE0000000UL)
         => TryUseAction(ActionType.Action, actionId, target, requireReady: false);
 
-    public static unsafe bool TryUseAction(ActionType actionType, uint actionId, ulong target, bool requireReady)
+    public static bool TryUseAction(ActionType actionType, uint actionId, ulong target, bool requireReady)
+        => TryUseAction(actionType, actionId, target, requireReady, out _);
+
+    public static unsafe bool TryUseAction(ActionType actionType, uint actionId, ulong target, bool requireReady, out string result)
     {
+        result = "FSD 机制限制";
         if (PreEcho.MechanicExecutionState.ActionsBlocked) return false;
         var player = Service.LocalPlayer;
+        result = "FSD 角色或技能无效";
         if (player == null || player.Address == 0 || player.IsDead || actionId == 0)
             return false;
+        result = "FSD 区域切换";
         if (Service.Condition[ConditionFlag.BetweenAreas] || Service.Condition[ConditionFlag.BetweenAreas51])
             return false;
         var manager = ActionManager.Instance();
+        result = "FSD 动作管理器不可用或动画锁";
         if (manager == null || manager->AnimationLock > 0.05f)
             return false;
+        result = "FSD 就绪复检未通过";
         if (requireReady && manager->GetActionStatus(actionType, actionId) != Service.ActionStatus_Ready)
             return false;
-        return actionType == ActionType.Item
+        bool accepted = actionType == ActionType.Item
             ? manager->UseAction(actionType, actionId, target, 0xFFFF, 0, 0, null)
             : manager->UseAction(actionType, actionId, target);
+        result = accepted ? "客户端已接受" : "客户端拒绝发送";
+        return accepted;
     }
 }

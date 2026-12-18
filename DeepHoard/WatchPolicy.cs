@@ -18,6 +18,8 @@ internal static class CombatPermit
 internal enum WatchStep { None, Suspect, Refocus, Restart, Unresolved, OutputSeen }
 internal sealed class WatchPolicy
 {
+    // Action.CooldownGroup is one-based, ActionManager.GetRecastGroupDetail is zero-based.
+    public const int GcdRecastIndex = 58 - 1;
     // ClassJob.Role: tank, melee, ranged, healer, caster. Do not act on non-combat jobs.
     public static int AttackRange(int role) => role switch
     {

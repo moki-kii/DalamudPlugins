@@ -26,6 +26,57 @@ internal sealed class EmbeddedCombat(FsdApplication app, Configuration cfg, IDal
     public uint NextSkill { get; private set; }
     public bool? Accepted { get; private set; }
 
+    private readonly Dictionary<string, int> reasons = new();
+    private string reason = "";
+    private string lastRejected = "";
+    private uint lastRejectedSkill;
+    private uint? lastRejectedStatus;
+    private uint candidate, queued;
+    private uint? actionStatus;
+    private float? remaining, ahead, animationLock;
+    private long lastDecision;
+
+    private void Record(string why)
+    {
+        reason = why;
+        if (!cfg.CombatDiagnostics || cfg.Mode != CombatMode.BuiltIn) return;
+        reasons[why] = reasons.GetValueOrDefault(why) + 1;
+        if (why != "客户端已接受" && candidate != 0)
+        {
+            lastRejected = why;
+            lastRejectedSkill = candidate;
+            lastRejectedStatus = actionStatus;
+        }
+    }
+
+    public void ClearTrace()
+    {
+        reasons.Clear();
+        lastRejected = "";
+        lastRejectedSkill = 0;
+        lastRejectedStatus = null;
+        reason = "";
+        candidate = queued = 0;
+        actionStatus = null;
+        remaining = ahead = animationLock = null;
+        lastDecision = 0;
+    }
+
+    public object TakeTrace(long now)
+    {
+        var trace = new {
+            reason, candidate, actionStatus, queued, animationLock, remaining, ahead,
+            decisionAgeMs = lastDecision == 0 ? -1 : now - lastDecision,
+            lastRejected, lastRejectedSkill, lastRejectedStatus,
+            counts = new Dictionary<string, int>(reasons)
+        };
+        reasons.Clear();
+        lastRejected = "";
+        lastRejectedSkill = 0;
+        lastRejectedStatus = null;
+        return trace;
+    }
+
     public void Restart()
     {
         core?.Reset();
@@ -60,6 +111,7 @@ internal sealed class EmbeddedCombat(FsdApplication app, Configuration cfg, IDal
                 condition[ConditionFlag.SufferingStatusAffliction2])
             {
                 Status = "等待单人 FSD 选敌";
+                reason = Status;
                 return;
             }
 
@@ -76,6 +128,8 @@ internal sealed class EmbeddedCombat(FsdApplication app, Configuration cfg, IDal
             if (!CombatPermit.Allows(cfg.Mode, app.IsRunActive, party.Length <= 1, conflict,
                 obs.Ready && obs.Gate.Length == 0, app.CombatTarget, id))
             {
+                reason = conflict ? "插件冲突" : !obs.Ready ? "观测不可用" :
+                    obs.Gate.Length != 0 ? "机制停手" : "FSD 未授权当前目标";
                 Status = conflict ? "已暂停，请停用普通版、原版及外部 RSR" : "等待 FSD 允许攻击";
                 return;
             }
@@ -90,14 +144,29 @@ internal sealed class EmbeddedCombat(FsdApplication app, Configuration cfg, IDal
             NextGcd = core.NextGcd;
             NextSkill = decision.Action;
             Status = $"{core.Rotation} · 预计 GCD {NextGcd} · 当前动作 {NextSkill}";
-            if (NextSkill == 0 || now < nextAttempt || player.IsCasting ||
-                !CombatPermit.CanDispatch(targets.Target?.GameObjectId ?? 0, id, decision.Target, player.GameObjectId))
+            if (cfg.CombatDiagnostics)
+            {
+                lastDecision = now;
+                candidate = core.Candidate;
+                remaining = core.Remaining;
+                ahead = core.Ahead;
+                actionStatus = null;
+                ReadManager();
+            }
+            if (NextSkill == 0) { Record(RotationCore.Reason); return; }
+            if (now < nextAttempt) { Record("宿主发送间隔"); return; }
+            if (player.IsCasting) { Record("宿主读条中"); return; }
+            if (!CombatPermit.CanDispatch(targets.Target?.GameObjectId ?? 0, id, decision.Target, player.GameObjectId))
+            {
+                Record("发送前目标变化");
                 return;
+            }
             nextAttempt = now + 100;
             Accepted = Dispatch(NextSkill, decision.Target, decision.Target == id ? target.Address : player.Address);
         }
         catch (Exception e)
         {
+            Record("内置循环异常");
             failed = true;
             Active = false;
             Status = "内置循环异常，已停止，请查看卫月日志后重载";
@@ -106,13 +175,31 @@ internal sealed class EmbeddedCombat(FsdApplication app, Configuration cfg, IDal
         }
     }
 
-    private static unsafe bool Dispatch(uint action, ulong target, nint address)
+    private unsafe void ReadManager()
     {
         var mgr = ActionManager.Instance();
-        return mgr != null && !mgr->ActionQueued && mgr->AnimationLock <= 0 && address != 0 &&
-            mgr->GetActionStatus(ActionType.Action, action, target) == 0 &&
-            ActionManager.CanUseActionOnTarget(action, (NativeObject*)address) &&
-            FsdActionExecutor.TryUseAction(ActionType.Action, action, target, requireReady: true);
+        queued = mgr != null && mgr->ActionQueued ? mgr->QueuedActionId : 0;
+        animationLock = mgr == null ? null : mgr->AnimationLock;
+    }
+
+    private unsafe bool Dispatch(uint action, ulong target, nint address)
+    {
+        var mgr = ActionManager.Instance();
+        if (mgr == null) Record("动作管理器不可用");
+        else if (mgr->ActionQueued) Record("宿主动作队列非空");
+        else if (mgr->AnimationLock > 0) Record("宿主动画锁");
+        else if (address == 0) Record("目标地址不可用");
+        else if ((actionStatus = mgr->GetActionStatus(ActionType.Action, action, target)) != 0)
+            Record("客户端技能状态非零");
+        else if (!ActionManager.CanUseActionOnTarget(action, (NativeObject*)address))
+            Record("技能不能用于目标");
+        else
+        {
+            bool ok = FsdActionExecutor.TryUseAction(ActionType.Action, action, target, true, out var result);
+            Record(result);
+            return ok;
+        }
+        return false;
     }
 
     public void Dispose()
