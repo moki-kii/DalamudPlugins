@@ -2,7 +2,7 @@
   "Author": "moki-kii",
   "Name": "稳如磐石",
   "InternalName": "KnockbackGuard",
-  "AssemblyVersion": "1.0.0.0",
+  "AssemblyVersion": "1.0.1.0",
   "DalamudApiLevel": 15,
   "ApplicableVersion": "any",
   "Punchline": "常驻过滤自身受到的击退和吸引，可临时暂停。",

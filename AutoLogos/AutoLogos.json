@@ -2,7 +2,7 @@
   "Author": "moki-kii",
   "Name": "文理自动融合",
   "InternalName": "AutoLogos",
-  "AssemblyVersion": "1.1.0.0",
+  "AssemblyVersion": "1.1.1.0",
   "DalamudApiLevel": 15,
   "ApplicableVersion": "any",
   "Punchline": "收藏常用文理组合，自选碎晶配方，失败后自动重试。",

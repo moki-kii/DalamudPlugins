@@ -2,7 +2,7 @@
   "Author": "moki-kii",
   "Name": "背包框选助手",
   "InternalName": "BagBatch",
-  "AssemblyVersion": "1.3.2.0",
+  "AssemblyVersion": "1.3.3.0",
   "DalamudApiLevel": 15,
   "ApplicableVersion": "any",
   "Punchline": "框选普通背包中的物品，核对清单后整组丢弃、出售给 NPC 或委托雇员出售。",

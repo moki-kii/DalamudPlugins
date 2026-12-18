@@ -3,7 +3,7 @@
     "Author": "moki-kii",
     "Name": "连续鉴定与开箱",
     "InternalName": "AutoInspect",
-    "AssemblyVersion": "1.3.1.0",
+    "AssemblyVersion": "1.3.2.0",
     "DalamudApiLevel": 15,
     "ApplicableVersion": "any",
     "Punchline": "优雷卡和博兹雅连续鉴定碎晶、开锁箱，普通背包满时停止开箱。",
@@ -15,16 +15,16 @@
       "鉴定"
     ],
     "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/AutoInspect",
-    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v2026.12.17/AutoInspect-1.3.1.0.zip",
-    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v2026.12.17/AutoInspect-1.3.1.0.zip",
-    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v2026.12.17/AutoInspect-1.3.1.0.zip",
-    "LastUpdate": "1797505159"
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50220935819.1/AutoInspect-1.3.2.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50220935819.1/AutoInspect-1.3.2.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50220935819.1/AutoInspect-1.3.2.0.zip",
+    "LastUpdate": "1797566240"
   },
   {
     "Author": "moki-kii",
     "Name": "文理自动融合",
     "InternalName": "AutoLogos",
-    "AssemblyVersion": "1.1.0.0",
+    "AssemblyVersion": "1.1.1.0",
     "DalamudApiLevel": 15,
     "ApplicableVersion": "any",
     "Punchline": "收藏常用文理组合，自选碎晶配方，失败后自动重试。",
@@ -35,16 +35,16 @@
       "Eureka"
     ],
     "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/AutoLogos",
-    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v2026.12.17/AutoLogos-1.1.0.0.zip",
-    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v2026.12.17/AutoLogos-1.1.0.0.zip",
-    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v2026.12.17/AutoLogos-1.1.0.0.zip",
-    "LastUpdate": "1797505162"
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50220935819.1/AutoLogos-1.1.1.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50220935819.1/AutoLogos-1.1.1.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50220935819.1/AutoLogos-1.1.1.0.zip",
+    "LastUpdate": "1797566244"
   },
   {
     "Author": "moki-kii",
     "Name": "背包框选助手",
     "InternalName": "BagBatch",
-    "AssemblyVersion": "1.3.2.0",
+    "AssemblyVersion": "1.3.3.0",
     "DalamudApiLevel": 15,
     "ApplicableVersion": "any",
     "Punchline": "框选普通背包中的物品，核对清单后整组丢弃、出售给 NPC 或委托雇员出售。",
@@ -55,16 +55,16 @@
       "丢弃"
     ],
     "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/BagBatch",
-    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v2026.12.17/BagBatch-1.3.2.0.zip",
-    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v2026.12.17/BagBatch-1.3.2.0.zip",
-    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v2026.12.17/BagBatch-1.3.2.0.zip",
-    "LastUpdate": "1797505165"
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50220935819.1/BagBatch-1.3.3.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50220935819.1/BagBatch-1.3.3.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50220935819.1/BagBatch-1.3.3.0.zip",
+    "LastUpdate": "1797566246"
   },
   {
     "Author": "moki-kii",
     "Name": "稳如磐石",
     "InternalName": "KnockbackGuard",
-    "AssemblyVersion": "1.0.0.0",
+    "AssemblyVersion": "1.0.1.0",
     "DalamudApiLevel": 15,
     "ApplicableVersion": "any",
     "Punchline": "常驻过滤自身受到的击退和吸引，可临时暂停。",
@@ -76,10 +76,10 @@
       "沉稳咏唱"
     ],
     "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/KnockbackGuard",
-    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v2026.12.17/KnockbackGuard-1.0.0.0.zip",
-    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v2026.12.17/KnockbackGuard-1.0.0.0.zip",
-    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v2026.12.17/KnockbackGuard-1.0.0.0.zip",
-    "LastUpdate": "1797505169"
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50220935819.1/KnockbackGuard-1.0.1.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50220935819.1/KnockbackGuard-1.0.1.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50220935819.1/KnockbackGuard-1.0.1.0.zip",
+    "LastUpdate": "1797566249"
   },
   {
     "InternalName": "ScoutBA",
