@@ -192,5 +192,28 @@
     "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50140957820.1/WeiyueSearch-0.8.2.0.zip",
     "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50140957820.1/WeiyueSearch-0.8.2.0.zip",
     "LastUpdate": "1797536519"
+  },
+  {
+    "Author": "moki-kii",
+    "Name": "深宫挖宝",
+    "Punchline": "深层迷宫寻宝、全战斗职业诊断与 RSR 恢复。",
+    "InternalName": "DeepHoard",
+    "AssemblyVersion": "1.0.0.0",
+    "ApplicableVersion": "any",
+    "DalamudApiLevel": 15,
+    "LoadRequiredState": 0,
+    "LoadSync": false,
+    "CanUnloadAsync": false,
+    "Description": "输入 /sgwb 打开设置。基于 transparent-duck 发布的 NewFolder3（John Smith）修改。单人 FSD 可监测战斗并恢复已开启的 RSR，重启模式默认 Manual，可选 Auto。请先停用原版。第三方自动化存在账号风险。",
+    "Tags": [
+      "深层迷宫",
+      "挖宝",
+      "FSD"
+    ],
+    "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/DeepHoard",
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50218997114.1/DeepHoard-1.0.0.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50218997114.1/DeepHoard-1.0.0.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50218997114.1/DeepHoard-1.0.0.0.zip",
+    "LastUpdate": "1797565307"
   }
 ]
