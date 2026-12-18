@@ -1,0 +1,190 @@
+// NewFolder3 CN 2026-12-18, GPL-3.0
+using System.Numerics;
+using System.Text.Json;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Game.ClientState.Conditions;
+using Dalamud.Game.ClientState.Objects.Types;
+using Dalamud.Plugin;
+using Dalamud.Plugin.Services;
+using DeepDungeon.Fsd.Runtime;
+using DeepDungeon.Fsd.Dalamud;
+
+namespace NewFolder3;
+
+internal sealed class CombatWatch(FsdApplication app, Configuration cfg, YAxisAdjustController axis,
+    IDalamudPluginInterface pi, IPluginLog log, IObjectTable objects, IPartyList party,
+    ITargetManager targets, ICondition condition)
+{
+    private readonly WatchPolicy policy = new();
+    private long nextTick, nextLog, nextError;
+    private byte floor;
+    private string status = "等待 FSD 单人战斗", lastEvent = "暂无", previousGate = "";
+    private bool inFight;
+    private const string Ipc = "RotationSolverReborn.";
+    private bool? Active()
+    {
+        try
+        {
+            var state = pi.GetIpcSubscriber<bool>(Ipc + "AutorotationActive");
+            if (state.HasFunction) return state.InvokeFunc();
+        }
+        catch (Exception e) { Report(e); }
+        return null;
+    }
+
+    private void Report(Exception e)
+    {
+        if (Environment.TickCount64 < nextError) return;
+        nextError = Environment.TickCount64 + 30000;
+        log.Warning("[CombatWatch] " + e.GetType().Name + ": " + e.Message);
+    }
+
+    private string Restart()
+    {
+        var mode = pi.GetIpcSubscriber<string, object>(Ipc + "ChangeOperatingMode");
+        if (!mode.HasAction || Active() != true) return "IPC 不可用或 RSR 已关闭";
+        // Never leave a delayed restart pending across floors or after unload.
+        try { mode.InvokeAction("Off"); }
+        finally
+        {
+            try { mode.InvokeAction("Manual"); }
+            catch (Exception e)
+            {
+                Report(e);
+                if (Active() == false) mode.InvokeAction("Manual");
+            }
+        }
+        return Active() == true ? "已请求 Manual，等待伤害技能" : "未确认启动，请检查 RSR";
+    }
+
+    public void Tick()
+    {
+        long now = Environment.TickCount64;
+        if (now < nextTick) return;
+        nextTick = now + 250;
+        try { Observe(now); }
+        catch (Exception e)
+        {
+            policy.Clear();
+            status = "监测异常，已暂停恢复";
+            Report(e);
+            nextTick = now + 3000;
+        }
+    }
+
+    private void Observe(long now)
+    {
+        var s = app.CurrentDeepDungeonState;
+        var player = objects.LocalPlayer;
+        if (!cfg.CombatDiagnostics || !app.IsRunActive || !s.IsValid || !s.IsInDuty ||
+            !s.IsInDeepDungeonTerritory || s.IsTransitioning || s.Floor == 0 ||
+            s.FloorKind is not (DeepDungeonFloorKind.Mob or DeepDungeonFloorKind.Boss) ||
+            player == null || player.IsDead || party.Length > 1 ||
+            condition[ConditionFlag.BetweenAreas] || condition[ConditionFlag.BetweenAreas51])
+        {
+            Reset();
+            floor = 0;
+            return;
+        }
+
+        bool changed = floor != s.Floor;
+        if (changed) { Reset(); floor = s.Floor; }
+        var obs = app.CombatObservation();
+        bool combat = condition[ConditionFlag.InCombat];
+        var target = targets.Target as IBattleNpc;
+        var id = target?.GameObjectId ?? 0;
+        float range = target == null ? -1 : Vector3.Distance(player.Position, target.Position)
+            - player.HitboxRadius - target.HitboxRadius;
+        string gate = !combat ? "未进入战斗" : !obs.Ready ? "技能观测不可用" :
+            obs.Gate.Length != 0 ? obs.Gate :
+            !player.IsTargetable || condition[ConditionFlag.OccupiedInCutSceneEvent] ||
+            condition[ConditionFlag.SufferingStatusAffliction2] ||
+            player.StatusList.Any(x => x.StatusId is 960 or 2 or 3 or 6 or 7) ? "角色状态受限" :
+            target == null || id == 0 || target.IsDead || !target.IsTargetable || target.CurrentHp == 0 ?
+            "无有效目标" : !float.IsFinite(range) || range > 25 ? "距离过远" : "";
+        if (!combat && !changed && !inFight) return;
+        bool? rsr = Active();
+        bool recover = cfg.RecoverRotation && rsr == true && !player.IsCasting &&
+            player.ClassJob.RowId is 31 or 27 && targets.Target?.GameObjectId == id;
+        var step = policy.Sample(now, gate == "" ? id : 0, obs.HitAt, recover);
+        string result = "";
+        if (step == WatchStep.Refocus && target != null)
+        {
+            try { targets.Target = null; }
+            finally { if (targets.Target == null && target.IsTargetable && !target.IsDead) targets.Target = target; }
+            result = "重新选中原目标";
+        }
+        if (step == WatchStep.Restart) result = Restart();
+        if (step == WatchStep.OutputSeen) result = "再次检测到伤害技能";
+        if (step == WatchStep.Suspect) result = "连续 10 秒未检测到伤害技能";
+        if (step == WatchStep.Unresolved) result = "60 秒仍无伤害技能，暂停重试";
+        if (result != "")
+        {
+            lastEvent = DateTime.Now.ToString("HH:mm:ss ") + result;
+            log.Info("[CombatWatch] " + lastEvent);
+        }
+        status = $"第 {floor} 层 · RSR {(rsr == true ? "开启" : rsr == false ? "关闭" : "不可用")} · " +
+            (gate != "" ? gate : $"连续 {policy.Seconds} 秒未见伤害技能");
+        bool transition = changed || inFight != combat || gate != previousGate;
+        previousGate = gate;
+        inFight = combat;
+        if (step == WatchStep.None && !transition && now < nextLog) return;
+        nextLog = now + (policy.Seconds >= 10 ? 2000 : 5000);
+        var attempt = app.LastSkillAttempt();
+        Write(new {
+            attemptedSkill = attempt.Skill, requestAgeMs = attempt.At == 0 ? -1 : now - attempt.At,
+            attempt.Blocked, attempt.Accepted,
+            at = DateTimeOffset.Now, floor, dungeon = s.DungeonId, job = player.ClassJob.RowId,
+            combat, gate, rsr, recover, step = step.ToString(), result, policy.Seconds,
+            target = target?.BaseId, hp = target?.CurrentHp, range = float.IsFinite(range) ? Math.Round(range, 2) : -1,
+            configuredY = cfg.MovementYSubtract, activeY = axis.ActualYOffset, localY = player.Position.Y,
+            bossOffsetWarning = s.FloorKind == DeepDungeonFloorKind.Boss && axis.ActualYOffset != 0,
+            casting = player.IsCasting, statuses = player.StatusList.Select(x => x.StatusId).Where(x => x != 0).ToArray(),
+            obs.Ready, obs.Skill, hitAgeMs = obs.HitAt == 0 ? -1 : now - obs.HitAt,
+            obs.Effect, effectAgeMs = obs.EffectAt == 0 ? -1 : now - obs.EffectAt
+        });
+    }
+
+    private void Reset()
+    {
+        policy.Clear();
+        inFight = false;
+        previousGate = "";
+        status = "等待 FSD 单人战斗";
+    }
+
+    private void Write(object row)
+    {
+        try
+        {
+            var path = Path.Combine(pi.GetPluginConfigDirectory(), "CombatWatch.jsonl");
+            if (File.Exists(path) && new FileInfo(path).Length >= 4194304)
+                File.Move(path, path + ".old", true);
+            File.AppendAllText(path, JsonSerializer.Serialize(row) + Environment.NewLine);
+        }
+        catch (Exception e) { Report(e); }
+    }
+
+    public void Draw()
+    {
+        ImGui.TextWrapped("简体诊断版 1 · 仅在 FSD 单人运行期间监测");
+        bool enabled = cfg.CombatDiagnostics, recover = cfg.RecoverRotation;
+        if (ImGui.Checkbox("记录战斗诊断", ref enabled))
+        {
+            cfg.CombatDiagnostics = enabled;
+            cfg.Save(cfg.Fsd);
+        }
+        ImGui.BeginDisabled(!enabled);
+        if (ImGui.Checkbox("机工士和召唤师自动恢复 RSR", ref recover))
+        {
+            cfg.RecoverRotation = recover;
+            cfg.Save(cfg.Fsd);
+        }
+        ImGui.EndDisabled();
+        ImGui.TextWrapped("同一目标 15 秒无伤害技能时重新选中，25 秒时将已开启的 RSR 切回 Manual。请使用 Manual 模式。");
+        ImGui.Separator();
+        ImGui.TextWrapped(status);
+        ImGui.TextWrapped("最近事件：" + lastEvent);
+        ImGui.TextWrapped("本地日志：" + Path.Combine(pi.GetPluginConfigDirectory(), "CombatWatch.jsonl"));
+    }
+}

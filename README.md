@@ -31,6 +31,10 @@ https://raw.githubusercontent.com/moki-kii/DalamudPlugins/main/pluginmaster.json
 第三方插件存在账号风险。离线测试不涵盖游戏内行为，客户端更新后请先确认兼容性。反馈问题时请附插件版本、卫月版本和复现步骤，隐去角色名、账号及本机路径。
 
 
+## 独立测试项目
+
+[NewFolder3 简体战斗诊断版](NewFolder3/) 基于 transparent-duck 发布的 NewFolder3（原清单署名 John Smith）。增加简体界面、战斗日志、RSR 自动恢复和 Boss 层偏移校验。与上游同名，暂不纳入订阅。源码、构建方法和改动清单见项目说明。
+
 ## 自动更新
 
 订阅安装后可在 `/xlplugins` 检查更新。用开发路径加载的用户请先停用本地 DLL，再从订阅安装。GitHub 缓存可能使新版本稍后才显示。

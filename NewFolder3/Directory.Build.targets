@@ -1,0 +1,9 @@
+<Project>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'NewFolder3' Or '$(MSBuildProjectName)' == 'DeepDungeon.Fsd.Dalamud' Or '$(MSBuildProjectName)' == 'Gameplay.Dalamud'">
+    <ProjectReference Remove="@(ProjectReference->WithMetadataValue('Filename','OmenTools'))" />
+
+    <ProjectReference Remove="@(ProjectReference->WithMetadataValue('Filename','PreEcho'))" />
+    <ProjectReference Remove="@(ProjectReference->WithMetadataValue('Filename','FFXIVClientStructs.Expansion'))" />
+    <Reference Include="$(MSBuildThisFileDirectory)deps\OmenTools.dll;$(MSBuildThisFileDirectory)deps\PreEcho.dll;$(MSBuildThisFileDirectory)deps\GuerrillaNtp.dll;$(MSBuildThisFileDirectory)deps\TinyPinyin.dll;$(MSBuildThisFileDirectory)deps\FFXIVClientStructs.Expansion.dll" Private="true" />
+  </ItemGroup>
+</Project>
