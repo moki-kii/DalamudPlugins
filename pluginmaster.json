@@ -198,7 +198,7 @@
     "Name": "深宫挖宝",
     "Punchline": "深层迷宫寻宝、全战斗职业诊断与 RSR 恢复。",
     "InternalName": "DeepHoard",
-    "AssemblyVersion": "1.0.2.0",
+    "AssemblyVersion": "1.0.3.0",
     "ApplicableVersion": "any",
     "DalamudApiLevel": 15,
     "LoadRequiredState": 0,
@@ -211,10 +211,10 @@
       "FSD"
     ],
     "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/DeepHoard",
-    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50250046977.1/DeepHoard-1.0.2.0.zip",
-    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50250046977.1/DeepHoard-1.0.2.0.zip",
-    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50250046977.1/DeepHoard-1.0.2.0.zip",
-    "LastUpdate": "1797579683"
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50334650251.1/DeepHoard-1.0.3.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50334650251.1/DeepHoard-1.0.3.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50334650251.1/DeepHoard-1.0.3.0.zip",
+    "LastUpdate": "1797610211"
   },
   {
     "Author": "moki-kii",
@@ -241,7 +241,7 @@
     "Name": "深宫挖宝·内置战斗",
     "Punchline": "单人深层迷宫寻宝，内置 RSR 职业循环。",
     "InternalName": "DeepHoardEmbedded",
-    "AssemblyVersion": "1.0.2.0",
+    "AssemblyVersion": "1.0.3.0",
     "ApplicableVersion": "any",
     "DalamudApiLevel": 15,
     "LoadRequiredState": 0,
@@ -253,10 +253,10 @@
       "挖宝",
       "FSD"
     ],
-    "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/64c78a9ef9130d8455991f71d3270d4855c391ee/DeepHoard",
-    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50331132920.1/DeepHoardEmbedded-1.0.2.0.zip",
-    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50331132920.1/DeepHoardEmbedded-1.0.2.0.zip",
-    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50331132920.1/DeepHoardEmbedded-1.0.2.0.zip",
-    "LastUpdate": "1797609143"
+    "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/99aab0042e7683defc5add548b48ffd561d7480e/DeepHoard",
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50334650251.1/DeepHoardEmbedded-1.0.3.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50334650251.1/DeepHoardEmbedded-1.0.3.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50334650251.1/DeepHoardEmbedded-1.0.3.0.zip",
+    "LastUpdate": "1797610243"
   }
 ]
