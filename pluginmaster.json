@@ -100,7 +100,7 @@
     "Author": "moki-kii",
     "Name": "AutoErrand",
     "InternalName": "AutoErrand",
-    "AssemblyVersion": "0.2.2.0",
+    "AssemblyVersion": "0.2.5.0",
     "Description": "默认会自动重派雇员委托、交付装备（含 HQ）。首次使用前用 /autoerrand 检查交付筛选及军票兑换设置。",
     "ApplicableVersion": "any",
     "Tags": [
@@ -116,10 +116,10 @@
     "Punchline": "自动收雇员、自动交军票",
     "AcceptsFeedback": true,
     "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/AutoErrand",
-    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50042616519.1/AutoErrand-0.2.2.0.zip",
-    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50042616519.1/AutoErrand-0.2.2.0.zip",
-    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50042616519.1/AutoErrand-0.2.2.0.zip",
-    "LastUpdate": "1797507082"
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50251509386.1/AutoErrand-0.2.5.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50251509386.1/AutoErrand-0.2.5.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50251509386.1/AutoErrand-0.2.5.0.zip",
+    "LastUpdate": "1797580284"
   },
   {
     "Author": "moki-kii",
