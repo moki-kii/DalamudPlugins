@@ -28,11 +28,11 @@ internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBa
     public bool Enabled { get; private set; }
     public string Status { get; private set; } = "";
     private readonly FatePosition spacing=new(Random.Shared);
-    private enum ApproachKind { EnterEvent, Follow, FiringPosition }
+    private enum ApproachKind { EnterEvent, Follow, FiringPosition, InwardDetour }
     private ApproachKind approachKind;
     private ulong focus;
     private long nextAction, nextPath, returnAfter, lastAttack;
-    private bool fighting, returning, approaching;
+    private bool fighting, returning, approaching, recovering;
     private MountRequest? inbound;
     private long inboundSince;
     private int dismounts, approaches, syncAttempts;
@@ -53,11 +53,7 @@ internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBa
     }
 
     // EventRange 7669653 is a cylinder. Sloped terrain must not shrink its horizontal radius.
-    internal static bool NearEvent(Vector3 p)
-    {
-        var offset=p-Hunt.SouthSpawn;
-        return offset.X*offset.X+offset.Z*offset.Z<=80*80 && MathF.Abs(offset.Y)<=30;
-    }
+    internal static bool NearEvent(Vector3 p)=>FateBoundary.Inside(p,FateBoundary.Event);
 
     private void Release()
     {
@@ -77,7 +73,7 @@ internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBa
     public void Stop(string reason="")
     {
         Enabled=false;
-        fighting=false;
+        fighting=recovering=false;
         Release();
         Status=reason;
     }
@@ -85,7 +81,7 @@ internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBa
     public void LeaveEventCombat()
     {
         Release();
-        fighting=false;
+        fighting=recovering=false;
         approaching=false;
     }
 
@@ -130,13 +126,42 @@ internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBa
             }
             approaching=false;
         }
-        if (!NearEvent(player)) { Stop("已离开南兔事件范围，循环停止。"); return; }
+        // Waiting is free movement. Only recover an excursion during the fight
+        // or a return already in progress when the event ended.
+        var outside=!NearEvent(player);
+        if (recovering && !outside && !battle.Running)
+        {
+            Release();
+            recovering=false;
+        }
+        if (!recovering && (outside && (fighting || battle.Running) ||
+            battle.Running && nav.Fighting && approachKind!=ApproachKind.EnterEvent &&
+            !FateBoundary.Inside(player,FateBoundary.Warning)))
+        {
+            Release();
+            recovering=true;
+            syncAttempts=0;
+            nextSync=nextPath=now;
+        }
+        if (recovering)
+        {
+            if (!FateBoundary.Inside(player,FateBoundary.Normal))
+            {
+                Status="接近或越过南兔边界，正在返回圈内。";
+                if (!game.Occupied) Approach(player,Hunt.SouthSpawn,now,ApproachKind.EnterEvent);
+                return;
+            }
+            Release();
+            recovering=false;
+            nextAction=nextPath=nextSync=now;
+        }
+        if (outside) { Stop("已离开南兔事件范围，循环停止。"); return; }
         if (!battle.Running)
         {
             if (fighting)
             {
                 Release();
-                fighting=false;
+                fighting=recovering=false;
                 returnAfter=now+5000;
             }
             if (!battle.Delegated && battle.Job==27 && !inCombat && now>=returnAfter &&
@@ -225,7 +250,7 @@ internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBa
         // When enemies appear during pursuit, keep that leg through retargets and wave gaps.
         var inReach=foe.Enemy && Vector3.Distance(player,foe.Position)<=singleRange+foe.Radius;
         var finishLeg=battle.Job==31 && !battle.Delegated && nav.Fighting &&
-            (approachKind==ApproachKind.FiringPosition || approachKind==ApproachKind.Follow && foe.Enemy);
+            (approachKind is ApproachKind.FiringPosition or ApproachKind.InwardDetour || approachKind==ApproachKind.Follow && foe.Enemy);
         if (focus!=foe.Id)
         {
             if (finishLeg) ReleaseTarget();
@@ -277,7 +302,10 @@ internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBa
         {
             Status=pick.Guide.Id!=0 ? "接近友方正在攻击的南兔目标。" : "接近南兔 FATE 目标。";
             if (nav.IsMoving) lastAttack=now;
-            Approach(player,destination.Value,now,ApproachKind.FiringPosition);
+            var point=destination.Value;
+            if (FateBoundary.Radius(point)>FateBoundary.Normal)
+                point=FateBoundary.Inward(foe.Position,range+foe.Radius);
+            Approach(player,point,now,ApproachKind.FiringPosition);
             SprintWhenFollowing(player,units,now);
             return;
         }
@@ -316,6 +344,32 @@ internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBa
     private void Approach(Vector3 player,Vector3 to,long now,ApproachKind kind)
     {
         if (now<nextPath) return;
+        if (kind==ApproachKind.Follow) to=FateBoundary.Inward(to);
+        if (nav.Fighting && approachKind==ApproachKind.InwardDetour) return;
+        if (nav.BoundaryBlocked && !nav.Active && approaches>=4)
+        {
+            Status="圈边暂无安全路线，等待目标移动后重试。";
+            approaches=0;
+            nextPath=now+2000;
+            return;
+        }
+        if (kind!=ApproachKind.EnterEvent && nav.BoundaryBlocked && !nav.Active)
+        {
+            spacing.Reset();
+            // Retry from the inside instead of repeatedly following the same detour.
+            if (FateBoundary.Radius(player)>5)
+            {
+                var inner=Vector3.Lerp(player,Hunt.SouthSpawn,0.5f);
+                to=nav.CombatGround(inner) ?? Hunt.SouthSpawn;
+                kind=ApproachKind.InwardDetour;
+            }
+        }
+        if (kind!=ApproachKind.EnterEvent && Navigation.Arrived(player,to) &&
+            (kind==ApproachKind.Follow || Locator.Horizontal(player-to)<=0.5f))
+        {
+            if (nav.Fighting) nav.Stop("");
+            return;
+        }
         if (nav.Fighting && Vector3.Distance(nav.Target!.Value.World,to)>4) nav.Stop("");
         if (nav.Active || !nav.CanAutoStart) return;
         // Replanning for a moving ally is normal. Count only requests without movement.

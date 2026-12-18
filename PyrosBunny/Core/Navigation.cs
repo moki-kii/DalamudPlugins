@@ -105,6 +105,7 @@ internal sealed partial class Navigation(Hunt hunt, INavmesh mesh, Func<bool>? j
     public void Intercept(Vector3 point,Vector3 player,long now) =>
         Begin(new(0,point),player,now,true,DefenseLabel);
 
+    public bool BoundaryBlocked {get; private set;}
     public bool Fighting => Active && postLabel=="南兔事件目标";
     public void Engage(Vector3 point, Vector3 player, long now) =>
         Begin(new(0,point),player,now,true,"南兔事件目标");
@@ -114,7 +115,7 @@ internal sealed partial class Navigation(Hunt hunt, INavmesh mesh, Func<bool>? j
     public Vector3? CombatGround(Vector3 point)
     {
         if (mesh.Project(point) is not { } g || Vector3.DistanceSquared(g,point)>9 ||
-            Vector3.DistanceSquared(g,Hunt.SouthSpawn)>75*75) return null;
+            !FateBoundary.Inside(g,FateBoundary.Normal)) return null;
         return g;
     }
 
@@ -144,7 +145,7 @@ internal sealed partial class Navigation(Hunt hunt, INavmesh mesh, Func<bool>? j
     private void Begin(Location point, Vector3 player, long now, bool isProbe, string? after = null)
     {
         if (Active) return;
-        NoRoute = Stalled = bypassed = false;
+        BoundaryBlocked = NoRoute = Stalled = bypassed = false;
         leg = Leg.Direct;
         postLabel = after;
         probe = isProbe;
@@ -156,7 +157,7 @@ internal sealed partial class Navigation(Hunt hunt, INavmesh mesh, Func<bool>? j
             !float.IsFinite(point.World.LengthSquared()) || point.World.Z <= 0)
         { Status = "请先确认南兔状态并消除测量冲突。"; return; }
         if (blocked) { Status = "切换场景或角色无法移动。"; return; }
-        if (Arrived(player, point.World)) { Status = "已在目标附近，请使用胡萝卜。"; return; }
+        if (AtDestination(player, point.World)) { Status = "已在目标附近，请使用胡萝卜。"; return; }
         try
         {
             if (Unavailable() is { } error) { Status = error; return; }
@@ -189,6 +190,11 @@ internal sealed partial class Navigation(Hunt hunt, INavmesh mesh, Func<bool>? j
         !mesh.Ready ? "vnavmesh 正在等待地图网格" :
         !mesh.MovementAllowed ? "vnavmesh 未允许移动" : null;
 
+    private bool AtDestination(Vector3 player,Vector3 point) =>
+        postLabel=="南兔事件目标" && FateBoundary.Radius(point)>=74.9f
+            ? Locator.Horizontal(player-point)<=0.5f && Math.Abs(player.Y-point.Y)<=3
+            : Arrived(player,point);
+
     public static bool Arrived(Vector3 a, Vector3 b) =>
         Locator.Horizontal(a - b) <= 2.5f && Math.Abs(a.Y - b.Y) <= 3f;
 
@@ -216,7 +222,7 @@ internal sealed partial class Navigation(Hunt hunt, INavmesh mesh, Func<bool>? j
             if (blocked) { Stop("角色状态改变，已停止寻路。"); return; }
             if (Unavailable() is { } error) { Stop(error); return; }
             if (leg!=Leg.Direct && TickLedge(player,now)) return;
-            if (Arrived(player, target.World)) { Stop(postLabel == null ? "已到目标附近，请使用胡萝卜。" : $"已到达{postLabel}。"); return; }
+            if (AtDestination(player, target.World)) { Stop(postLabel == null ? "已到目标附近，请使用胡萝卜。" : $"已到达{postLabel}。"); return; }
             if (pending != null)
             {
                 if (now - started > 20000) { Stop("规划超时，请稍后重试。"); return; }
@@ -255,6 +261,12 @@ internal sealed partial class Navigation(Hunt hunt, INavmesh mesh, Func<bool>? j
                 if (HomeRoute && CrossesSnow(player,path))
                 {
                     BypassSnow(player,now);
+                    return;
+                }
+                if (Fighting && !FateBoundary.SafePath(player,path))
+                {
+                    BoundaryBlocked=true;
+                    Stop("追击路线超出南兔安全范围，取消移动。");
                     return;
                 }
                 endpoint = path[^1];

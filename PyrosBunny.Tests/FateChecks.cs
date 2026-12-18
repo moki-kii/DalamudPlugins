@@ -56,7 +56,9 @@ internal static class FateChecks
         public void Move(List<Vector3> path)=>Path=path;
         public void Stop()=>Path.Clear();
         public List<Vector3> Waypoints()=>Path;
-        public Task<List<Vector3>> Find(Vector3 from,Vector3 to,CancellationToken token)=>Task.FromResult<List<Vector3>>([to]);
+        public Vector3? Detour;
+        public Task<List<Vector3>> Find(Vector3 from,Vector3 to,CancellationToken token)=>
+            Task.FromResult<List<Vector3>>(Detour is { } d ? [d,to] : [to]);
     }
 
     public static void Run(Action<bool,string> check)
@@ -290,6 +292,7 @@ internal static class FateChecks
         MovingMachinist(check);
         FinishMachinistRoute(check);
         Retarget(check);
+        Boundary(check);
         Arrivals(check);
         FreeRoam(check);
         Console.WriteLine("FATE: sync, ally assist, rabbit exclusion, area/single switch, direct retarget, pursuit, arrival mount choice, free movement while waiting and repeat passed.");
@@ -446,8 +449,96 @@ internal static class FateChecks
         cycle.Stop();
     }
 
+    private static void Boundary(Action<bool,string> check)
+    {
+        static Vector3 P(float r)=>Hunt.SouthSpawn+Vector3.UnitX*r;
+        var crab=new FateUnit(2,1407,7765,P(79.9f),1);
+        var rabbit=new FateUnit(3,1407,7248,P(79.9f),1,UnitKind.Rabbit);
+        foreach (var spread in new[]{true,false})
+        {
+            var hunt=new Hunt();
+            hunt.Update(Hunt.Pyros,false,P(60));
+            var w=new World {Running=true,Mounted=false,Mobs=[crab],MinGroundX=float.PositiveInfinity};
+            var nav=new Navigation(hunt,w);
+            var loop=new FateLoop(hunt,nav,w,w,spread:()=>spread);
+            loop.Start(P(60));
+            loop.Tick(P(60),false,true,false,0);
+            nav.Tick(P(60),false,100);
+            var end=w.Path.Last();
+            check(FateBoundary.Radius(end)<78 && Vector3.Distance(end,crab.Position)<=4,
+                "Melee approaches edge from inside even if projection fails");
+            nav.Tick(end,false,400);
+            loop.Tick(end,false,true,false,410);
+            check(w.Hits.Count==1,"Melee attacks from inner edge");
+            w.Mobs=[rabbit];
+            loop.Tick(P(60),false,true,false,2000);
+            nav.Tick(P(60),false,2100);
+            check(w.Busy && FateBoundary.Radius(w.Path.Last())<=75,"Follow stays inside normal radius");
+            loop.Tick(P(78.4f),false,true,false,2200);
+            check(nav.Fighting && nav.Target?.World==Hunt.SouthSpawn && !w.Busy,"Warning cancels old route");
+            w.Sync=SyncState.Outside;
+            nav.Tick(P(81),false,2300);
+            loop.Tick(P(81),false,true,false,2400);
+            check(loop.Enabled && w.Busy && w.SyncCalls==0,"No sync until inside");
+            w.Sync=SyncState.Required;
+            w.Mobs=[crab];
+            loop.Tick(P(74),false,true,false,2700);
+            check(!nav.Active && !w.Busy && w.SyncCalls==1,"Return cancels recovery and requests sync");
+            w.Sync=SyncState.Ready;
+            w.Job=31;
+            loop.Tick(P(74),false,true,false,3000);
+            check(w.Hits.Count==2 && loop.Enabled,"MCH fires after resync");
+            loop.Tick(P(81),false,true,false,3300);
+            check(nav.Fighting && loop.Enabled,"Unexpected excursion recovers without an active chase");
+            loop.Stop();
+            check(!nav.Active && !loop.Enabled,"Manual stop cancels recovery");
+            w.Detour=P(79);
+            nav.Engage(P(70),P(60),4000);
+            nav.Tick(P(60),false,4100);
+            check(!w.Busy && !nav.Active && nav.BoundaryBlocked,"Reject unsafe intermediate waypoint");
+            w.Job=19;
+            loop.Start(P(60));
+            for (long t=5000;t<=20000;t+=1500)
+            {
+                loop.Tick(P(60),false,true,false,t);
+                nav.Tick(P(60),false,t+100);
+            }
+            check(loop.Enabled && !w.Busy,"Blocked routes never drive out or disable combat");
+            w.Detour=null;
+            loop.Tick(P(60),false,true,false,24000);
+            nav.Tick(P(60),false,24100);
+            check(w.Busy && FateBoundary.Inside(w.Path.Last(),78),"Safe path resumes after blocked detour");
+            loop.Stop();
+        }
+        check(FateBoundary.SafePath(P(82),[P(82),P(79),P(72)]) &&
+            !FateBoundary.SafePath(P(82),[P(83),P(72)]),"Outside route must head inward");
+    }
+
     private static void Retarget(Action<bool,string> check)
     {
+        // A second-wave crab was inside the event cylinder but beyond the old 65y filter.
+        {
+            var player=new Vector3(163,710,207);
+            var crab=new FateUnit(0x400012EF,1407,7765,new(176.86f,713.92f,197.06f),2);
+            var first=crab with {Id=50,Position=player+Vector3.UnitX};
+            var rabbit=new FateUnit(53,1407,7248,player,1,UnitKind.Rabbit,crab.Id);
+            var h=new Hunt();
+            h.Update(Hunt.Pyros,false,player);
+            var w=new World {Job=31,Running=true,Mounted=false,Mobs=[first]};
+            var nav=new Navigation(h,w);
+            var loop=new FateLoop(h,nav,w,w,spread:()=>true);
+            loop.Start(player);
+            loop.Tick(player,false,true,false,100);
+            w.Mobs=[rabbit,crab];
+            loop.Tick(player,false,true,false,400);
+            check(w.Hits.SequenceEqual([first.Id,crab.Id]) && !nav.Active,
+                "MCH switches to in-range second-wave crab beyond 65y after kill");
+            check((crab with {Position=Hunt.SouthSpawn+new Vector3(80,6,0)}).Enemy &&
+                !(crab with {Position=Hunt.SouthSpawn+new Vector3(80.1f,0,0)}).Enemy &&
+                !(crab with {Position=Hunt.SouthSpawn+new Vector3(0,31,0)}).Enemy &&
+                !(crab with {Fate=1408}).Enemy && !(crab with {Name=7799}).Enemy,
+                "Event boundary honors height, FATE and enemy whitelist");
+        }
         var p=Hunt.ReturnCenter;
         foreach (var job in new uint[]{19,31,27})
         foreach (var delegated in new[]{false,true})

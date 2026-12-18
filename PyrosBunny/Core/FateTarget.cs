@@ -9,7 +9,9 @@ internal readonly record struct FateUnit(ulong Id, uint Fate, uint Name, Vector3
     UnitKind Kind=UnitKind.Enemy, ulong TargetId=0)
 {
     public bool InArea => Id is not (0 or 0xE0000000) && Fate is 0 or Hunt.SouthFate &&
-        Vector3.DistanceSquared(Position,Hunt.SouthSpawn)<=65*65;
+        (Fate==Hunt.SouthFate
+            ? FateLoop.NearEvent(Position)
+            : Vector3.DistanceSquared(Position,Hunt.SouthSpawn)<=65*65);
 
     // Sharing a FateId with the enemy does not make the escorted rabbit an enemy.
     public bool Enemy => InArea && Kind==UnitKind.Enemy &&
