@@ -123,7 +123,7 @@ internal sealed class Panel(Hunt hunt, IGameGui gui, Navigation navigation, Surv
         }
         logosOptions.Draw(config,Job,save);
         var spread=config.SpreadInCombat;
-        if (Checkbox("在技能射程内随机选站位",ref spread)) { config.SpreadInCombat=spread; save(); }
+        if (Checkbox("在技能射程内分散站位，避开密集人群",ref spread)) { config.SpreadInCombat=spread; save(); }
         var repair=config.RepairAfterChest;
         if (Checkbox("穿戴装备耐久低于 20% 时花金币修理",ref repair)) { config.RepairAfterChest=repair; save(); }
         var pause=config.PauseAtChest;

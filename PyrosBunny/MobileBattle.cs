@@ -45,24 +45,13 @@ internal sealed partial class FateBattle
             end=from+facing*forward;
             target=me;
         }
-        else if (id==155)
-        {
-            // Aetherial Manipulation can only target an eligible party member.
-            var ally=units.Where(u=>u.Kind==UnitKind.Player && u.Friend &&
-                FateMotion.CanLand(from,u.Position,to,destination))
-                .OrderBy(u=>Vector3.DistanceSquared(u.Position,to))
-                .Select(u=>objects.SearchById(u.Id))
-                .FirstOrDefault(o=>o!=null && mgr->GetActionStatus(ActionType.Action,id,o.GameObjectId)==0);
-            if (ally==null) return false;
-            target=ally;
-            end=ally.Position;
-        }
         else if (id==2262)
         {
             if (distance<9 || distance>24) return false;
             end=Vector3.Lerp(from,to,Math.Min(19,distance-foe.Radius-1)/distance);
         }
         else if (distance>row.Range+enemy.HitboxRadius) return false;
+        if (config.SpreadInCombat && FatePosition.Crowded(end,units)) return false;
         if (!FateMotion.CanLand(from,end,to,destination) || ground(end) is not { } floor ||
             Vector3.Distance(floor,end)>1.5f || !FateMotion.CanLand(from,floor,to,destination)) return false;
         if (forward>0 || id==2262)

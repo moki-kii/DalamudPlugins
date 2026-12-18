@@ -6,6 +6,7 @@ internal interface IFateBattle
 {
     bool Running { get; }
     string? Problem => null;
+    bool Casting => false;
     bool Delegated => false;
     bool HoldingTenChiJin => false;
     SyncState Sync { get; }
@@ -25,14 +26,16 @@ internal interface IFateBattle
     void Release();
 }
 
-internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBattle battle, Func<bool>? scatter=null, Func<bool>? spread=null, Func<bool>? dismountAtHome=null, Func<int>? delaySeconds=null, SouthTiming? clock=null)
+internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBattle battle, Func<bool>? scatter=null, Func<bool>? spread=null, Func<bool>? dismountAtHome=null, Func<int>? delaySeconds=null, SouthTiming? clock=null, Random? searchRandom=null)
 {
     public bool Enabled { get; private set; }
     public string Status { get; private set; } = "";
     private readonly FatePosition spacing=new(Random.Shared);
-    private enum ApproachKind { EnterEvent, Follow, FiringPosition, InwardDetour }
+    private enum ApproachKind { EnterEvent, Search, FiringPosition, InwardDetour }
     private ApproachKind approachKind;
-    private ulong focus,followRabbit;
+    private ulong focus;
+    private long missingSince=-1,searchRetry;
+    private bool searched;
     private bool lobsterSeen;
     private long nextDash,dashUntil;
     private long nextAction, nextPath, returnAfter, lastAttack;
@@ -63,7 +66,6 @@ internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBa
     {
         if (nav.Fighting || returning && nav.Active) nav.Stop("");
         returning=false;
-        followRabbit=0;
         ReleaseTarget();
     }
 
@@ -183,7 +185,9 @@ internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBa
         {
             Release();
             fighting=true;
-            lobsterSeen=false;
+            lobsterSeen=searched=false;
+            missingSince=-1;
+            searchRetry=0;
             nextDash=dashUntil=0;
             var delay=Math.Clamp(delaySeconds?.Invoke()??0,0,DelayLimit);
             engageAt=(clock?.RecentStart(now)??now)+delay*1000L;
@@ -208,7 +212,7 @@ internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBa
         dismounts=0;
         if (sync!=SyncState.Ready)
         {
-            if (focus!=0 || nav.Fighting && approachKind==ApproachKind.FiringPosition) Release();
+            if (focus!=0 || nav.Fighting && approachKind!=ApproachKind.EnterEvent) Release();
             if (sync==SyncState.Outside)
             {
                 Status="等待进入南兔 FATE 等级同步范围。";
@@ -233,23 +237,28 @@ internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBa
             return;
         }
         if (game.Occupied) return;
-        var units=battle.Nearby().Where(u=>u.Enemy || u.Friend).DistinctBy(u=>u.Id).ToArray();
+        var units=battle.Nearby().Where(u=>u.Enemy || u.Player).DistinctBy(u=>u.Id).ToArray();
         if (units.Any(u=>u.Lobster)) lobsterSeen=true;
-        if (lobsterSeen && !units.Any(u=>u.Enemy))
+        if (!units.Any(u=>u.Enemy))
         {
-            Release();
-            Status="涌火龙虾阶段已无可攻击目标，原地等待事件结束。";
+            WaitForEnemy(player,units,now);
             return;
+        }
+        if (missingSince>=0)
+        {
+            if (nav.Fighting && approachKind==ApproachKind.Search) nav.Stop("");
+            missingSince=-1;
+            searched=false;
+            nextPath=now;
         }
         if (now<dashUntil) return;
         var singleRange=BasicActions.Range(battle.Job,true);
         var pick=FateTarget.Choose(units,player,singleRange,focus);
-        var aim=new CombatAim(pick.Enemy,0);
-        if (!battle.Delegated && pick.Enemy.Enemy && units.Count(u=>u.Enemy)>=CombatAim.Threshold)
+        var aim=new CombatAim(pick,0);
+        if (!battle.Delegated && pick.Enemy && units.Count(u=>u.Enemy)>=CombatAim.Threshold)
         {
-            var best=battle.BasicArea.Best(player,pick.Enemy,units);
-            aim=best.Area ? best : new(pick.Enemy,best.Hits);
-            pick=pick with { Enemy=aim.Target };
+            var best=battle.BasicArea.Best(player,pick,units);
+            aim=best.Area ? best : new(pick,best.Hits);
         }
         var hold=battle.HoldingTenChiJin;
         if (hold)
@@ -264,16 +273,8 @@ internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBa
         // The navigation request owns the destination, even while vnavmesh is still planning.
         // When enemies appear during pursuit, keep that leg through retargets and wave gaps.
         var inReach=foe.Enemy && Vector3.Distance(player,foe.Position)<=singleRange+foe.Radius;
-        var followed=followRabbit==0 ? default : units.FirstOrDefault(u=>u.Id==followRabbit && u.Kind==UnitKind.Rabbit);
-        if (followed.Id!=0 && nav.Fighting && nav.Target is { } leg &&
-            !FateMotion.BehindGuide(player,followed,leg.World))
-        {
-            nav.Stop("");
-            nextPath=now;
-            followRabbit=0;
-        }
         var finishLeg=!battle.Delegated && nav.Fighting &&
-            (approachKind is ApproachKind.FiringPosition or ApproachKind.InwardDetour || approachKind==ApproachKind.Follow && foe.Enemy);
+            approachKind is ApproachKind.FiringPosition or ApproachKind.InwardDetour;
         if (focus!=foe.Id)
         {
             if (finishLeg) ReleaseTarget();
@@ -288,8 +289,7 @@ internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBa
             approachKind=ApproachKind.FiringPosition;
             var distance=Vector3.Distance(player,foe.Position)-foe.Radius;
             if (foe.Enemy && nav.IsMoving && nav.Target is { } route && now>=nextDash &&
-                distance>=7 && FateMotion.Dash(battle.Job)!=0 && nav.GroundReady &&
-                FateMotion.BehindGuide(player,followed,foe.Position))
+                distance>=7 && FateMotion.Dash(battle.Job)!=0 && nav.GroundReady)
             {
                 nextDash=now+400;
                 if (battle.TryDash(foe,units,route.World,nav.CombatGround))
@@ -311,26 +311,7 @@ internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBa
                 Status="继续前往原定点位，等待敌怪进入射程。";
             }
             if (mobileReach && Attack(aim,units,now,true)) return;
-            if (Enabled) SprintWhenFollowing(player,units,now);
-            return;
-        }
-        if (foe.Id==0 && pick.Guide.Id==0)
-        {
-            Release();
-            Status="南兔 FATE 进行中，等待下一波目标。";
-            return;
-        }
-        if (foe.Id==0)
-        {
-            Status="等待下一波，跟随附近的兔子或玩家。";
-            if (FateTarget.ShouldFollow(player,pick.Guide))
-            {
-                Approach(player,FateMotion.Behind(player,pick.Guide),now,ApproachKind.Follow);
-                if (nav.Fighting && approachKind==ApproachKind.Follow)
-                    followRabbit=pick.Guide.Kind==UnitKind.Rabbit ? pick.Guide.Id : 0;
-                SprintWhenFollowing(player,units,now);
-            }
-            else if (nav.Fighting) nav.Stop("");
+            if (Enabled) SprintOnApproach(player,foe,now);
             return;
         }
         var closeCombo=aim.Area && !battle.Delegated && battle.Job is 37 or 41 && !inReach;
@@ -338,19 +319,21 @@ internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBa
         if (!battle.Delegated && !aim.Area) range=Math.Min(range,battle.PreferredRange);
         if (range<=0) { Stop("当前职业没有可用的基础循环。"); return; }
         if (range>3 && now-lastAttack>9000) range=2.8f;
-        // Don't give up a usable group shot to move to a different firing position.
-        var destination=aim.Area && !closeCombo && now-lastAttack<=9000 ? null : spread?.Invoke()==true && nav.GroundReady
-            ? spacing.Destination(pick,player,range,now,nav.CombatGround)
-            : Vector3.Distance(player,foe.Position)>range+foe.Radius ? pick.Approach(player) : (Vector3?)null;
+        var keepArea=aim.Area && !closeCombo && now-lastAttack<=9000;
+        if (battle.Casting) return;
+        var useSpacing=spread?.Invoke()==true && nav.GroundReady;
+        var destination=useSpacing && (!keepArea || inReach)
+            ? spacing.Destination(foe,player,range,now,nav.CombatGround,units,keepArea ? battle.BasicArea : null)
+            : !keepArea && Vector3.Distance(player,foe.Position)>range+foe.Radius ? foe.Position : (Vector3?)null;
         if (destination.HasValue)
         {
-            Status=pick.Guide.Id!=0 ? "接近友方正在攻击的南兔目标。" : "接近南兔 FATE 目标。";
+            Status=inReach ? "调整战斗站位，避开附近玩家。" : "接近南兔 FATE 目标。";
             if (nav.IsMoving) lastAttack=now;
             var point=destination.Value;
             if (FateBoundary.Radius(point)>FateBoundary.Normal)
                 point=FateBoundary.Inward(foe.Position,range+foe.Radius);
             Approach(player,point,now,ApproachKind.FiringPosition);
-            SprintWhenFollowing(player,units,now);
+            SprintOnApproach(player,foe,now);
             return;
         }
         if (nav.Fighting) nav.Stop("");
@@ -374,21 +357,52 @@ internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBa
         return used;
     }
 
-    private void SprintWhenFollowing(Vector3 player,IReadOnlyList<FateUnit> units,long now)
+    private void WaitForEnemy(Vector3 player,IReadOnlyList<FateUnit> units,long now)
     {
-        if (now<nextSprint || !nav.Fighting || !nav.IsMoving ||
-            nav.Target is not { } path || game.Mounted || game.Occupied) return;
-        var rabbit=units.Where(u=>u.Friend && u.Kind==UnitKind.Rabbit)
-            .OrderBy(u=>Vector3.DistanceSquared(player,u.Position)).FirstOrDefault();
-        if (rabbit.Id==0 || !FateTarget.ShouldFollow(player,rabbit) ||
-            Vector3.DistanceSquared(path.World,rabbit.Position)>=Vector3.DistanceSquared(player,rabbit.Position)) return;
+        if (missingSince<0)
+        {
+            missingSince=now;
+            // Sample once per gap, never on each framework update.
+            searchRetry=now+(searchRandom??Random.Shared).Next(15000,25001);
+            ReleaseTarget();
+        }
+        if (lobsterSeen || battle.HoldingTenChiJin)
+        {
+            if (nav.Fighting) nav.Stop("");
+            Status=lobsterSeen ? "涌火龙虾阶段已无可攻击目标，原地等待事件结束。" : "天地人期间原地等待可攻击目标。";
+            return;
+        }
+        // Keep the committed leg through a brief object-table gap only.
+        if (nav.Fighting && approachKind!=ApproachKind.Search && now-missingSince>=1000) nav.Stop("");
+        Status="等待下一波南兔事件怪。";
+        if (nav.Fighting && approachKind==ApproachKind.Search)
+        {
+            Status="正在向南兔场地中心搜索敌怪。";
+            return;
+        }
+        if (FateBoundary.Radius(player)<=20) searched=true;
+        if (searched || now<searchRetry || !nav.CanAutoStart || battle.Casting) return;
+        searchRetry=now+10000;
+        var goal=spacing.Search(units,nav.CombatGround);
+        nav.Engage(goal,player,now);
+        if (nav.Fighting)
+        {
+            approachKind=ApproachKind.Search;
+            Status="正在向南兔场地中心搜索敌怪。";
+        }
+    }
+
+    private void SprintOnApproach(Vector3 player,FateUnit foe,long now)
+    {
+        if (now<nextSprint || !nav.Fighting || !nav.IsMoving || game.Mounted || game.Occupied || battle.Casting ||
+            nav.Target is not { } path || Vector3.Distance(player,path.World)<8 ||
+            Vector3.DistanceSquared(path.World,foe.Position)>=Vector3.DistanceSquared(player,foe.Position)) return;
         nextSprint=now+(battle.TrySprint() ? 60000 : 1000);
     }
 
     private void Approach(Vector3 player,Vector3 to,long now,ApproachKind kind)
     {
         if (now<nextPath) return;
-        if (kind==ApproachKind.Follow) to=FateBoundary.Inward(to);
         if (nav.Fighting && approachKind==ApproachKind.InwardDetour) return;
         if (nav.BoundaryBlocked && !nav.Active && approaches>=4)
         {
@@ -409,18 +423,17 @@ internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBa
             }
         }
         if (kind!=ApproachKind.EnterEvent && Navigation.Arrived(player,to) &&
-            (kind==ApproachKind.Follow || Locator.Horizontal(player-to)<=0.5f))
+            Locator.Horizontal(player-to)<=0.5f)
         {
             if (nav.Fighting) nav.Stop("");
             return;
         }
         if (nav.Fighting && Vector3.Distance(nav.Target!.Value.World,to)>4) nav.Stop("");
         if (nav.Active || !nav.CanAutoStart) return;
-        // Replanning for a moving ally is normal. Count only requests without movement.
+        // Replanning for a moving enemy is normal. Count only requests without movement.
         if (Vector3.DistanceSquared(player,pathStart)>4) approaches=0;
         if (++approaches>6) { Stop("连续无法移动，南兔循环已停止。"); return; }
         pathStart=player;
-        followRabbit=0;
         nav.Engage(to,player,now);
         approachKind=kind;
         nextPath=now+1100;

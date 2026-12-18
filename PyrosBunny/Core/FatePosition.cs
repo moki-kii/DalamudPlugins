@@ -2,78 +2,83 @@ using System.Numerics;
 
 namespace PyrosBunny.Core;
 
-// One destination per engagement. Let the character finish casts and keep a usable
-// position until the target moves out of range, even when the guide changes.
 internal sealed class FatePosition(Random rng)
 {
     private Vector3? point;
-    private long until;
+    private long until,nextSpread;
 
     public void Reset() => point=null;
 
-    public Vector3? Destination(FateTarget pick, Vector3 player, float reach, long now,
-        Func<Vector3,Vector3?> ground)
+    // Avoid players on this floor. Local player is excluded by the live adapter.
+    private static float Space(Vector3 p,IReadOnlyList<FateUnit> units)
     {
-        var enemy=pick.Enemy;
+        var clearance=5f;
+        foreach (var unit in units)
+            if (unit.Player && Math.Abs(unit.Position.Y-p.Y)<=3)
+                clearance=Math.Min(clearance,Locator.Horizontal(p-unit.Position));
+        return clearance;
+    }
+
+    public static bool Crowded(Vector3 p,IReadOnlyList<FateUnit> units)=>Space(p,units)<1.6f;
+
+    public Vector3? Destination(FateUnit enemy,Vector3 player,float reach,long now,
+        Func<Vector3,Vector3?> ground,IReadOnlyList<FateUnit> units,AreaShape? keepArea=null)
+    {
         var max=reach+enemy.Radius;
         var inRange=Vector3.Distance(player,enemy.Position)<=max;
         if (point.HasValue && (now>until || Vector3.Distance(point.Value,enemy.Position)>max))
             point=null;
-        // Only sample a firing position if getting into range actually requires a move.
-        if (inRange && (!point.HasValue || Navigation.Arrived(player,point.Value)))
+        if (point is { } cached)
         {
+            if (!Navigation.Arrived(player,cached)) return cached;
             point=null;
-            return null;
+            if (inRange) return null;
+            return enemy.Position;
         }
-        if (point==null)
+
+        // Only sidestep an actual overlap. Never oscillate to chase slightly more space.
+        if (inRange)
         {
-            point=Sample(pick,player,reach,ground);
-            until=now+6500;
+            if (now<nextSpread || !Crowded(player,units)) return null;
+            nextSpread=now+8000;
         }
-        // vnavmesh stops within its arrival tolerance. If that still leaves us
-        // just outside skill range, close the last few yalms toward the enemy.
-        if (!inRange && point is { } shortOfRange && Navigation.Arrived(player,shortOfRange))
+        if (!inRange && keepArea.HasValue) return null;
+        var angle0=rng.NextSingle()*MathF.Tau;
+        var keepHits=keepArea?.Best(player,enemy,units).Hits??0;
+        float best=float.NegativeInfinity;
+        for (int i=0;i<10;i++)
         {
-            point=CloseFromInside(enemy,player,reach);
-            return point;
+            var angle=angle0+i*MathF.Tau/10;
+            var axis=new Vector3(MathF.Cos(angle),0,MathF.Sin(angle));
+            var candidate=inRange && reach>=8
+                ? player+axis*(4+rng.NextSingle()*2)
+                : enemy.Position+axis*(enemy.Radius+reach*(0.35f+0.6f*rng.NextSingle()));
+            if (ground(candidate) is not { } p || !FateBoundary.Inside(p,FateBoundary.Normal)) continue;
+            var actual=Vector3.Distance(p,enemy.Position);
+            var walk=Vector3.Distance(player,p);
+            if (actual<enemy.Radius || actual>max || walk<3 || inRange && walk>8) continue;
+            var clearance=Space(p,units);
+            if (inRange && (clearance<2.6f || keepArea is { } shape && shape.Best(p,enemy,units).Hits<keepHits)) continue;
+            var score=clearance-0.035f*walk-0.012f*FateBoundary.Radius(p)+rng.NextSingle()*1.3f;
+            if (score>best) { best=score; point=p; }
         }
-        if (point.HasValue) return point;
-        if (pick.Guide.Kind==UnitKind.Rabbit && !FateTarget.ShouldFollow(player,pick.Guide))
-            return CloseFromInside(enemy,player,reach);
-        return pick.Approach(player);
+        if (point.HasValue) { until=now+6500; nextSpread=now+8000; }
+        return point ?? (inRange ? null : enemy.Position);
     }
 
-    private static Vector3 CloseFromInside(FateUnit enemy,Vector3 player,float reach)
+    public Vector3 Search(IReadOnlyList<FateUnit> units,Func<Vector3,Vector3?> ground)
     {
-        var delta=player-enemy.Position;
-        delta.Y=0;
-        if (delta.LengthSquared()<0.01f) return enemy.Position;
-        return enemy.Position+Vector3.Normalize(delta)*Math.Max(0,enemy.Radius+reach-2.8f);
-    }
-
-    private Vector3? Sample(FateTarget pick, Vector3 player, float reach, Func<Vector3,Vector3?> ground)
-    {
-        var enemy=pick.Enemy;
-        var guide=pick.Guide;
-        var origin=guide.Id!=0 ? guide.Position : player;
-        var baseAngle=MathF.Atan2(origin.Z-enemy.Position.Z,origin.X-enemy.Position.X);
-        var radius=Math.Max(0,enemy.Radius);
-        Vector3? best=null;
-        float score=float.MaxValue;
-        for (int i=0;i<8;i++)
+        var angle=rng.NextSingle()*MathF.Tau;
+        var best=Hunt.SouthSpawn;
+        var space=-1f;
+        for (int i=0;i<6;i++)
         {
-            var angle=baseAngle+(rng.NextSingle()-.5f)*MathF.Tau;
-            var distance=radius+reach*rng.NextSingle();
-            var test=enemy.Position+new Vector3(MathF.Cos(angle),0,MathF.Sin(angle))*distance;
-            // Prefer positions close to the rabbit where the two ranges overlap.
-            if (i<4 && guide.Id!=0 && Vector3.Distance(test,origin)>reach) continue;
-            if (ground(test) is not { } candidate) continue;
-            var actual=Vector3.Distance(candidate,enemy.Position);
-            if (actual<radius || actual>radius+reach) continue;
-            if (guide.Kind!=UnitKind.Rabbit) return candidate;
-            if (!FateMotion.BehindGuide(player,guide,candidate)) continue;
-            var cost=FateBoundary.Radius(candidate);
-            if (cost<score) { best=candidate; score=cost; }
+            angle+=MathF.Tau/6;
+            var test=Hunt.SouthSpawn+new Vector3(MathF.Cos(angle),0,MathF.Sin(angle))*(4+rng.NextSingle()*5);
+            if (ground(test) is not { } p || FateBoundary.Radius(p)>10) continue;
+            var available=Space(p,units);
+            if (available>space) { space=available; best=p; }
+            if (available>=5) break;
         }
         return best;
     }

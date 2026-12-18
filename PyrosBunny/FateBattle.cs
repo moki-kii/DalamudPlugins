@@ -27,6 +27,7 @@ internal sealed partial class FateBattle(IFateTable fates, IObjectTable objects,
     private Lumina.Excel.ExcelSheet<GameAction> Actions => actions ??= data.GetExcelSheet<GameAction>();
     private ulong selected;
     public int LastHits { get; private set; }
+    public bool Casting=>objects.LocalPlayer?.IsCasting==true;
     public bool Delegated => config.Mode is PlayMode.BossMod or PlayMode.External;
     public string? Problem { get; private set; }
     public bool Running => fates.Any(f=>f.FateId==Hunt.SouthFate && f.State==Dalamud.Game.ClientState.Fates.FateState.Running && f.Progress<100);
@@ -97,11 +98,11 @@ internal sealed partial class FateBattle(IFateTable fates, IObjectTable objects,
             if (obj is IBattleNpc npc)
             {
                 var unit=Read(npc);
-                if (unit.Friend || unit.Enemy && Attackable(npc,player.ClassJob.RowId)) yield return unit;
+                if (unit.Enemy && Attackable(npc,player.ClassJob.RowId)) yield return unit;
             }
             else if (obj.ObjectKind==ObjectKind.Pc && obj.GameObjectId!=player.GameObjectId &&
                 obj.IsTargetable && !obj.IsDead)
-                yield return new(obj.GameObjectId,0,0,obj.Position,obj.HitboxRadius,UnitKind.Player,obj.TargetObjectId);
+                yield return new(obj.GameObjectId,0,0,obj.Position,obj.HitboxRadius,UnitKind.Player);
         }
     }
 

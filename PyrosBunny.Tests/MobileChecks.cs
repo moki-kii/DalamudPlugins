@@ -14,14 +14,14 @@ internal static class MobileChecks
         {
             var hunt=new Hunt();
             hunt.Update(Hunt.Pyros,false,center);
-            var w=new FateChecks.World {Job=job,Mounted=false,Running=true,Mobs=[rabbit]};
+            var w=new FateChecks.World {Job=job,Mounted=false,Running=true,Mobs=[rabbit,crab with {Position=P(32)}]};
             var nav=new Navigation(hunt,w);
             var loop=new FateLoop(hunt,nav,w,w);
             loop.Start(center);
             loop.Tick(center,false,false,false,0);
             nav.Tick(center,false,100);
             var route=w.Path;
-            check(route.Count>0 && route[^1].X<rabbit.Position.X,"Follow behind the rabbit");
+            check(route.Count>0 && route[^1]==P(32),"Approach the actual enemy");
             w.Mobs=[rabbit,crab];
             var player=P(13);
             w.RequireCast=true;
@@ -42,7 +42,7 @@ internal static class MobileChecks
             check(w.Hits.Last()==5,"Resume if an enemy reappears");
             w.Running=false;
             loop.Tick(player,false,false,false,5100);
-            w.Mobs=[rabbit];
+            w.Mobs=[rabbit,crab with {Position=P(48)}];
             w.Running=true;
             loop.Tick(player,false,false,false,13000);
             check(nav.Fighting,"New event clears final-wave hold");

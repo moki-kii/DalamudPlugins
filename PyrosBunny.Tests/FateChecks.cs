@@ -212,17 +212,16 @@ internal static class FateChecks
         w.Mobs=[rabbit,ally];
         Tick(28400);
         Tick(28600);
-        check(w.Busy && FateMotion.BehindGuide(p,rabbit,w.Path[^1]) && w.Path[^1]!=rabbit.Position && w.Hits.Count==1,"Follow moving rabbit while waiting");
-        check(w.Sprints==1,"Sprint at eight yalms without waiting for 18");
+        check(!w.Busy && !n.Active && w.Hits.Count==1 && w.Sprints==0,"Ignore moving rabbit and player");
         w.Mobs=[rabbit,ally with {TargetId=boss.Id},boss,enemy];
         Tick(29000);
-        check(n.Active && w.Hits.Last()==1 && w.Actions.Last()==163,"Keep moving while requesting the nearest reachable enemy");
+        check(!n.Active && w.Hits.Last()==1 && w.Actions.Last()==163,"Shoot directly at nearest enemy");
         var assist=FateTarget.Choose(w.Mobs,p,3);
-        check(assist.Enemy==boss && assist.Guide.Id==ally.Id,"Still assist when no enemy is reachable");
+        check(assist==enemy,"Ignore ally target when all enemies are distant");
         w.Mobs=[rabbit with {TargetId=enemy.Id},boss,enemy,enemy with { Id=21,Position=enemy.Position+Vector3.UnitZ },
             enemy with { Id=22,Position=enemy.Position-Vector3.UnitZ }];
         Tick(29500);
-        check(w.Hits.Last()==1 && w.Actions.Last()==16511,"Assist rabbit, swap back to area skill");
+        check(w.Hits.Last()==1 && w.Actions.Last()==16511,"Count enemies, swap back to area skill");
         w.Mobs=[rabbit with {TargetId=10},ally with {TargetId=10},decoy,boss with {Fate=1408}];
         Tick(30000);
         check(w.Hits.Count==3,"Reject allied, unknown and other FATE targets");
@@ -241,11 +240,11 @@ internal static class FateChecks
         Tick(35000);
         Tick(35100);
         check(!n.Active && !w.Busy && w.Sprints==0,"No pursuit or sprint below four yalms");
-        w.Mobs=[rabbit with {Position=p+Vector3.UnitX*25}];
+        w.Mobs=[enemy with {Position=p+Vector3.UnitX*32}];
         w.Delegated=true;
         Tick(36500);
         Tick(36700);
-        check(w.Sprints==1 && w.Busy,"BossMod and external rotations sprint on rabbit pursuit");
+        check(w.Sprints==1 && w.Busy,"BossMod and external rotations sprint on enemy pursuit");
         Tick(36800);
         check(w.Sprints==1,"Delegated pursuit respects Sprint cooldown");
         loop.Stop();
@@ -257,17 +256,18 @@ internal static class FateChecks
         Tick(36900);
         check(w.Sprints==0,"No sprint while casting");
         loop.Stop();
-        w.Mobs=[rabbit with {Position=p+Vector3.UnitX*4}];
+        w.Mobs=[enemy with {Position=p+Vector3.UnitX*32}];
         loop.Start(p);
         w.Occupied=false;
         Tick(37000);
         Tick(37300);
-        check(w.Sprints==1 && w.Busy,"Start pursuit and sprint at exactly four yalms");
+        check(w.Sprints==1 && w.Busy,"Sprint on long enemy approach");
         Tick(39000);
-        check(w.Sprints==1,"Respect Sprint cooldown while following");
+        check(w.Sprints==1,"Respect Sprint cooldown while approaching");
         w.Mobs=[rabbit with {Position=p+Vector3.UnitX*3.9f}];
         Tick(39500);
-        check(!w.Busy && !n.Active,"Stop following when the gap closes below four yalms");
+        Tick(40600);
+        check(!w.Busy && !n.Active,"Stop when only a rabbit remains");
         loop.Stop();
         loop.Start(p);
         w.Mobs=[ally with {Position=p+Vector3.UnitX*24}];
@@ -289,9 +289,9 @@ internal static class FateChecks
         loop.Stop();
         var close=enemy with {Position=p+Vector3.UnitX};
         var plan=FateTarget.Choose([close,ally with {TargetId=12},boss],p);
-        check(plan.Enemy==close && plan.Guide.Id==0,"Nearest direct enemy wins");
+        check(plan==close,"Nearest direct enemy wins");
         plan=FateTarget.Choose([rabbit with {TargetId=1},enemy],p);
-        check(plan.Approach(p)==FateMotion.Behind(p,rabbit) && plan.Approach(rabbit.Position)==enemy.Position,"Follow ally then close range");
+        check(plan==enemy,"Ignore rabbit when choosing an enemy");
         check(!decoy.Enemy && !(decoy with {Name=99999}).Enemy && !(boss with {Fate=1408}).Enemy,"Fate ID alone never authorizes attack");
         check((boss with {Name=7817}).Lobster && !(boss with {Name=7817,Fate=0}).Enemy,"Same-name non-event lobster excluded");
         check(BasicActions.Centered(7381) && !BasicActions.Centered(16511) && BasicActions.Range(24,false)==8,"Self-centered area targeting");
@@ -306,6 +306,7 @@ internal static class FateChecks
         Retarget(check);
         Boundary(check);
         MobileChecks.Run(check);
+        DirectChecks.Run(check);
         Arrivals(check);
         FreeRoam(check);
         Console.WriteLine("FATE: sync, ally assist, rabbit exclusion, area/single switch, direct retarget, pursuit, arrival mount choice, free movement while waiting and repeat passed.");
@@ -330,14 +331,13 @@ internal static class FateChecks
                 n.Tick(p,false,now);
                 loop.Tick(p,false,true,false,now);
             }
-            w.Mobs=follow ? [rabbit] : [enemy];
+            w.Mobs=follow ? [rabbit,enemy] : [enemy];
             loop.Start(start);
             Tick(100,0);
             Tick(200,0);
             var route=w.Path;
             check(n.IsMoving && w.Busy && w.Hits.Count==0,"Start pursuit before shooting");
-            if (follow) w.Mobs.Add(enemy);
-            else Tick(400,5.9f);
+            Tick(400,5.9f);
             check(w.Hits.Count==0,"No shot beyond the hitbox boundary");
             Tick(600,6);
             check(n.IsMoving && w.Busy && w.Hits.SequenceEqual([1UL]) && w.Actions[0]==2866,
@@ -410,7 +410,7 @@ internal static class FateChecks
             var w=new World {Job=31,Running=true,Mounted=false};
             var n=new Navigation(h,w);
             var loop=new FateLoop(h,n,w,w);
-            w.Mobs=following ? [rabbit] : [enemy];
+            w.Mobs=following ? [rabbit,enemy] : [enemy];
             loop.Start(p);
             loop.Tick(p,false,false,false,0);
             var destination=n.Target!.Value.World;
@@ -422,7 +422,6 @@ internal static class FateChecks
                 if (!w.Busy) break;
                 // Only simulate a step if the original path is still being followed.
                 p+=Vector3.Normalize(w.Path[^1]-p);
-                if (step==4 && following) w.Mobs.Add(enemy);
                 if (step==10) w.Mobs.Clear();
                 if (step==13) w.Mobs.Add(enemy with { Id=3, Position=start+Vector3.UnitX*49 });
                 if (step==17) w.Mobs.Add(enemy with { Id=4, Position=start+Vector3.UnitX*25 });
@@ -483,10 +482,10 @@ internal static class FateChecks
             nav.Tick(end,false,400);
             loop.Tick(end,false,true,false,410);
             check(w.Hits.Count==1,"Melee attacks from inner edge");
-            w.Mobs=[rabbit];
+            w.Mobs=[crab with {Id=6,Position=P(74)}];
             loop.Tick(P(60),false,true,false,2000);
             nav.Tick(P(60),false,2100);
-            check(w.Busy && FateBoundary.Radius(w.Path.Last())<=75,"Follow stays inside normal radius");
+            check(w.Busy && FateBoundary.Radius(w.Path.Last())<=75,"Pursuit stays inside normal radius");
             loop.Tick(P(78.4f),false,true,false,2200);
             check(nav.Fighting && nav.Target?.World==Hunt.SouthSpawn && !w.Busy,"Warning cancels old route");
             w.Sync=SyncState.Outside;
