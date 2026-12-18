@@ -1,7 +1,7 @@
 name: Plugin releases
 on:
   push:
-    branches: [main]
+    branches: [main, codex/deephoard-embedded]
   workflow_dispatch:
     inputs:
       preview:
@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   publish:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/codex/deephoard-embedded'
     runs-on: windows-latest
     timeout-minutes: 20
     env:

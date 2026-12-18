@@ -2,7 +2,7 @@
 
 本项目基于 [transparent-duck/NewFolder3 v0.7.55.27](https://github.com/transparent-duck/NewFolder3/tree/v0.7.55.27) 的公开源码修改。上游插件清单署名 **John Smith**。**moki-kii** 维护本仓库的非官方简体测试版，首次整理于 2026-12-18。原项目说明见 [UPSTREAM.md](UPSTREAM.md)，本目录沿用 [GNU GPL v3](LICENSE)。
 
-本地实验分支 `codex/deephoard-embedded`，普通版留在 `main`。两版的清单、命令与配置目录分开，可分别安装。一次只启用一版，使用内置模式时也请停用其他输出插件。原版 NewFolder3 与 FSD 的互斥保护保留。此分支尚未发布到订阅库。
+内置战斗分支 `codex/deephoard-embedded`，普通版留在 `main`。两版的清单、命令与配置目录分开，可分别安装。一次只启用一版，使用内置模式时也请停用其他输出插件。原版 NewFolder3 与 FSD 的互斥保护保留。通过[同一订阅库](https://raw.githubusercontent.com/moki-kii/DalamudPlugins/main/pluginmaster.json)独立更新。分支项目文件中的版本为起始版本，实际发布版本以订阅清单为准。
 
 ## 内置循环
 
