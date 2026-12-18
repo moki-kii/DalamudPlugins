@@ -1,6 +1,6 @@
 # 国服卫月插件合集
 
-适用环境为 Windows x64、国服 Dalamud API 15。按需安装，十一个插件可独立更新。
+适用环境为 Windows x64、国服 Dalamud API 15。按需安装，各插件可独立更新。
 
 ## 订阅安装
 
@@ -24,6 +24,7 @@ https://raw.githubusercontent.com/moki-kii/DalamudPlugins/main/pluginmaster.json
 | [背包框选助手](BagBatch/) | `/bagbatch` | 批量丢弃或出售物品。确认前逐项核对清单，已执行的操作无法由插件撤回。 |
 | [卫月速搜](WeiyueSearch/) | `Alt+I` 或 `/isearchbar` | 中文和拼音查物品，查看持有位置、市场报价及获取途径。 |
 | [铭牌拾影](PlateAlbum/) | `/palbum` | 记录并预览铭牌与肖像，试用样式后手动保存。 |
+| [深宫挖宝·内置战斗](https://github.com/moki-kii/DalamudPlugins/tree/codex/deephoard-embedded/DeepHoard) | `/sgwbex` | 基于普通版和 The CombatReborn Team 的 RSR 7.5.8.25，支持内置、外部与关闭接管。内置模式请停用外部 RSR。两版可分别安装，一次只启用一版。 |
 | [深宫挖宝](DeepHoard/) | `/sgwb` | 深层迷宫寻宝、全战斗职业停手诊断与 RSR 恢复。基于 transparent-duck 的 NewFolder3（John Smith）。请先停用原版。 |
 | [涌火南兔寻宝](PyrosBunny/) | `/tz` | 定位涌火南部宝箱。自动移动需要 vnavmesh，`/tz stop` 停止循环。 |
 | [AutoErrand](AutoErrand/) | `/autoerrand` | 自动收派雇员、交付装备及兑换军票。**默认允许交付 HQ 装备**，打开交付窗口前请先检查筛选。 |
@@ -38,6 +39,8 @@ https://raw.githubusercontent.com/moki-kii/DalamudPlugins/main/pluginmaster.json
 订阅安装后可在 `/xlplugins` 检查更新。用开发路径加载的用户请先停用本地 DLL，再从订阅安装。GitHub 缓存可能使新版本稍后才显示。
 
 ## 开发与发布
+
+普通版从 `main` 发布。内置战斗版只从 `codex/deephoard-embedded` 的 `DeepHoard/` 构建，推送该分支即可触发更新。两个分支共用串行发布工作流，由主分支管理订阅。内置版的上次发布提交记录在 `.github/embedded-source.txt`，版本号以各自的订阅条目为基准。内置版首次本地构建前请获取远程分支并安装 Python 3。
 
 发布范围由 `catalog.ps1` 指定。新插件首次发布沿用项目声明的版本，移出列表的插件会在下次发包时退出订阅。
 

@@ -21,11 +21,29 @@ foreach ($name in ($Plugin | Sort-Object -Unique)) {
     $old=if ($pos -lt 0) { [version]'0.0.0.0' } else { [version]$index[$pos].AssemblyVersion }
     $csproj="$project/$name.csproj"
     $manifest="$project/$name.json"
+    $embedded = $name -eq 'DeepHoardEmbedded'
+    if ($embedded) {
+        # Always build an immutable branch snapshot outside the normal plugin directory.
+        $sha = git -C $PSScriptRoot rev-parse --verify refs/remotes/origin/codex/deephoard-embedded
+        if ($LASTEXITCODE -or $sha -notmatch '^[a-f0-9]{40}$') { throw 'Fetch codex/deephoard-embedded first' }
+        $snapshot = New-Item -ItemType Directory -Force "$PSScriptRoot/.tools/e-$($sha.Substring(0,10))"
+        git -C $PSScriptRoot archive -o "$snapshot/source.zip" $sha -- DeepHoard
+        if ($LASTEXITCODE) { throw 'Cannot export embedded source' }
+        [IO.Compression.ZipFile]::ExtractToDirectory("$snapshot/source.zip",$snapshot.FullName,$true)
+        $project = "$snapshot/DeepHoard"
+        $csproj = "$project/DeepHoard.csproj"
+        $manifest = "$project/DeepHoard.json"
+    }
     if ($PrepareRelease) {
         $xml=Get-Content $csproj -Raw
         $source=Get-Content $manifest -Raw
         $csVersion=[version]([xml]$xml).Project.PropertyGroup.Version
         $jsonVersion=[version]($source | ConvertFrom-Json).AssemblyVersion
+        if ($embedded) {
+            # Only the subscription tracks automatic bumps for this read-only snapshot.
+            if ($csVersion -lt $old) { $csVersion = $old }
+            if ($jsonVersion -lt $old) { $jsonVersion = $old }
+        }
         if ($csVersion -lt $old -or $jsonVersion -lt $old) { throw "$name version regression" }
         if ($csVersion -gt $old -and $jsonVersion -gt $old -and $csVersion -ne $jsonVersion) { throw "$name conflicting versions" }
         $next=if ($csVersion -gt $old) { $csVersion } elseif ($jsonVersion -gt $old) { $jsonVersion } else {
@@ -36,10 +54,10 @@ foreach ($name in ($Plugin | Sort-Object -Unique)) {
         ($source -replace '("AssemblyVersion"\s*:\s*")[0-9.]+',('${1}'+$next)) | Set-Content $manifest -NoNewline
         Write-Host "$name $old -> $next"
     }
-    if ($name -eq 'DeepHoard') {
+    if ($embedded -or $name -eq 'DeepHoard') {
         $version=(Get-Content $manifest -Raw | ConvertFrom-Json).AssemblyVersion
         & "$project/build.ps1" -Destination "$out/$name-$version.zip" | Out-Host
-        $bin="$project/artifacts/bin/$name/release"
+        $bin="$project/artifacts/bin/DeepHoard/release"
     } else {
         & $sdk build $project -c Release -p:NuGetAudit=false -p:DebugType=None | Out-Host
         if ($LASTEXITCODE) { throw "$name build failed" }
@@ -59,7 +77,7 @@ foreach ($name in ($Plugin | Sort-Object -Unique)) {
         throw "$name manifest mismatch"
     }
     $zip="$name-$($m.AssemblyVersion).zip"
-    if ($name -ne 'DeepHoard') {
+    if (!$embedded -and $name -ne 'DeepHoard') {
         $contents=@($dll,$json)
         if (Test-Path "$project/THIRD-PARTY-NOTICES.txt") { $contents+="$project/THIRD-PARTY-NOTICES.txt" }
         Compress-Archive -LiteralPath $contents -DestinationPath "$out/$zip" -Force
@@ -78,6 +96,10 @@ foreach ($name in ($Plugin | Sort-Object -Unique)) {
     } finally { $archive.Dispose() }
     $checks+="$((Get-FileHash "$out/$zip").Hash.ToLowerInvariant())  $zip"
     $m.RepoUrl="$repo/tree/main/$name"
+    if ($embedded) {
+        $m.RepoUrl="$repo/tree/$sha/DeepHoard"
+        if ($PrepareRelease) { Set-Content "$PSScriptRoot/.github/embedded-source.txt" $sha -Encoding ascii }
+    }
     $m.DownloadLinkInstall="$repo/releases/download/$Tag/$zip"
     $m.DownloadLinkUpdate=$m.DownloadLinkInstall
     $m.DownloadLinkTesting=$m.DownloadLinkInstall

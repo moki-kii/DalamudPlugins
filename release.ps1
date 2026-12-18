@@ -9,7 +9,11 @@ $files=@("$dir/SHA256SUMS.txt")
 $versions=foreach ($name in $pending) {
     $entry=$index | Where-Object InternalName -eq $name
     $files+="$dir/$name-$($entry.AssemblyVersion).zip"
-    git add -- "$name/$name.json" "$name/$name.csproj"
+    if ($name -eq 'DeepHoardEmbedded') {
+        git add -- .github/embedded-source.txt
+    } else {
+        git add -- "$name/$name.json" "$name/$name.csproj"
+    }
     "$name $($entry.AssemblyVersion)"
 }
 $title=$versions -join ', '
