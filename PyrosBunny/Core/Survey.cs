@@ -11,7 +11,7 @@ internal interface ICarrot
 
 internal sealed class Survey(Hunt hunt, Navigation nav, INavmesh mesh, ICarrot carrot, LootRun? loot = null, ICoffers? ride = null)
 {
-    private enum Phase { Off, Settle, AwaitHint, Select, Travel, Plan }
+    private enum Phase { Off, Settle, AwaitHint, Select, Travel, Plan, Reposition, Relocating }
     private Phase phase;
     private MountRequest? outbound;
     private long mountStarted;
@@ -28,6 +28,10 @@ internal sealed class Survey(Hunt hunt, Navigation nav, INavmesh mesh, ICarrot c
     private Vector3 movingOrigin;
     private string message = "";
     private int recoveries;
+    private int shifts, direction;
+    private Vector3 shiftStart;
+    private readonly List<Vector3> oldStarts=[];
+    private static readonly int[] Directions=[0,2,6,4,1,7,3,5];
     public int Uses { get; private set; }
     public ReturnPlan? ReturnSchedule=>loot?.Plan;
     public bool Returned => loot?.Returned == true;
@@ -67,6 +71,8 @@ internal sealed class Survey(Hunt hunt, Navigation nav, INavmesh mesh, ICarrot c
         departed = false;
         loot?.ResetResult();
         stalledProbes.Clear();
+        oldStarts.Clear();
+        shifts=0;
         lastUse = movingRequest = -1;
         recoveries = Uses = 0;
         attempts = hints = roundsWithoutGain = 0;
@@ -159,7 +165,7 @@ internal sealed class Survey(Hunt hunt, Navigation nav, INavmesh mesh, ICarrot c
         {
             if (!mesh.Available || !mesh.Ready || !mesh.MovementAllowed)
             { End("请确认 vnavmesh 就绪并允许移动。"); return; }
-            if (phase != Phase.Travel && mesh.Busy)
+            if (phase is not (Phase.Travel or Phase.Relocating) && mesh.Busy)
             { End("其他任务正在使用 vnavmesh，已停止。"); return; }
             if (movingRequest>=0 && now-movingRequest>2200) movingRequest=-1;
             if (inCombat && (phase==Phase.Settle || phase==Phase.AwaitHint && now-changed>=3000))
@@ -245,6 +251,30 @@ internal sealed class Survey(Hunt hunt, Navigation nav, INavmesh mesh, ICarrot c
                     Choose(player,now);
                     break;
 
+                case Phase.Reposition:
+                    TryReposition(player,now);
+                    return;
+                case Phase.Relocating:
+                    if (nav.Active) return;
+                    if (mesh.Busy) { End("其他任务已接管寻路，停止换位。"); return; }
+                    if (Navigation.Arrived(player,destination) && Locator.Horizontal(player-shiftStart)>=3)
+                    {
+                        // Keep the original hints and rejected probes. A short move is not a measurement.
+                        oldStarts.Add(shiftStart);
+                        proposals=ProbePlanner.Rank(player,hunt.Locator);
+                        alternatives.Clear();
+                        failures=0;
+                        phase=Phase.Select;
+                        Status="已换位，正在从新位置重新规划测量路线。";
+                        return;
+                    }
+                    if (nav.NoRoute || nav.Stalled || Navigation.Arrived(player,destination))
+                    {
+                        phase=Phase.Reposition;
+                        return;
+                    }
+                    End("换位被中断。"+nav.Status);
+                    return;
                 case Phase.Travel:
                     if (nav.Active)
                     {
@@ -294,9 +324,10 @@ internal sealed class Survey(Hunt hunt, Navigation nav, INavmesh mesh, ICarrot c
                             }
                         }
                     }
-                    if (!final && nav.NoRoute && !mesh.Busy && ++failures < 4)
+                    if (!final && nav.NoRoute && !mesh.Busy)
                     {
                         rejected.Add(destination);
+                        if (++failures>=4 && BeginReposition(player)) return;
                         phase = Phase.Select;
                         Status = "该点没有完整路线，正在选择其他测量点。";
                         return;
@@ -306,6 +337,41 @@ internal sealed class Survey(Hunt hunt, Navigation nav, INavmesh mesh, ICarrot c
             }
         }
         catch (Exception) { End("游戏或 vnavmesh 接口不可用，已停止。"); }
+    }
+
+    private bool BeginReposition(Vector3 player)
+    {
+        if (shifts>=2) return false;
+        shifts++;
+        direction=0;
+        shiftStart=player;
+        phase=Phase.Reposition;
+        Status=$"测量点连续不可达，正在寻找附近落脚点（{shifts}/2）。";
+        return true;
+    }
+
+    private void TryReposition(Vector3 player,long now)
+    {
+        // South first, then cover the other seven directions. Project can snap to a different floor.
+        while (direction<Directions.Length)
+        {
+            var angle=Directions[direction++]*MathF.PI/4;
+            var desired=player+new Vector3(MathF.Sin(angle),0,MathF.Cos(angle))*7.5f;
+            if (mesh.Project(desired) is not { } p || !float.IsFinite(p.LengthSquared()) ||
+                Locator.Horizontal(p-player) is <5 or >10 || MathF.Abs(p.Y-player.Y)>2.5f ||
+                Locator.Horizontal(p-desired)>2.5f || oldStarts.Any(x=>Locator.Horizontal(p-x)<4)) continue;
+            destination=p;
+            nav.StartProbe(p,player,now,relocate:true);
+            if (!nav.Active) { End("未能开始换位。"+nav.Status); return; }
+            phase=Phase.Relocating;
+            Status=$"正在换位约 {Locator.Horizontal(p-player):F1} 码（方向 {direction}/8）。";
+            return;
+        }
+        // A blocked ring does not invalidate other probes in the ranked queue.
+        failures=0;
+        shifts=2;
+        phase=Phase.Select;
+        Status="附近没有合适的换位路线，继续尝试其他测量点。";
     }
 
     private UseResult Use(Vector3 player,long now)
@@ -345,7 +411,8 @@ internal sealed class Survey(Hunt hunt, Navigation nav, INavmesh mesh, ICarrot c
         alternatives.RemoveAll(a=>rejected.Any(r=>Vector3.DistanceSquared(a.Point,r)<100));
         if (alternatives.Count==0)
         {
-            if (proposals.Count==0) End("未找到合适的可达测量点，请换个位置再试。");
+            if (proposals.Count==0 && !(failures>0 && BeginReposition(player)))
+                End("已尝试可用测量路线，仍无法到达，请检查寻路网格。");
             return;
         }
         destination=alternatives[0].Point;

@@ -6,7 +6,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <Authors>moki-kii</Authors>
-    <Version>0.12.8.4</Version>
+    <Version>0.12.8.5</Version>
     <DalamudLibPath Condition="'$(DalamudLibPath)' == ''">$(APPDATA)\XIVLauncherCN\addon\Hooks\dev</DalamudLibPath>
   </PropertyGroup>
   <ItemGroup>

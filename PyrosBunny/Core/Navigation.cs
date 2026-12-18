@@ -94,7 +94,27 @@ internal sealed partial class Navigation(Hunt hunt, INavmesh mesh, Func<bool>? j
 
     public void Start(Location point, Vector3 player, long now) => Begin(point, player, now, false);
 
-    public void StartProbe(Vector3 point, Vector3 player, long now) => Begin(new(0, point), player, now, true);
+    private bool relocation;
+    public void StartProbe(Vector3 point, Vector3 player, long now, bool relocate=false)
+    {
+        if (Active) return;
+        Begin(new(0, point), player, now, true);
+        relocation=relocate;
+    }
+
+    private static bool ShortRoute(Vector3 origin,List<Vector3> path,Vector3 requested)
+    {
+        if (Vector3.Distance(path[^1],requested)>1.5f) return false;
+        var previous=origin;
+        float length=0;
+        foreach (var p in path)
+        {
+            length+=Vector3.Distance(previous,p);
+            if (length>16 || Math.Abs(p.Y-origin.Y)>3) return false;
+            previous=p;
+        }
+        return true;
+    }
 
     public void ApproachChest(Vector3 point, Vector3 player, long now) =>
         Begin(new(0,point),player,now,true,"本轮宝箱");
@@ -145,6 +165,7 @@ internal sealed partial class Navigation(Hunt hunt, INavmesh mesh, Func<bool>? j
     private void Begin(Location point, Vector3 player, long now, bool isProbe, string? after = null)
     {
         if (Active) return;
+        relocation=false;
         BoundaryBlocked = NoRoute = Stalled = bypassed = false;
         leg = Leg.Direct;
         postLabel = after;
@@ -241,7 +262,7 @@ internal sealed partial class Navigation(Hunt hunt, INavmesh mesh, Func<bool>? j
                 var gap = path is { Count: >0 } ? Vector3.Distance(path[^1],requested) : float.PositiveInfinity;
                 // The IPC also returns paths that end on the last reachable polygon.
                 // A survey stop must satisfy the same tolerance used on arrival.
-                if (path is not { Count: >0 } || (ProbeRoute ? !Arrived(path[^1],requested) :
+                if (path is not { Count: >0 } || relocation && !ShortRoute(player,path,requested) || (ProbeRoute ? !Arrived(path[^1],requested) :
                     gap > (leg!=Leg.Direct ? 1.2f : IsEight(target) ? 2.5f : 5f)))
                 {
                     if (leg==Leg.Direct && IsEight(target))

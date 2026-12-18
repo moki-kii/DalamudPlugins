@@ -14,10 +14,18 @@ internal static class SurveyChecks
         public List<Vector3> Path = [];
         public bool NoGround;
         public Vector3 FirstOffset;
+        public List<(Vector3 From,Vector3 To)> Requests=[];
+        public bool BadShift;
         public UseResult TryUse(Action beforeUse) { Uses++; if (Result==UseResult.Sent) beforeUse(); return Result; }
         public Vector3? Project(Vector3 p) => NoGround ? null : p;
-        public Task<List<Vector3>> Find(Vector3 from,Vector3 to,CancellationToken token) =>
-            Task.FromResult<List<Vector3>>(++Plans <= FailPlans ? [] : [Plans==1 ? to+FirstOffset : to]);
+        public Task<List<Vector3>> Find(Vector3 from,Vector3 to,CancellationToken token)
+        {
+            Requests.Add((from,to));
+            Plans++;
+            if (BadShift && Plans==5) return Task.FromResult<List<Vector3>>([from+Vector3.UnitX*30,to]);
+            if (BadShift && Plans==6) return Task.FromResult<List<Vector3>>([to+Vector3.UnitY*4]);
+            return Task.FromResult<List<Vector3>>(Plans<=FailPlans ? [from] : [Plans==1 ? to+FirstOffset : to]);
+        }
         public void Move(List<Vector3> path) { Moves++; Path=path; }
         public List<Vector3> Waypoints() => Path;
         public void Stop() => Path=[];
@@ -36,6 +44,44 @@ internal static class SurveyChecks
             nav.Tick(p,false,0);
             survey.Begin(p,0);
             return (survey,hunt,nav,sim);
+        }
+        foreach (var mode in new[]{"normal","detour","stop","lost","blocked","twice"})
+        {
+            var p=new Vector3(164.346f,710.591f,231.902f);
+            var (survey,hunt,nav,sim)=Setup(p);
+            sim.FailPlans=mode=="blocked" ? 12 : 4;
+            sim.BadShift=mode=="detour";
+            var moves=0;
+            var resumed=false;
+            for (long t=100;t<14000;t+=100)
+            {
+                nav.Tick(p,false,t);
+                survey.Tick(p,false,t);
+                if (sim.Uses==1 && hunt.Locator.Samples.Count==0)
+                    survey.Observe(new(p,new(Bearing.SE,RangeBand.VeryFar),t));
+                if (!sim.Busy) continue;
+                var end=sim.Path[^1];
+                if (Locator.Horizontal(end-p)>10)
+                {
+                    check(sim.Requests.Last().From==p && survey.Active,"Replan from actual position "+mode);
+                    check(sim.Requests.Take(4).All(r=>Vector3.Distance(r.To,end)>=10),"Skip previous rejected probes "+mode);
+                    resumed=true;
+                    break;
+                }
+                check(Locator.Horizontal(end-p)>=5 && sim.Uses==1 && hunt.Locator.Samples.Count==1,
+                    "Only short validated moves, no extra carrot "+mode);
+                if (mode=="stop") { survey.End(); break; }
+                if (mode=="lost") { hunt.Update(795,false,p); survey.Tick(p,false,t+1); break; }
+                moves++;
+                p=end;
+                if (mode=="twice" && moves==1) sim.FailPlans=sim.Plans+4;
+            }
+            check(sim.Requests.Count>=5 && Locator.Horizontal(sim.Requests[4].To-sim.Requests[4].From)<=10,
+                "After four incomplete plans switch to a nearby point "+mode);
+            if (mode is "lost" or "stop") check(!survey.Active && !nav.Active && !sim.Busy,"Cancel relocation "+mode);
+            else check(resumed && moves==(mode=="blocked" ? 0 : mode=="twice" ? 2 : 1),"Continue survey "+mode);
+            if (mode=="detour") check(sim.Plans==8 && sim.Moves==2,"Reject long detour and wrong floor");
+            survey.End();
         }
         IcePocketChecks(check);
         int completed = 0, max = 0, uses = 0;
@@ -93,7 +139,7 @@ internal static class SurveyChecks
             if(test=="north") { hunt.Update(795,false,start); hunt.Update(795,true,-start); }
             if(test=="busy") sim.Path=[start];
             if(test=="unreachable") sim.NoGround=true;
-            if(test=="partial") sim.FailPlans=10;
+            if(test=="partial") sim.FailPlans=int.MaxValue;
             if(test=="cooldown") sim.Result=UseResult.Wait;
             if(test=="rejected") sim.Result=UseResult.Rejected;
             for(long t=100;t<=35000;t+=100)
@@ -114,7 +160,7 @@ internal static class SurveyChecks
             }
             check(!survey.Active && !nav.Active,"Halted on "+test);
             if (test=="timeout" || test=="rejected") check(sim.Uses==(test=="timeout"?3:2),"Bounded retries");
-            if (test=="partial") check(sim.Plans==4,"Alternate routes capped");
+            if (test=="partial") check(sim.Plans is >12 and <=56 && sim.Moves==0,"Bound retries if all routes fail");
             if (test=="cancelRoute") check(sim.Moves==1 && !sim.Busy && sim.Uses==1,"Movement cancelled");
             if (test is "moving" or "stop" or "north" or "locked" or "disconnect" or "lost" or "busy")
                 check(sim.Uses==0 && sim.Moves==0,"No action "+test);
