@@ -60,6 +60,15 @@ public sealed unsafe partial class Plugin
         Check(e.Details.Contains("微笑") && e.Details.Contains("灰色") && e.Details.Contains("月桂叶")
             && e.Details.Contains("行礼") && e.Details.Contains("风化短剑") && e.Details.Contains("苍白灰") && !e.Details.Contains("未解析") && e.Items.Length == 1, "国服铭牌、肖像、装备和染剂名称");
         Check(!party.Details.Contains("铭牌底色") && party.Details.Contains("未读取"),"缺失边框不推测");
+        FFXIVClientStructs.FFXIV.Component.GUI.AtkImageNode layer = default;
+        var none = ReadLayer(&layer,[]);
+        var empty = p.Describe("甲",0,"最优队员",gear,pose,none,none,null);
+        Check(none==1 && empty.Details.Contains("相框　无  #1") && empty.Details.Contains("贴饰　无  #1")
+            && p.Condition("相框",1)==1 && p.Condition("贴饰",1)==1,"隐藏图层对应国服无需解锁的无选项");
+        layer.AtkResNode.NodeFlags |= FFXIVClientStructs.FFXIV.Component.GUI.NodeFlags.Visible;
+        Check(ReadLayer(null,[])==null && ReadLayer(&layer,[])==null,"缺少节点和可见但未加载的图层仍为未知");
+        var mixed = p.Describe("乙",0,"小队",gear,pose,none,2,null);
+        Check(mixed.Details.Contains("相框　无  #1") && mixed.Details.Contains("贴饰　月桂叶"),"小队相框与贴饰分别判断");
         var sample = p.Describe("示例",0,"铭牌",gear,new ExportedPortraitData { BannerTimeline=92,Expression=19,BannerBg=160 },
             73,69,new Plate(77,0,0,[354,336,337,338],false));
         Check(sample.Rows.Count(x=>x.Title!=null)==13 && sample.Rows.Single(x=>x.Title=="肖像外框").Id==336 &&

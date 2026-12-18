@@ -22,17 +22,21 @@ public sealed unsafe partial class Plugin
 
     private static AtkTexture* TextureOf(AtkImageNode* node)
     {
-        if (node == null || !node->IsVisible() || node->PartsList == null ||
+        if (node == null || node->PartsList == null ||
             node->PartsList->Parts == null || node->PartId >= node->PartsList->PartCount) return null;
         var asset = node->PartsList->Parts[node->PartId].UldAsset;
         return asset == null ? null : &asset->AtkTexture;
     }
 
-    private static uint Icon(AtkImageNode* image)
+    private static ushort? ReadLayer(AtkImageNode* image, IEnumerable<(uint Row,int Image)> rows)
     {
+        if (image == null) return null;
+        // Only inspect layers on a uniquely matched, visible portrait.
+        // Both CN editor lists use row 1 for 无. A visible but unloaded texture is unknown.
+        if ((image->AtkResNode.NodeFlags & NodeFlags.Visible) == 0) return 1;
         var t = TextureOf(image);
         return t != null && t->TextureType == TextureType.Resource && t->Resource != null
-            ? t->Resource->IconId : 0;
+            ? Unique(rows,t->Resource->IconId) : null;
     }
 
     private static void FindPortrait(AtkUldManager* manager, Texture* target, int depth,
@@ -52,6 +56,7 @@ public sealed unsafe partial class Plugin
                 continue;
             }
             var portrait = (AtkComponentPortrait*)component;
+            if (portrait->CharacterImageNode == null || !portrait->CharacterImageNode->IsVisible()) continue;
             var t = TextureOf(portrait->CharacterImageNode);
             if (t == null || t->TextureType != TextureType.KernelTexture || t->KernelTexture != target) continue;
             match = match == 0 || match == (nint)portrait ? (nint)portrait : -1;
@@ -70,9 +75,7 @@ public sealed unsafe partial class Plugin
         FindPortrait(&addon->UldManager,target,0,ref budget,ref found);
         if (found is 0 or -1 || budget < 0) return default;
         var portrait = (AtkComponentPortrait*)found;
-        var frame = Icon(portrait->FrameImageNode);
-        var accent = Icon(portrait->AccentImageNode);
-        return (Unique(data.GetSheet<BannerFrame>().Select(x=>(x.RowId,x.Image)),frame),
-                Unique(data.GetSheet<BannerDecoration>().Select(x=>(x.RowId,x.Image)),accent));
+        return (ReadLayer(portrait->FrameImageNode,data.GetSheet<BannerFrame>().Select(x=>(x.RowId,x.Image))),
+                ReadLayer(portrait->AccentImageNode,data.GetSheet<BannerDecoration>().Select(x=>(x.RowId,x.Image))));
     }
 }

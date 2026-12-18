@@ -2,7 +2,7 @@
   "Author": "moki-kii",
   "Name": "铭牌拾影",
   "InternalName": "PlateAlbum",
-  "AssemblyVersion": "1.6.3.0",
+  "AssemblyVersion": "1.6.4.0",
   "DalamudApiLevel": 15,
   "ApplicableVersion": "any",
   "Punchline": "按本次游戏记录铭牌与小队肖像，查看搭配并在自己的编辑器中试用。",
