@@ -263,20 +263,20 @@
     "Author": "moki-kii",
     "Name": "优雷卡元灵雷达",
     "InternalName": "EurekaFairy",
-    "AssemblyVersion": "1.0.0.0",
+    "AssemblyVersion": "1.1.0.0",
     "DalamudApiLevel": 15,
     "ApplicableVersion": "any",
     "Punchline": "自动记录优雷卡四岛附近的元灵，按频道分享地图链接。",
-    "Description": "/yl 打开面板，选择频道、查看历史或发送指定位置。/yl send 分享本次进岛发现的元灵，优先当前可见。发送会替换地图旗标。",
+    "Description": "新发现的元灵自动用 /e 提醒自己。/yl 选择频道、查图或删除点位。/yl send 逐条分享本次进岛记录，喊话和呼喊间隔 2.1 秒。发送会替换地图旗标。",
     "Tags": [
       "优雷卡",
       "元灵",
       "ULK"
     ],
     "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/EurekaFairy",
-    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50485699038.1/EurekaFairy-1.0.0.0.zip",
-    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50485699038.1/EurekaFairy-1.0.0.0.zip",
-    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50485699038.1/EurekaFairy-1.0.0.0.zip",
-    "LastUpdate": "1797682279"
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50501539085.1/EurekaFairy-1.1.0.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50501539085.1/EurekaFairy-1.1.0.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50501539085.1/EurekaFairy-1.1.0.0.zip",
+    "LastUpdate": "1797692117"
   }
 ]
