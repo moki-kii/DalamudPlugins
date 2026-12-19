@@ -215,7 +215,9 @@ internal sealed class CombatWatch(FsdApplication app, Configuration cfg, YAxisAd
         if (useGcd && !probe.Pending && (pending || probe.LastStart != previousStart))
             policy.NewEpisode();
         var step = probe.Pending ? WatchStep.None :
-            policy.Sample(now, valid, useGcd ? probe.LastStart : obs.HitAt, recover);
+            policy.Sample(now, valid, useGcd ? probe.LastStart : obs.HitAt, recover,
+                useGcd && cfg.Mode == CombatMode.BuiltIn && embedded.Corrected &&
+                probe.SawCooldown && elapsed == null && target?.TargetObjectId == player.GameObjectId);
         string metric = useGcd ? "GCD" : "伤害技能";
         if (step == WatchStep.Refocus && target != null)
         {
@@ -228,7 +230,7 @@ internal sealed class CombatWatch(FsdApplication app, Configuration cfg, YAxisAd
             result = Restart(out bool confirmed);
             if (useGcd && confirmed) probe.Arm(now, valid);
         }
-        if (useGcd && recover && target != null && probe.ShouldTry(now, valid))
+        if (useGcd && recover && target != null && probe.ShouldTry(now, valid, policy.PersistentMismatch))
         {
             result = TryBasicGcd(now, target, valid);
             if (probe.Pending) policy.Clear();
@@ -274,7 +276,7 @@ internal sealed class CombatWatch(FsdApplication app, Configuration cfg, YAxisAd
             lastIncomingFromTarget = received && target != null && incoming.Source == target.EntityId,
             targetAttackingSelf = target?.TargetObjectId == player.GameObjectId,
             incomingAgeMs = incoming.At == 0 ? -1 : Math.Max(0, now - incoming.At),
-            lastDispatchAccepted = embedded.Accepted, metric, gcdIndex = WatchPolicy.GcdRecastIndex, probeState = probe.State.ToString(), gcdElapsed = elapsed, gcdObserved = useGcd && probe.SawCooldown,
+            lastDispatchAccepted = embedded.Accepted, metric, policy.PersistentMismatch, gcdIndex = WatchPolicy.GcdRecastIndex, probeState = probe.State.ToString(), gcdElapsed = elapsed, gcdObserved = useGcd && probe.SawCooldown,
             attemptedSkill = attempt.Skill, requestAgeMs = attempt.At == 0 ? -1 : now - attempt.At,
             attempt.Blocked, attempt.Accepted,
             at = DateTimeOffset.Now, floor, dungeon = s.DungeonId, job = player.ClassJob.RowId,
@@ -361,7 +363,7 @@ internal sealed class CombatWatch(FsdApplication app, Configuration cfg, YAxisAd
         ImGui.EndDisabled();
         ImGui.EndDisabled();
         ImGui.TextWrapped("外部模式未勾选时重启到 Manual，由 FSD 选敌。无法自动识别原模式，请按 RSR 设置选择。Auto 可能切换目标。");
-        ImGui.TextWrapped("同一目标连续停手 15 秒时重新选中，25 秒时尝试重启已开启的循环。");
+        ImGui.TextWrapped("通常停手 15 秒重新选中、25 秒重启。内置补技开启且冷却持续矛盾时，提前至约 10 秒和 15 秒。");
         ImGui.Separator();
         ImGui.TextWrapped(status);
         ImGui.TextWrapped("最近事件：" + lastEvent);

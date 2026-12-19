@@ -1,4 +1,5 @@
 using DeepHoard;
+using RotationSolver;
 using Gameplay.Dalamud.Encounter;
 using static DeepHoard.WatchStep;
 
@@ -26,6 +27,44 @@ foreach (ulong type in new ulong[]{3,5,6})
 if (IncomingDamage.Amount(4UL | (42UL << 48)) != 0 || IncomingDamage.Amount(3) != 0)
     throw new Exception("heals or zero damage counted");
 Console.WriteLine("OK incoming normal, block, parry, extended damage, source flag, heals and zero");
+
+// 11:35:27–44, MCH after Blazing Shot. Inactive slot with stale skill estimate.
+if (GcdClock.Slot != WatchPolicy.GcdRecastIndex ||
+    GcdClock.Resolve(GcdClock.Read(false, 1.5f, 0), 1.5f) != 0 ||
+    GcdClock.Resolve(GcdClock.Read(true, 1.5f, 0), 0) != 1.5f ||
+    GcdClock.Resolve(GcdClock.Read(true, 1.5f, 1.25f), 1.5f) != 0.25f ||
+    GcdClock.Resolve(GcdClock.Read(true, 2.5f, 1), 0) <= 0.375f)
+    throw new Exception("native recast priority");
+Console.WriteLine("OK stale 1.5s MCH estimate, active cooldown, next cycle and queue window");
+foreach (var invalid in new float?[]{null, GcdClock.Read(true, 0, 0),
+         GcdClock.Read(true, float.NaN, 1), GcdClock.Read(true, 2, -1), GcdClock.Read(true, 2, float.PositiveInfinity)})
+    if (GcdClock.Resolve(invalid, 1.5f) != 1.5f) throw new Exception("invalid native data");
+Console.WriteLine("OK invalid or missing clock falls back to original estimate");
+foreach (var scenario in new[]{"persistent","transient","recovered","blocked"})
+{
+    var policy = new WatchPolicy();
+    var probe = new GcdProbe();
+    int restarted = -1, attempted = -1;
+    for (int ms=0; ms<=31000; ms+=250)
+    {
+        long now = ms+100000;
+        bool allow = scenario != "blocked";
+        float? elapsed = ms < 1500 || (scenario == "recovered" && ms == 12000) ? 0f : null;
+        probe.Observe(now,1,elapsed,allow);
+        bool mismatch = elapsed == null && (scenario != "transient" || ms < 4250);
+        var step = policy.Sample(now,1,probe.LastStart,allow,mismatch);
+        if (step == Restart) { restarted = ms; probe.Arm(now,1); }
+        if (probe.ShouldTry(now,1,policy.PersistentMismatch))
+        {
+            attempted = ms;
+            probe.MarkAttempt(now);
+        }
+    }
+    var expected = scenario switch { "persistent" => (15250,20250), "transient" => (25000,30000),
+        "recovered" => (27250,-1), _ => (-1,-1) };
+    if ((restarted,attempted)!=expected) throw new Exception($"{scenario} {restarted} {attempted}");
+}
+Console.WriteLine("OK early recovery only for persistent mismatch, normal timing and suppression");
 
 void Check(string name, Func<int, (ulong id,long skill,bool recover)> frame, params WatchStep[] expected)
 {

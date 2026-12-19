@@ -36,6 +36,8 @@ internal sealed class WatchPolicy
 
     private long start, last, lastHit, nextRetry, refocused;
     private ulong enemy;
+    private long? mismatchSince;
+    public bool PersistentMismatch { get; private set; }
     private int stage;
     public int Seconds { get; private set; }
     public void NewEpisode()
@@ -47,11 +49,13 @@ internal sealed class WatchPolicy
     public void Clear()
     {
         enemy = 0;
+        mismatchSince = null;
+        PersistentMismatch = false;
         stage = Seconds = 0;
     }
 
     // Never count a long framework suspension or time spent on another target.
-    public WatchStep Sample(long now, ulong id, long hit, bool canAct)
+    public WatchStep Sample(long now, ulong id, long hit, bool canAct, bool mismatch = false)
     {
         if (id == 0 || enemy != id || now - last > 2000 || hit != lastHit)
         {
@@ -63,15 +67,18 @@ internal sealed class WatchPolicy
             return resumed ? WatchStep.OutputSeen : WatchStep.None;
         }
         last = now;
+        if (canAct && mismatch) mismatchSince ??= now;
+        else mismatchSince = null;
+        PersistentMismatch = mismatchSince is long since && now - since >= 3000;
         Seconds = (int)((now - start) / 1000);
         if (Seconds >= 10 && stage == 0) { stage = 1; return WatchStep.Suspect; }
-        if (Seconds >= 15 && stage == 1 && canAct && now >= nextRetry)
+        if (Seconds >= (PersistentMismatch ? 10 : 15) && stage == 1 && canAct && now >= nextRetry)
         {
             refocused = now;
             stage = 2;
             return WatchStep.Refocus;
         }
-        if (Seconds >= 25 && now - refocused >= 5000 && stage == 2 && canAct && now >= nextRetry)
+        if (Seconds >= (PersistentMismatch ? 15 : 25) && now - refocused >= 5000 && stage == 2 && canAct && now >= nextRetry)
         {
             stage = 3;
             nextRetry = now + 90000;
@@ -185,9 +192,9 @@ internal sealed class GcdProbe
         return "完全卡死：补技后 15 秒无后续 GCD，暂停恢复";
     }
 
-    public bool ShouldTry(long now, ulong target) =>
+    public bool ShouldTry(long now, ulong target, bool persistentMismatch = false) =>
         !Pending && SawCooldown && armedTarget != 0 && armedTarget == target &&
-        now - armedAt is >= 5000 and <= 15000 && now - LastStart >= 30000 &&
+        now - armedAt is >= 5000 and <= 15000 && now - LastStart >= (persistentMismatch ? 20000 : 30000) &&
         previousElapsed == null && lastSample == now;
 
     public void MarkAttempt(long now)

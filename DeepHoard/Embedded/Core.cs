@@ -39,6 +39,10 @@ public sealed class RotationCore : IDisposable
     }
 
     public uint Candidate { get; private set; }
+    [ThreadStatic] internal static float? DecisionRemaining;
+    public float? NativeGcd { get; private set; }
+    public float? EstimatedGcd { get; private set; }
+    public bool Corrected => NativeGcd == 0 && EstimatedGcd > Ahead;
     public float Remaining { get; private set; }
     public float Ahead { get; private set; }
     public uint NextGcd => ActionUpdater.NextGCDAction?.AdjustedID ?? 0;
@@ -74,8 +78,17 @@ public sealed class RotationCore : IDisposable
         DataCenter.CurrentRotation = null;
     }
 
+    private static unsafe float? ReadSharedClock()
+    {
+        var manager = FFXIVClientStructs.FFXIV.Client.Game.ActionManager.Instance();
+        if (manager == null) return null;
+        var recast = manager->GetRecastGroupDetail(GcdClock.Slot);
+        return recast == null ? null : GcdClock.Read(recast->IsActive, recast->Total, recast->Elapsed);
+    }
+
     public (uint Action, ulong Target) Decide(ulong target)
     {
+        NativeGcd = EstimatedGcd = null;
         Candidate = 0;
         Remaining = Ahead = 0;
         Reason = "核心不可用或目标已切换";
@@ -86,6 +99,17 @@ public sealed class RotationCore : IDisposable
             Watcher.ObserveSelf();
             observing = true;
         }
+        NativeGcd = ReadSharedClock();
+        float estimate = DataCenter.EstimatedGcdRemaining;
+        EstimatedGcd = float.IsFinite(estimate) ? estimate : null;
+        var previous = DecisionRemaining;
+        DecisionRemaining = GcdClock.Resolve(NativeGcd, estimate);
+        try { return DecideWithClock(target); }
+        finally { DecisionRemaining = previous; }
+    }
+
+    private (uint Action, ulong Target) DecideWithClock(ulong target)
+    {
         DataCenter.State = DataCenter.IsManual = true;
         ActionUpdater.UpdateCombatInfo();
         RotationUpdater.UpdateRotation();

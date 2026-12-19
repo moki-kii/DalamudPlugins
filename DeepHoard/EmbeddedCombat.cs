@@ -35,6 +35,9 @@ internal sealed class EmbeddedCombat(FsdApplication app, Configuration cfg, IDal
     private uint? actionStatus;
     private float? remaining, ahead, animationLock;
     private long lastDecision;
+    private float? nativeGcd, estimatedGcd;
+    private int correctedFrames;
+    public bool Corrected => Active && core?.Corrected == true;
 
     private void Record(string why)
     {
@@ -60,12 +63,15 @@ internal sealed class EmbeddedCombat(FsdApplication app, Configuration cfg, IDal
         actionStatus = null;
         remaining = ahead = animationLock = null;
         lastDecision = 0;
+        nativeGcd = estimatedGcd = null;
+        correctedFrames = 0;
     }
 
     public object TakeTrace(long now)
     {
         var trace = new {
             reason, candidate, actionStatus, queued, animationLock, remaining, ahead,
+            estimatedGcd, nativeGcd, correctedFrames,
             decisionAgeMs = lastDecision == 0 ? -1 : now - lastDecision,
             lastRejected, lastRejectedSkill, lastRejectedStatus,
             counts = new Dictionary<string, int>(reasons)
@@ -74,6 +80,7 @@ internal sealed class EmbeddedCombat(FsdApplication app, Configuration cfg, IDal
         lastRejected = "";
         lastRejectedSkill = 0;
         lastRejectedStatus = null;
+        correctedFrames = 0;
         return trace;
     }
 
@@ -149,6 +156,9 @@ internal sealed class EmbeddedCombat(FsdApplication app, Configuration cfg, IDal
                 lastDecision = now;
                 candidate = core.Candidate;
                 remaining = core.Remaining;
+                estimatedGcd = core.EstimatedGcd;
+                nativeGcd = core.NativeGcd;
+                if (core.Corrected) correctedFrames++;
                 ahead = core.Ahead;
                 actionStatus = null;
                 ReadManager();

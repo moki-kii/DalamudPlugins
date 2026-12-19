@@ -24,6 +24,11 @@ patch("RotationSolver.csproj", "<Description>", """<AssemblyName>DeepHoard.Rotat
         <Description>""")
 # No independent host, windows, slash commands, IPC exports or config writes.
 shutil.copyfile(here / "Core.cs", project / "RotationSolverPlugin.cs")
+shutil.copyfile(here / "GcdClock.cs", project / "GcdClock.cs")
+patch("Engine/State/DataCenter.JobAndGcd.cs",
+      "public static float DefaultGCDRemain => Math.Max(0f, DefaultGCDTotal - DefaultGCDElapsed);",
+      """internal static float EstimatedGcdRemaining => Math.Max(0f, DefaultGCDTotal - DefaultGCDElapsed);
+    public static float DefaultGCDRemain => global::RotationSolver.RotationCore.DecisionRemaining ?? EstimatedGcdRemaining;""")
 patch("Updaters/ActionUpdater.cs", 'EzIPC.Init(typeof(ActionUpdater), "RotationSolverReborn.ActionUpdater")', '[]')
 patch("Configuration/Configs.cs", "public void Save()", "public void Save() { }\n\tprivate void StandaloneSaveDisabled()")
 patch("Updaters/RotationUpdater.cs", "UpdateDutyRotation();", "// Duty logic belongs to FSD.")
