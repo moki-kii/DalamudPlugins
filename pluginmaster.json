@@ -85,16 +85,16 @@
     "InternalName": "ScoutBA",
     "Name": "兵武塔工兵助手",
     "Author": "moki-kii",
-    "AssemblyVersion": "1.6.8.0",
+    "AssemblyVersion": "1.6.9.0",
     "DalamudApiLevel": 15,
     "ApplicableVersion": "any",
     "Punchline": "地面候选雷点、文理探景记录与兵武小怪感知范围。",
     "Description": "进入兵武塔自动绘制并扫描一查宝箱。/scoutba 打开设置，/scoutba practice 进入塔外练习。",
     "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/ScoutBA",
-    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50039752905.1/ScoutBA-1.6.8.0.zip",
-    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50039752905.1/ScoutBA-1.6.8.0.zip",
-    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50039752905.1/ScoutBA-1.6.8.0.zip",
-    "LastUpdate": "1797506098"
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50461405079.1/ScoutBA-1.6.9.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50461405079.1/ScoutBA-1.6.9.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50461405079.1/ScoutBA-1.6.9.0.zip",
+    "LastUpdate": "1797666336"
   },
   {
     "Author": "moki-kii",
