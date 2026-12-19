@@ -19,6 +19,7 @@ public class Settings : IPluginConfiguration
     public bool Enabled = true, Mobs = true, Markers = true, Range = true, Outer = true, Auto = true;
     public bool RouteTags=true;
     public bool ChestScan=true;
+    public bool HideRevealedMines=false;
     public bool Profiles=true, Borders=true, Guides=true, RoomBorders=false;
     public float Distance = 15, Angle = 90, Other = 15;
 }
@@ -37,6 +38,7 @@ public sealed partial class Plugin : IDalamudPlugin
     readonly Settings cfg;
     readonly Survey survey = new();
     readonly GuidePlan guidePlan=new();
+    readonly RevealDisplay reveals=new();
     readonly Dictionary<Site,Vector3> observed=[];
     readonly Dictionary<string,Vector3> extraSingles=[];
     readonly Queue<(long Time, Vector3 Pos)> trail = new();
@@ -101,6 +103,7 @@ public sealed partial class Plugin : IDalamudPlugin
     {
         ClearChests();
         observed.Clear(); extraSingles.Clear();
+        reveals.Reset();
         survey.Reset();
         events.Reset();
         trail.Clear();
@@ -203,19 +206,27 @@ public sealed partial class Plugin : IDalamudPlugin
         while (trail.TryPeek(out var item) && now-item.Time > 450) trail.Dequeue();
         trail.Enqueue((now,p));
         PlayerRings(p);
-        if (cfg.Markers || cfg.Guides)
+        // Portal notifications remain active even with ground overlays disabled.
         {
             foreach(var obj in objects)
             {
                 if(obj.BaseId is not (2009728 or 2009729 or 2009730) && obj is not IBattleNpc {NameId:7958}) continue;
                 var pos=obj.Position;
                 var site=survey.Match(pos);
-                if(site!=null) observed[site]=pos;
+                bool live=obj is not IBattleNpc {IsDead:true};
+                if(site!=null){
+                    observed[site]=pos;
+                    if(live)reveals.See(site,now);
+                }
                 else if(obj.BaseId==2009730 && Math.Abs(pos.Y-p.Y)<6 && Survey.Distance(pos,p)<55){
                     var zone=Points.Zones.FirstOrDefault(z=>z.Contains(pos));
                     if(zone?.Key is "OctagonRoomFromRaiden" or "OctagonRoomToRoomGroup2" or "CircularPlatform"){
-                        if(zone.Key!="CircularPlatform"){extraSingles[zone.Key]=pos;continue;}
-                        if(!cfg.Markers)continue;
+                        if(zone.Key!="CircularPlatform"){
+                            extraSingles[zone.Key]=pos;
+                            if(live)reveals.SeeExtra(zone.Key,now);
+                            continue;
+                        }
+                        if(!live || !cfg.Markers || cfg.HideRevealedMines)continue;
                         Arc(pos,3,0,MathF.Tau,0xffffffff,true);
                         Arc(pos,8,0,MathF.Tau,0xff4343ff,false,72,true);
                     }
@@ -225,8 +236,8 @@ public sealed partial class Plugin : IDalamudPlugin
         }
         if(cfg.Markers)
         {
-            foreach(var pos in extraSingles.Values)
-                if(Math.Abs(pos.Y-p.Y)<6 && Survey.Distance(pos,p)<55){
+            foreach(var (key,pos) in extraSingles)
+                if(reveals.ShowExtra(key,now,cfg.HideRevealedMines) && Math.Abs(pos.Y-p.Y)<6 && Survey.Distance(pos,p)<55){
                     Arc(pos,3,0,MathF.Tau,0xffffffff,true);
                     Arc(pos,8,0,MathF.Tau,0xff4343ff,false,72,true);
                 }
@@ -237,6 +248,7 @@ public sealed partial class Plugin : IDalamudPlugin
                     Vector3.DistanceSquared(site.Position,p)>55*55) continue;
                 if(observed.TryGetValue(site,out var actual))
                 {
+                    if(!reveals.Show(site,now,cfg.HideRevealedMines))continue;
                     Arc(actual,site.Radius,0,MathF.Tau,0xffffffff,true);
                     if(site.Blast>0) Arc(actual,site.Blast,0,MathF.Tau,0xff4343ff,false,72,true);
                     continue;
@@ -312,6 +324,16 @@ public sealed partial class Plugin : IDalamudPlugin
                 }
             }
         }
+        if(reveals.ShowPortal(now))
+        {
+            var viewport=ImGui.GetMainViewport();
+            var size=ImGui.CalcTextSize(reveals.PortalText);
+            var at=viewport.Pos+new Vector2((viewport.Size.X-size.X)/2,viewport.Size.Y*.18f);
+            var dl=ImGui.GetForegroundDrawList();
+            var pad=new Vector2(16,8);
+            dl.AddRectFilled(at-pad,at+size+pad,0xe6342112,6f);
+            dl.AddText(at,0xffffed88,reveals.PortalText);
+        }
         if (!open && now < notice)
         {
             var at = ImGui.GetMainViewport().Pos + new Vector2(24,130);
@@ -383,6 +405,7 @@ public sealed partial class Plugin : IDalamudPlugin
                 ImGui.TextUnformatted(chestStatus);
             }
             save |= ImGui.Checkbox("候选点 · 红即死 / 黄易伤 / 蓝传送门",ref cfg.Markers);
+            save |= ImGui.Checkbox("隐藏已探出的雷和爆炸范围",ref cfg.HideRevealedMines);
             save |= ImGui.Checkbox("走廊、平台和宝箱点位编号",ref cfg.RouteTags);
             ImGui.TextUnformatted("触发圈 · 即死 5 m / 易伤 3 m    虚线 · 波及估计");
             save |= ImGui.Checkbox("青色内环 · 揭示 15 米",ref cfg.Range);

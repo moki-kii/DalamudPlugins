@@ -123,11 +123,37 @@ Check(Points.Spots.Single(a=>a.Key=="OctagonRoomToRoomGroup1").Tip=="宝箱三�
 Check(Points.All.Count(a=>a.Key=="OctagonRoomToRoomGroup1")==3,"three chest sites");
 Check(Points.Spots.Count(a=>a.Key=="WindRoom1" && a.Tip=="中心雷")==1,"wind center guide");
 var rooms=s.Sites.Where(a=>a.SecondRoom).GroupBy(a=>a.Key).ToArray();
+var display=new RevealDisplay();
+var mine=ById(62);
+var portal=ById(27);
+display.See(mine,100);
+Check(!display.ShowPortal(100)&&display.Show(mine,100,false)&&!display.Show(mine,100,true),"mine visibility");
+display.See(mine,500);
+Check(display.Show(mine,1099,false)&&!display.Show(mine,1100,false),"spent marker expires");
+display.SeeExtra("platform",500);
+Check(!display.ShowExtra("platform",501,true)&&display.ShowExtra("platform",501,false)&&!display.ShowExtra("platform",1100,false),"extra mine expiry");
+display.See(portal,1000);
+display.See(portal,5000);
+Check(display.ShowPortal(10999)&&!display.ShowPortal(11000)&&display.PortalText.Contains("火房")&&display.Show(portal,11000,true),"portal once, independent of mine setting");
+display.Reset();
+Check(!display.ShowPortal(1001)&&!display.Show(portal,1001,false),"clear portal");
+foreach(var doorSite in Points.All.Where(a=>a.Kind==Kind.Portal))
+    Check(s.Match(doorSite.Position+Vector3.UnitX*.4f)==doorSite,"portal match");
+Console.WriteLine("Revealed mine expiry, hiding and portal banner passed.");
 Check(rooms.Length==6,"six second rooms");
 foreach(var room in rooms){
     var entry=Points.Spots.Single(a=>a.Key==room.Key).Position;
     var ids=Enumerable.Range(0,s.Sites.Length).Where(i=>s.Sites[i].Key==room.Key).ToArray();
     var close=ids.Single(i=>Survey.Distance(s.Sites[i].Position,entry)<=15);
+    var outward=Vector3.Normalize(entry-s.Sites[close].Position);
+    var outside=s.Sites[close].Position+outward*16;
+    var offGuide=entry+Vector3.UnitX*2;
+    s.Reset();
+    s.Scan(Result.Nearby,offGuide,[outside]);
+    Check(!s.Pending(close)&&ids.Count(s.Pending)==3,room.Key+" moving off guide");
+    s.Undo();
+    s.Scan(Result.Nearby,outside,[offGuide]);
+    Check(s.Pending(close),room.Key+" protect outside 15m");
     s.Reset();
     s.Scan(SurveyEvents.FromLog(9104),entry,[]);
     Check(!s.Pending(close)&&ids.Count(s.Pending)==3,room.Key+" nearby at entry");

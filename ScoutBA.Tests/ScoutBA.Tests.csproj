@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../ScoutBA/RevealDisplay.cs" />
     <Compile Include="../ScoutBA/TowerRun.cs" />
     <Compile Include="../ScoutBA/GuidePlan.cs" />
     <Compile Include="../ScoutBA/Survey.cs;../ScoutBA/Points.cs;../ScoutBA/PracticeField.cs;../ScoutBA/ChestTracker.cs" />

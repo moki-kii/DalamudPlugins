@@ -55,7 +55,7 @@ internal sealed class Survey(Site[]? sites=null)
         // Only the four separated sites in each second room use the wider tolerance.
         foreach(var site in Sites)
             if(Math.Abs(site.Position.Y-pos.Y)<3 &&
-                Distance(site.Position,pos)<(site.SecondRoom?1.5f:.1f))return site;
+                Distance(site.Position,pos)<(site.SecondRoom || site.Kind==Kind.Portal?1.5f:.1f))return site;
         return null;
     }
     readonly HashSet<int> hidden = [];
@@ -86,7 +86,9 @@ internal sealed class Survey(Site[]? sites=null)
             var a=Sites[i];
             bool Inside(Vector3 p,float r)=>Math.Abs(p.Y-a.Position.Y)<=5 && Distance(a.Position,p)<=r;
             if(result==Result.Found && samples.Any(p=>Inside(p,Reveal)))revealed.Add(i);
-            if(samples.All(p=>Inside(p,result==Result.Empty?Detect:Reveal)))
+            float radius=result==Result.Empty?Detect:Reveal;
+            // A moving player can just have crossed the 15 m line in a second room.
+            if(a.SecondRoom ? Inside(position,radius) : samples.All(p=>Inside(p,radius)))
             {
                 changed.Add(i);
                 if(result==Result.Nearby && a.Group==0)
