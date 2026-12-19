@@ -8,5 +8,6 @@
   <ItemGroup>
     <Compile Include="..\PyrosBunny\Core\*.cs" Link="Core\%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\PyrosBunny\Data\pyros-south.json" LogicalName="pyros-south.json" />
+    <EmbeddedResource Include="..\PyrosBunny\Data\pyros-north.json" LogicalName="pyros-north.json" />
   </ItemGroup>
 </Project>

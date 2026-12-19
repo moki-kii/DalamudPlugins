@@ -32,7 +32,7 @@ internal sealed class BunnyDefense(Navigation nav, ICoffers game, IFateBattle ba
     {
         origin??=player;
         // Do not chase a mob away from the reward area or take over a manual route.
-        if (!FateLoop.NearEvent(origin.Value) || Vector3.DistanceSquared(origin.Value,player)>MaxDistanceSquared ||
+        if (!FateLoop.NearEvent(origin.Value,nav.North) || Vector3.DistanceSquared(origin.Value,player)>MaxDistanceSquared ||
             nav.Active && !nav.Defending)
         {
             Release();

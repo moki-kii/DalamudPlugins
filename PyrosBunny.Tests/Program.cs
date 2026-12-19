@@ -118,6 +118,9 @@ Check(new AreaShape(2,25,5).Defense(default,default).Hits==1 &&
 NavigationChecks.Run(Check);
 SurveyChecks.Run(Check, Simulate);
 RoundChecks.Run(Check, Simulate);
+GuardChecks.Run(Check,Simulate);
+TransitChecks.Run(Check,Simulate);
+DualChecks.Run(Check);
 TriggerChecks.Run(Check);
 NinthChecks.Run(Check);
 SnowbankChecks.Run(Check);
@@ -158,4 +161,7 @@ SamChecks.Run(Check);
 MixerChecks.Run(Check);
 LogosChecks.Run(Check);
 AfterChestChecks.Run(Check);
+NorthChecks.Run(Check);
+EscapeChecks.Run(Check);
+SenseChecks.Run(Check);
 Console.WriteLine($"PASS: {assertions} checks, 32 texts, {unique}/30 scripted targets, 3000 jittered sequences, navigation.");

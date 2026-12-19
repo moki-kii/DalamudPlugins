@@ -28,9 +28,18 @@ internal interface IFateBattle
 
 internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBattle battle, Func<bool>? scatter=null, Func<bool>? spread=null, Func<bool>? dismountAtHome=null, Func<int>? delaySeconds=null, SouthTiming? clock=null, Random? searchRandom=null)
 {
+    public IWestGate? Gate { get; set; }
+    public Func<bool>? UseWarp { get; set; }
+    public INavmesh? WarpMesh { get; set; }
+    public SouthTiming? Clock { get; set; } = clock;
     public bool Enabled { get; private set; }
+    public bool Warping(long now) => approachWarp.Warping(now);
+    public bool Idle(long now) => Enabled && !approaching && !fighting && !recovering &&
+        !battle.Running && !approachWarp.Active && now >= returnAfter;
     public string Status { get; private set; } = "";
-    private readonly FatePosition spacing=new(Random.Shared);
+    private readonly FatePosition spacing=new(Random.Shared,hunt);
+    private readonly ShardWarper approachWarp=new();
+    private bool triedApproachWarp;
     private enum ApproachKind { EnterEvent, Search, FiringPosition, InwardDetour }
     private ApproachKind approachKind;
     private ulong focus;
@@ -50,21 +59,36 @@ internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBa
     public void Start(Vector3 player)
     {
         if (Enabled) return;
-        if (hunt.State is HuntState.Outside or HuntState.North)
-        { Status="请进入涌火之地，持有北兔时无法开始南兔循环。"; return; }
-        approaching=hunt.State==HuntState.Waiting && !NearEvent(player);
+        if (hunt.State==HuntState.Outside || hunt.WrongRegion)
+        { Status="请进入涌火之地，持有另一区域的兔子时无法开始循环。"; return; }
+        approaching=hunt.State==HuntState.Waiting && !NearEvent(player,hunt.North);
         inbound=null;
+        approachWarp.Reset();
+        triedApproachWarp=false;
         Enabled=true;
         nextAction=nextPath=returnAfter=0;
         Status=approaching ? "准备前往南兔 FATE。" : "已开启本次南兔循环。";
     }
 
     // EventRange 7669653 is a cylinder. Sloped terrain must not shrink its horizontal radius.
-    internal static bool NearEvent(Vector3 p)=>FateBoundary.Inside(p,FateBoundary.Event);
+    internal static bool NearEvent(Vector3 p,bool north=false)=>FateBoundary.Inside(p,FateBoundary.Event,north);
+
+    private void AdvanceApproachWarp(Vector3 player, long now, bool inCombat)
+    {
+        var result = approachWarp.Tick(player, nav, WarpMesh!, game, Gate!, UseWarp?.Invoke() == true, now, inCombat);
+        Status = approachWarp.Status;
+        if (result == WarpResult.Working) return;
+        triedApproachWarp = true;
+        inbound = null;
+        if (result == WarpResult.Reached)
+            Status = $"已传送至{NorthRoutePlan.ShardName(approachWarp.To)}，准备前往{(hunt.North ? "北兔" : "南兔")}。";
+    }
 
     private void Release()
     {
-        if (nav.Fighting || returning && nav.Active) nav.Stop("");
+        if (nav.Fighting || returning && nav.Active || approachWarp.Active && nav.HeadingToShard)
+            nav.Stop("");
+        approachWarp.Reset();
         returning=false;
         ReleaseTarget();
     }
@@ -95,12 +119,24 @@ internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBa
     public void Tick(Vector3 player, bool locked, bool inCombat, bool hunting, long now)
     {
         if (!Enabled) return;
-        if (locked || hunt.State is HuntState.Outside or HuntState.North)
+        if (approachWarp.Active && approachWarp.Sent)
+        {
+            if (hunt.State==HuntState.Outside || hunt.WrongRegion)
+            { Stop("角色或区域已改变，南兔循环已停止。"); return; }
+            AdvanceApproachWarp(player,now,inCombat);
+            return;
+        }
+        if (locked || hunt.State==HuntState.Outside || hunt.WrongRegion)
         { Stop("角色或区域已改变，南兔循环已停止。"); return; }
-        if (hunt.State==HuntState.South || hunting)
+        if (hunt.Guided || hunting)
         {
             LeaveEventCombat();
             Status=hunting ? "本轮寻宝中，返回后继续等待南兔。" : "已获得南兔，正在准备出发。";
+            return;
+        }
+        if (approachWarp.Active)
+        {
+            AdvanceApproachWarp(player,now,inCombat);
             return;
         }
         if (approaching)
@@ -109,11 +145,11 @@ internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBa
             {
                 if (nav.Active) return;
                 returning=false;
-                if (!NearEvent(player)) { Stop("前往南兔的路线已中断。"); return; }
+                if (!NearEvent(player,hunt.North)) { Stop("前往南兔的路线已中断。"); return; }
                 if (!inCombat && !battle.Running && Vector3.Distance(player,nav.Home)<=6)
                     MountRequest.ArriveHome(game,dismountAtHome);
             }
-            if (!NearEvent(player))
+            if (!NearEvent(player,hunt.North))
             {
                 Status="准备前往南兔，等待寻路就绪。";
                 if (!nav.CanAutoStart || game.Occupied) return;
@@ -125,6 +161,13 @@ internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBa
                 }
                 if (now-inboundSince>30000) { Stop("前往南兔时召唤坐骑超时。"); return; }
                 if (!inbound.Ready(now,inCombat)) { Status=inbound.Status; return; }
+                if (!triedApproachWarp && Gate!=null && WarpMesh!=null && UseWarp?.Invoke()==true &&
+                    NorthRoutePlan.ReturnWarp(player,false,hunt.North) is { } leg &&
+                    approachWarp.Start(leg.From,leg.To,player,nav,WarpMesh,now,hunt.North ? "跨区前往北兔" : "跨区前往南兔"))
+                {
+                    Status=approachWarp.Status;
+                    return;
+                }
                 nav.ReturnHome(player,now);
                 returning=nav.Active;
                 if (!returning) Stop("未能开始前往南兔。");
@@ -135,7 +178,7 @@ internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBa
         }
         // Waiting is free movement. Only recover an excursion during the fight
         // or a return already in progress when the event ended.
-        var outside=!NearEvent(player);
+        var outside=!NearEvent(player,hunt.North);
         if (recovering && !outside && !battle.Running)
         {
             Release();
@@ -143,7 +186,7 @@ internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBa
         }
         if (!recovering && (outside && (fighting || battle.Running) ||
             battle.Running && nav.Fighting && approachKind!=ApproachKind.EnterEvent &&
-            !FateBoundary.Inside(player,FateBoundary.Warning)))
+            !FateBoundary.Inside(player,FateBoundary.Warning,hunt.North)))
         {
             Release();
             recovering=true;
@@ -152,10 +195,10 @@ internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBa
         }
         if (recovering)
         {
-            if (!FateBoundary.Inside(player,FateBoundary.Normal))
+            if (!FateBoundary.Inside(player,FateBoundary.Normal,hunt.North))
             {
                 Status="接近或越过南兔边界，正在返回圈内。";
-                if (!game.Occupied) Approach(player,Hunt.SouthSpawn,now,ApproachKind.EnterEvent);
+                if (!game.Occupied) Approach(player,hunt.Center,now,ApproachKind.EnterEvent);
                 return;
             }
             Release();
@@ -190,7 +233,7 @@ internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBa
             searchRetry=0;
             nextDash=dashUntil=0;
             var delay=Math.Clamp(delaySeconds?.Invoke()??0,0,DelayLimit);
-            engageAt=(clock?.RecentStart(now)??now)+delay*1000L;
+            engageAt=(Clock?.RecentStart(now)??now)+delay*1000L;
             nextAction=nextPath=nextSync=now;
             dismounts=syncAttempts=0;
         }
@@ -216,8 +259,8 @@ internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBa
             if (sync==SyncState.Outside)
             {
                 Status="等待进入南兔 FATE 等级同步范围。";
-                if (!game.Occupied && !Navigation.Arrived(player,Hunt.SouthSpawn))
-                    Approach(player,Hunt.SouthSpawn,now,ApproachKind.EnterEvent);
+                if (!game.Occupied && !Navigation.Arrived(player,hunt.Center))
+                    Approach(player,hunt.Center,now,ApproachKind.EnterEvent);
                 return;
             }
             if (nav.Fighting) nav.Stop("");
@@ -330,8 +373,8 @@ internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBa
             Status=inReach ? "调整战斗站位，避开附近玩家。" : "接近南兔 FATE 目标。";
             if (nav.IsMoving) lastAttack=now;
             var point=destination.Value;
-            if (FateBoundary.Radius(point)>FateBoundary.Normal)
-                point=FateBoundary.Inward(foe.Position,range+foe.Radius);
+            if (FateBoundary.Radius(point,hunt.North)>FateBoundary.Normal)
+                point=FateBoundary.Inward(foe.Position,range+foe.Radius,hunt.North);
             Approach(player,point,now,ApproachKind.FiringPosition);
             SprintOnApproach(player,foe,now);
             return;
@@ -380,7 +423,7 @@ internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBa
             Status="正在向南兔场地中心搜索敌怪。";
             return;
         }
-        if (FateBoundary.Radius(player)<=20) searched=true;
+        if (FateBoundary.Radius(player,hunt.North)<=20) searched=true;
         if (searched || now<searchRetry || !nav.CanAutoStart || battle.Casting) return;
         searchRetry=now+10000;
         var goal=spacing.Search(units,nav.CombatGround);
@@ -415,10 +458,10 @@ internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBa
         {
             spacing.Reset();
             // Retry from the inside instead of repeatedly following the same detour.
-            if (FateBoundary.Radius(player)>5)
+            if (FateBoundary.Radius(player,hunt.North)>5)
             {
-                var inner=Vector3.Lerp(player,Hunt.SouthSpawn,0.5f);
-                to=nav.CombatGround(inner) ?? Hunt.SouthSpawn;
+                var inner=Vector3.Lerp(player,hunt.Center,0.5f);
+                to=nav.CombatGround(inner) ?? hunt.Center;
                 kind=ApproachKind.InwardDetour;
             }
         }

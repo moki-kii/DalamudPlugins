@@ -81,7 +81,7 @@ internal sealed class LogosOptions
                 bool locked=config.LogosLocked;
                 if (Checkbox("重试时锁定本轮配方",ref locked)) { config.LogosLocked=locked; save(); }
             }
-            TextWrapped("自动配方先选可用且碎晶少的组合。碎晶不足或提取失败达到上限时，跳过本次文理并继续南兔循环。记忆和英杰的加护会自动使用，其他技能仅继承。");
+            TextWrapped("自动配方先选可用且碎晶少的组合。碎晶不足或提取失败达到上限时，跳过本次文理并继续所选区域循环。记忆和英杰的加护会自动使用，其他技能仅继承。");
         }
         finally { TreePop(); }
     }

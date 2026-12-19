@@ -52,8 +52,9 @@ internal sealed partial class FateBattle
         }
         else if (distance>row.Range+enemy.HitboxRadius) return false;
         if (config.SpreadInCombat && FatePosition.Crowded(end,units)) return false;
-        if (!FateMotion.CanLand(from,end,to,destination) || ground(end) is not { } floor ||
-            Vector3.Distance(floor,end)>1.5f || !FateMotion.CanLand(from,floor,to,destination)) return false;
+        if (!FateMotion.CanLand(from,end,to,destination,hunt.North) || ground(end) is not { } floor ||
+            Vector3.Distance(floor,end)>1.5f || !FateMotion.CanLand(from,floor,to,destination,hunt.North)) return false;
+        if (hunt.North && !new NorthAvoidance().IsClear(from,[floor],OpenWorldThreats())) return false;
         if (forward>0 || id==2262)
         {
             // Avoid blind forward leaps over unwalkable ground or a drop.

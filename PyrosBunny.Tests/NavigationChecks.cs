@@ -3,7 +3,7 @@ using PyrosBunny.Core;
 
 static class NavigationChecks
 {
-    private class Mesh : INavmesh
+    internal class Mesh : INavmesh
     {
         public bool Available { get; set; } = true;
         public bool Ready { get; set; } = true;

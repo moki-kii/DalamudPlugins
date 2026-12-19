@@ -41,5 +41,11 @@ public sealed class Configuration : IPluginConfiguration
         ReturnLeadMax=range.Max;
     }
     public bool RepairAfterChest { get; set; }=true;
+    public bool WestTransit { get; set; } = true;
+    public bool ClearNorthGuard { get; set; } = false;
+    public bool North { get; set; }
+    public bool DualRegion { get; set; }
+    public Core.LootStats NorthTotals { get; set; }=new();
+    public bool StartOnNorthBunny { get; set; }
     public bool StartOnSouthBunny { get; set; }
 }

@@ -87,7 +87,7 @@ internal sealed partial class Navigation(Hunt hunt, INavmesh mesh, Func<bool>? j
     public void Go(Vector3 player, long now)
     {
         if (Active) return;
-        if (hunt.State == HuntState.South && hunt.Locator.Candidates.Count == 1)
+        if (hunt.Guided && hunt.Locator.Candidates.Count == 1)
             Start(hunt.Locator.Candidates[0], player, now);
         else Status = "尚未确定唯一候选，请继续测量或点选目标。";
     }
@@ -130,25 +130,26 @@ internal sealed partial class Navigation(Hunt hunt, INavmesh mesh, Func<bool>? j
     public void Engage(Vector3 point, Vector3 player, long now) =>
         Begin(new(0,point),player,now,true,"南兔事件目标");
 
-    public Vector3 Home { get; private set; }=Hunt.ReturnCenter;
+    public Vector3 Home { get; private set; }=hunt.Home;
+    public bool North=>hunt.North;
     public bool GroundReady => mesh.Available && mesh.Ready && mesh.MovementAllowed;
     public Vector3? CombatGround(Vector3 point)
     {
         if (mesh.Project(point) is not { } g || Vector3.DistanceSquared(g,point)>9 ||
-            !FateBoundary.Inside(g,FateBoundary.Normal)) return null;
+            !FateBoundary.Inside(g,FateBoundary.Normal,hunt.North)) return null;
         return g;
     }
 
     public void ChooseHome(bool scatter)
     {
-        Home=Hunt.ReturnCenter;
+        Home=hunt.Home;
         if (!scatter) return;
         for (int i=0;i<6;i++)
         {
             var a=Random.Shared.NextSingle()*MathF.Tau;
-            var p=Hunt.ReturnCenter+new Vector3(MathF.Cos(a),0,MathF.Sin(a))*Random.Shared.Next(7,19);
+            var p=hunt.Home+new Vector3(MathF.Cos(a),0,MathF.Sin(a))*Random.Shared.Next(7,19);
             if (mesh.Project(p) is { } g && Vector3.DistanceSquared(p,g)<16 &&
-                Math.Abs(g.Y-Hunt.ReturnCenter.Y)<4 && Vector3.Distance(g,Hunt.ReturnCenter)<=20)
+                Math.Abs(g.Y-hunt.Home.Y)<4 && Vector3.Distance(g,hunt.Home)<=20)
             { Home=g; break; }
         }
     }
@@ -165,17 +166,22 @@ internal sealed partial class Navigation(Hunt hunt, INavmesh mesh, Func<bool>? j
     private void Begin(Location point, Vector3 player, long now, bool isProbe, string? after = null)
     {
         if (Active) return;
+        ResetBypass();
         relocation=false;
         BoundaryBlocked = NoRoute = Stalled = bypassed = false;
         leg = Leg.Direct;
         postLabel = after;
         probe = isProbe;
-        bool valid = after==DefenseLabel ? hunt.State==HuntState.South && hunt.Warning==null :
+        bool valid = after==EscapeLabel ? North && hunt.Guided :
+            after==ShardLabel ? hunt.Guided || hunt.State==HuntState.Waiting :
+            after==SkipLabel ? North && (hunt.Guided || hunt.State==HuntState.Waiting) :
+            after==DefenseLabel ? hunt.Guided && hunt.Warning==null :
             after != null ? hunt.State == HuntState.Waiting :
-            hunt.State == HuntState.South && hunt.Locator.Samples.Count > 0 && hunt.Warning == null &&
+            hunt.Guided && hunt.Locator.Samples.Count > 0 && hunt.Warning == null &&
             (probe || hunt.Locator.Candidates.Contains(point));
         if (!valid ||
-            !float.IsFinite(point.World.LengthSquared()) || point.World.Z <= 0)
+            !float.IsFinite(point.World.LengthSquared()) ||
+            (after != ShardLabel && (hunt.North ? after is not ("文理融合器" or "调查队修理工") && point.World.Z>=0 : point.World.Z<=0)))
         { Status = "请先确认南兔状态并消除测量冲突。"; return; }
         if (blocked) { Status = "切换场景或角色无法移动。"; return; }
         if (AtDestination(player, point.World)) { Status = "已在目标附近，请使用胡萝卜。"; return; }
@@ -186,8 +192,9 @@ internal sealed partial class Navigation(Hunt hunt, INavmesh mesh, Func<bool>? j
             Target = point;
             start = player;
             started = now;
-            if (after is "南兔刷新点" or "调查队修理工" && BeginDescent(player,now)) return;
-            if (HomeRoute && NearSnow(player)) { BypassSnow(player,now); return; }
+            // The destination region may already have switched while we are still on a southern ledge.
+            if (after is ("南兔刷新点" or "调查队修理工" or ShardLabel or SkipLabel) && BeginDescent(player,now)) return;
+            if (!hunt.North && HomeRoute && NearSnow(player)) { BypassSnow(player,now); return; }
             if (IsNine(point))
             {
                 if (OnNinth(player)) RouteLeg(player,point.World,Leg.Finish,now);
@@ -199,8 +206,9 @@ internal sealed partial class Navigation(Hunt hunt, INavmesh mesh, Func<bool>? j
                 RouteLeg(player,Step18,Leg.Step18,now);
                 return;
             }
+            routeVia = SelectNorthVia(point, player, isProbe, after);
             cancel = new();
-            pending = mesh.Find(player, point.World, cancel.Token);
+            pending = mesh.Find(player, routeVia ?? point.World, cancel.Token);
             Status = $"正在规划到{Label(point)}的地面路线…";
         }
         catch (Exception) { Stop("无法请求路线，请检查 vnavmesh。"); }
@@ -212,7 +220,7 @@ internal sealed partial class Navigation(Hunt hunt, INavmesh mesh, Func<bool>? j
         !mesh.MovementAllowed ? "vnavmesh 未允许移动" : null;
 
     private bool AtDestination(Vector3 player,Vector3 point) =>
-        postLabel=="南兔事件目标" && FateBoundary.Radius(point)>=74.9f
+        preciseDig || postLabel=="南兔事件目标" && FateBoundary.Radius(point,hunt.North)>=74.9f
             ? Locator.Horizontal(player-point)<=0.5f && Math.Abs(player.Y-point.Y)<=3
             : Arrived(player,point);
 
@@ -237,13 +245,16 @@ internal sealed partial class Navigation(Hunt hunt, INavmesh mesh, Func<bool>? j
                 Service = Unavailable() ?? "vnavmesh 已就绪";
             }
             if (Target is not { } target) return;
-            if (postLabel != null && !Defending ? hunt.State != HuntState.Waiting :
-                hunt.State != HuntState.South || hunt.Warning != null || (!probe && !hunt.Locator.Candidates.Contains(target)))
+            if (postLabel==ShardLabel ? !hunt.Guided && hunt.State!=HuntState.Waiting :
+                postLabel==SkipLabel ? !North || (!hunt.Guided && hunt.State!=HuntState.Waiting) :
+                postLabel != null && postLabel!=EscapeLabel && !Defending ? hunt.State != HuntState.Waiting :
+                !hunt.Guided || hunt.Warning != null || (!probe && !hunt.Locator.Candidates.Contains(target)))
             { Stop("目标已失效。"); return; }
             if (blocked) { Stop("角色状态改变，已停止寻路。"); return; }
             if (Unavailable() is { } error) { Stop(error); return; }
             if (leg!=Leg.Direct && TickLedge(player,now)) return;
             if (AtDestination(player, target.World)) { Stop(postLabel == null ? "已到目标附近，请使用胡萝卜。" : $"已到达{postLabel}。"); return; }
+            if (NorthStep(player,target,now)) return;
             if (pending != null)
             {
                 if (now - started > 20000) { Stop("规划超时，请稍后重试。"); return; }
@@ -262,9 +273,21 @@ internal sealed partial class Navigation(Hunt hunt, INavmesh mesh, Func<bool>? j
                 var gap = path is { Count: >0 } ? Vector3.Distance(path[^1],requested) : float.PositiveInfinity;
                 // The IPC also returns paths that end on the last reachable polygon.
                 // A survey stop must satisfy the same tolerance used on arrival.
-                if (path is not { Count: >0 } || relocation && !ShortRoute(player,path,requested) || (ProbeRoute ? !Arrived(path[^1],requested) :
-                    gap > (leg!=Leg.Direct ? 1.2f : IsEight(target) ? 2.5f : 5f)))
+                var partialNorth = AcceptPartialBypass(player, path, requested) ||
+                    AcceptPartialRetreat(player, path, requested);
+                if (path is not { Count: >0 } || preciseDig && bypass==null && !AtDestination(path[^1],requested) ||
+                    North && !partialNorth && !Arrived(path[^1],requested) || relocation && !ShortRoute(player,path,requested) ||
+                    (!partialNorth && (ProbeRoute ? !Arrived(path[^1],requested) :
+                        gap > (leg!=Leg.Direct ? 1.2f : IsEight(target) ? 2.5f : 5f))))
                 {
+                    if (bypass!=null) { FailBypass(player,target,now); return; }
+                    if (routeVia!=null)
+                    {
+                        routeVia=null;
+                        RouteLeg(player,target.World,Leg.Direct,now);
+                        return;
+                    }
+                    if (retreat) RecordRetreatFailure(player, requested);
                     if (leg==Leg.Direct && IsEight(target))
                     {
                         RouteLeg(player,EightBase,Leg.Eight,now);
@@ -279,17 +302,18 @@ internal sealed partial class Navigation(Hunt hunt, INavmesh mesh, Func<bool>? j
                     Stop("绕行路线仍经过石沿，请检查网格。");
                     return;
                 }
-                if (HomeRoute && CrossesSnow(player,path))
+                if (!hunt.North && HomeRoute && CrossesSnow(player,path))
                 {
                     BypassSnow(player,now);
                     return;
                 }
-                if (Fighting && !FateBoundary.SafePath(player,path))
+                if (Fighting && !FateBoundary.SafePath(player,path,hunt.North))
                 {
                     BoundaryBlocked=true;
                     Stop("追击路线超出南兔安全范围，取消移动。");
                     return;
                 }
+                if (CheckThreats(player,path,target,now)) return;
                 endpoint = path[^1];
                 mesh.Move(path);
                 lastPosition = player;
@@ -308,19 +332,20 @@ internal sealed partial class Navigation(Hunt hunt, INavmesh mesh, Func<bool>? j
                 Stop(current.Count == 0 ? "路线已结束，请确认距离。" : "路线已由其他任务接管。");
                 return;
             }
+            if (CheckThreats(player,current,target,now)) return;
             // Vertical motion from an in-place jump is not progress along the route.
             if (Locator.Horizontal(player-lastPosition) >= ProgressDistance)
             { lastPosition = player; lastMotion = now; retryAfter=null; }
-            if (HomeRoute && !bypassed && now-lastMotion>2400 && NearSnow(player))
+            if (!hunt.North && HomeRoute && !bypassed && now-lastMotion>2400 && NearSnow(player))
             {
                 if (ReleaseLeg()) BypassSnow(player,now);
                 return;
             }
             if (now - lastMotion > 10000 || now - started > 300000)
             { Stalled = now - lastMotion > 10000; Stop("移动停滞或超时，请检查地形后重试。"); return; }
-            if (now-lastMotion>=StallJumpMs && RecoverStall(player,target,now)) return;
+            if (!retreat && !Quiet.Active && now-lastMotion>=StallJumpMs && RecoverStall(player,target,now)) return;
             var remaining = Locator.Horizontal((endpoint ?? target.World) - player);
-            Status = $"前往{LegName(target)}  ·  直线 {remaining:F0} 码";
+            Status = (Quiet.Active ? "静步 · " : "") + $"前往{LegName(target)}  ·  直线 {remaining:F0} 码";
         }
         catch (Exception)
         {
@@ -329,7 +354,7 @@ internal sealed partial class Navigation(Hunt hunt, INavmesh mesh, Func<bool>? j
         }
     }
 
-    private Vector3 LegDestination(Location target) => leg switch
+    private Vector3 LegDestination(Location target) => bypass ?? routeVia ?? leg switch
     {
         Leg.Lip=>Lip, Leg.Takeoff=>Takeoff, Leg.Eight=>EightBase, Leg.Step18=>Step18,
         Leg.SnowWest=>SnowWest, Leg.SnowNorth=>SnowNorth, _=>target.World
@@ -363,6 +388,8 @@ internal sealed partial class Navigation(Hunt hunt, INavmesh mesh, Func<bool>? j
 
     public void Stop(string reason = "已停止寻路。")
     {
+        ResetBypass();
+        preciseDig=false;
         Status = reason;
         retryAfter = null;
         leg = Leg.Direct;

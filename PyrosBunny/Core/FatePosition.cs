@@ -2,8 +2,9 @@ using System.Numerics;
 
 namespace PyrosBunny.Core;
 
-internal sealed class FatePosition(Random rng)
+internal sealed class FatePosition(Random rng,Hunt? hunt=null)
 {
+    private bool North=>hunt?.North==true;
     private Vector3? point;
     private long until,nextSpread;
 
@@ -53,13 +54,13 @@ internal sealed class FatePosition(Random rng)
             var candidate=inRange && reach>=8
                 ? player+axis*(4+rng.NextSingle()*2)
                 : enemy.Position+axis*(enemy.Radius+reach*(0.35f+0.6f*rng.NextSingle()));
-            if (ground(candidate) is not { } p || !FateBoundary.Inside(p,FateBoundary.Normal)) continue;
+            if (ground(candidate) is not { } p || !FateBoundary.Inside(p,FateBoundary.Normal,North)) continue;
             var actual=Vector3.Distance(p,enemy.Position);
             var walk=Vector3.Distance(player,p);
             if (actual<enemy.Radius || actual>max || walk<3 || inRange && walk>8) continue;
             var clearance=Space(p,units);
             if (inRange && (clearance<2.6f || keepArea is { } shape && shape.Best(p,enemy,units).Hits<keepHits)) continue;
-            var score=clearance-0.035f*walk-0.012f*FateBoundary.Radius(p)+rng.NextSingle()*1.3f;
+            var score=clearance-0.035f*walk-0.012f*FateBoundary.Radius(p,North)+rng.NextSingle()*1.3f;
             if (score>best) { best=score; point=p; }
         }
         if (point.HasValue) { until=now+6500; nextSpread=now+8000; }
@@ -69,13 +70,13 @@ internal sealed class FatePosition(Random rng)
     public Vector3 Search(IReadOnlyList<FateUnit> units,Func<Vector3,Vector3?> ground)
     {
         var angle=rng.NextSingle()*MathF.Tau;
-        var best=Hunt.SouthSpawn;
+        var best=(hunt?.Center ?? Hunt.SouthSpawn);
         var space=-1f;
         for (int i=0;i<6;i++)
         {
             angle+=MathF.Tau/6;
-            var test=Hunt.SouthSpawn+new Vector3(MathF.Cos(angle),0,MathF.Sin(angle))*(4+rng.NextSingle()*5);
-            if (ground(test) is not { } p || FateBoundary.Radius(p)>10) continue;
+            var test=(hunt?.Center ?? Hunt.SouthSpawn)+new Vector3(MathF.Cos(angle),0,MathF.Sin(angle))*(4+rng.NextSingle()*5);
+            if (ground(test) is not { } p || FateBoundary.Radius(p,North)>10) continue;
             var available=Space(p,units);
             if (available>space) { space=available; best=p; }
             if (available>=5) break;

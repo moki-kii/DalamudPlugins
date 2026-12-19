@@ -6,12 +6,13 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <Authors>moki-kii</Authors>
-    <Version>0.12.8.7</Version>
+    <Version>0.13.0.0</Version>
     <DalamudLibPath Condition="'$(DalamudLibPath)' == ''">$(APPDATA)\XIVLauncherCN\addon\Hooks\dev</DalamudLibPath>
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="$(DalamudLibPath)\Dalamud.dll;$(DalamudLibPath)\Dalamud.Bindings.ImGui.dll;$(DalamudLibPath)\FFXIVClientStructs.dll;$(DalamudLibPath)\InteropGenerator.Runtime.dll;$(DalamudLibPath)\Lumina.dll;$(DalamudLibPath)\Lumina.Excel.dll" Private="false" />
     <EmbeddedResource Include="Data/pyros-south.json" LogicalName="pyros-south.json" />
+    <EmbeddedResource Include="Data/pyros-north.json" LogicalName="pyros-north.json" />
     <None Update="PyrosBunny.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

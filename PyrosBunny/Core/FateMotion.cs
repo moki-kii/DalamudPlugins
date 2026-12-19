@@ -23,11 +23,11 @@ internal static class FateMotion
         19=>24,21=>46,32=>3624,37=>16143,22=>90,30=>2247,34=>7486,39=>24386,41=>34632,_=>0
     };
 
-    public static bool CanLand(Vector3 from,Vector3 end,Vector3 enemy,Vector3 destination)
+    public static bool CanLand(Vector3 from,Vector3 end,Vector3 enemy,Vector3 destination,bool north=false)
     {
         var before=Vector3.Distance(from,enemy);
-        return before>=8 && FateBoundary.Inside(from,FateBoundary.Warning) &&
-            FateBoundary.Inside(end,FateBoundary.Normal) && Math.Abs(end.Y-from.Y)<=3 &&
+        return before>=8 && FateBoundary.Inside(from,FateBoundary.Warning,north) &&
+            FateBoundary.Inside(end,FateBoundary.Normal,north) && Math.Abs(end.Y-from.Y)<=3 &&
             Vector3.Distance(end,enemy)<=before-5 &&
             Vector3.Distance(end,destination)<=Vector3.Distance(from,destination)-2;
     }

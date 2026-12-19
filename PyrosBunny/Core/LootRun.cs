@@ -20,18 +20,31 @@ internal interface ICoffers
     uint? Gil { get; }
 }
 
-internal sealed class LootRun(Hunt hunt, Navigation nav, INavmesh mesh, ICoffers game, RepairTrip? repair=null, Func<bool>? pause=null, Func<bool>? scatter=null, Func<bool>? repairEnabled=null, Func<bool,long,bool>? renew=null, Func<bool>? dismountAtHome=null, SouthTiming? timing=null, Func<float?>? islandLeft=null, Action<Coffer,Shards?>? opened=null)
+internal sealed partial class LootRun(Hunt hunt, Navigation nav, INavmesh mesh, ICoffers game, RepairTrip? repair=null, Func<bool>? pause=null, Func<bool>? scatter=null, Func<bool>? repairEnabled=null, Func<bool,long,bool>? renew=null, Func<bool>? dismountAtHome=null, SouthTiming? timing=null, Func<float?>? islandLeft=null, Action<Coffer,Shards?>? opened=null)
 {
-    private enum Phase { Idle, Spawn, Approach, Open, Verify, Mount, Home, Return, Repair, Lost, Schedule }
+    private enum Phase { Idle, Spawn, Approach, Open, Verify, Mount, Home, Return, Repair, Lost, Schedule, Skip, Warp }
     private Phase phase;
     public ReturnPlan? Plan { get; private set; }
     private bool timedReturn;
+    private bool switchingRegion;
+
+    // A cross-region transfer belongs to the loop. Ordinary treasure runs survive /tz off.
+    public void CancelRegionTransfer()
+    {
+        if (switchingRegion) Stop("循环已关闭，已取消跨区移动。");
+    }
 
     private void GoHome(Vector3 player,long now)
     {
-        if (timedReturn && timing?.Due is long due && due>now+timing.LeadSeconds*1000L && !AtHome(player) && CanStay(due-now))
+        var activeTiming = Timing;
+        if (timedReturn && activeTiming?.Due is long due && due>now+activeTiming.LeadSeconds*1000L && !AtHome(player) && CanStay(due-now))
         {
-            Plan=new ReturnPlan(mesh,timing,player,nav.Home,due,now);
+            Vector3? warpVia = Gate != null && UseWest?.Invoke() == true &&
+                NorthRoutePlan.ReturnWarp(player, false, hunt.North) is { } w ? NorthRoutePlan.ShardPosition(w.From) : null;
+            var extraMeters = warpVia != null ? (hunt.North ? 323f : 445f) : 0f;
+            Plan = warpVia is { } shard
+                ? new ReturnPlan(mesh, activeTiming, player, shard, due, now, extraMeters: extraMeters, extraSeconds: 15)
+                : new ReturnPlan(mesh, activeTiming, player, nav.Home, due, now);
             phase=Phase.Schedule;
             Status="已开箱，正在估算返回南兔的路程。";
             return;
@@ -75,7 +88,7 @@ internal sealed class LootRun(Hunt hunt, Navigation nav, INavmesh mesh, ICoffers
     public void ResumeRepair(Vector3 player,long now)
     {
         if (Active || hunt.State!=HuntState.Waiting || repair==null || !repair.Needed) return;
-        lost=timedReturn=false;
+        lost=timedReturn=triedReturnWarp=false;
         interactionPaused=null;
         repair.Reset();
         shop=true;
@@ -87,7 +100,11 @@ internal sealed class LootRun(Hunt hunt, Navigation nav, INavmesh mesh, ICoffers
         else PrepareMount(now);
     }
 
-    public void ResetResult() => Returned=false;
+    public void ResetResult()
+    {
+        Returned=false;
+        triedReturnWarp=false;
+    }
 
     private void Complete(bool inCombat)
     {
@@ -107,7 +124,8 @@ internal sealed class LootRun(Hunt hunt, Navigation nav, INavmesh mesh, ICoffers
     public void Begin(bool discoveryMessage, long now)
     {
         if (Active) { if (phase==Phase.Spawn) confirmed |= discoveryMessage; return; }
-        Returned=lost=timedReturn=false;
+        Renewing=false;
+        Returned=lost=timedReturn=triedReturnWarp=false;
         interactionPaused=null;
         nav.Stop("");
         beforeOpen=null;
@@ -128,7 +146,7 @@ internal sealed class LootRun(Hunt hunt, Navigation nav, INavmesh mesh, ICoffers
         if (nav.Active) nav.Stop("");
         ClearPlan();
         lost=true;
-        Returned=shop=false;
+        Returned=shop=triedReturnWarp=false;
         reroutes=0;
         interactionPaused=null;
         phase=Phase.Lost;
@@ -140,6 +158,8 @@ internal sealed class LootRun(Hunt hunt, Navigation nav, INavmesh mesh, ICoffers
     {
         if (nav.Active) nav.Stop("");
         ClearPlan();
+        switchingRegion=false;
+        ResetWarpState();
         phase=Phase.Idle;
         Status=reason;
     }
@@ -147,9 +167,18 @@ internal sealed class LootRun(Hunt hunt, Navigation nav, INavmesh mesh, ICoffers
     public void Tick(Vector3 player, bool blocked, long now, bool inCombat=false)
     {
         if (!Active) return;
-        if (blocked || hunt.State is HuntState.Outside or HuntState.North ||
-            (phase != Phase.Spawn && hunt.State != HuntState.Waiting))
+        if (phase==Phase.Warp && warper.Sent)
+        {
+            if (hunt.State==HuntState.Outside || hunt.WrongRegion)
+            { Stop("角色或区域状态变化，已停止传送返程。"); return; }
+            WarpTick(player,now,inCombat);
+            return;
+        }
+        if (blocked || hunt.State==HuntState.Outside || hunt.WrongRegion ||
+            (!Skipping && phase != Phase.Spawn && hunt.State != HuntState.Waiting))
         { Stop("角色或区域状态变化，已停止开箱和返回。"); return; }
+        if (phase==Phase.Warp) { WarpTick(player,now,inCombat); return; }
+        if (Skipping) { SkipTick(player,now,inCombat); return; }
         if (now < next) return;
         next = now+160;
         if (phase==Phase.Schedule)
@@ -165,6 +194,7 @@ internal sealed class LootRun(Hunt hunt, Navigation nav, INavmesh mesh, ICoffers
         }
         if (phase==Phase.Lost)
         {
+            switchingRegion=PrepareNextRegion?.Invoke(now)==true;
             nav.ChooseHome(scatter?.Invoke()==true);
             PrepareMount(now);
         }
@@ -191,6 +221,8 @@ internal sealed class LootRun(Hunt hunt, Navigation nav, INavmesh mesh, ICoffers
             if (inCombat && (phase==Phase.Verify || phase==Phase.Open && distance<=3.8f))
             {
                 interactionPaused??=now;
+                if (hunt.North && now-interactionPaused>=30000)
+                { SkipNorth("开箱前持续进战，放弃本箱",now); return; }
                 Status="已接近宝箱，脱战后继续开箱。";
                 return;
             }
@@ -208,6 +240,11 @@ internal sealed class LootRun(Hunt hunt, Navigation nav, INavmesh mesh, ICoffers
             {
                 if (distance>6) { Stop("角色已离开宝箱，无法核实开箱结果。"); return; }
                 bool paid=previousGil is uint before && game.Gil is uint after && after>before;
+                if (hunt.North && !present && !paid)
+                {
+                    if (now>deadline+5000) Stop("宝箱消失但未确认金币奖励，本轮不计入统计。");
+                    return;
+                }
                 if (!present || (!obj.Targetable && paid))
                 {
                     if (missing==0) missing=now;
@@ -222,12 +259,16 @@ internal sealed class LootRun(Hunt hunt, Navigation nav, INavmesh mesh, ICoffers
                     shop=repairEnabled?.Invoke()!=false && repair?.Needed==true;
                     if (renew?.Invoke(shop,now)==true)
                     {
+                        Renewing=true;
                         Stop("已确认开箱，准备换岛。");
                         return;
                     }
+                    switchingRegion=!shop && PrepareNextRegion?.Invoke(now)==true;
                     nav.ChooseHome(scatter?.Invoke()==true);
-                    timedReturn=pause?.Invoke()==true && !inCombat;
-                    Status=shop ? "开箱完成，装备耐久低于 20%，准备前往修理工。" : $"{chest.Name}财宝箱已开启，准备召唤坐骑。";
+                    timedReturn=!switchingRegion && pause?.Invoke()==true && !inCombat;
+                    Status=shop ? "开箱完成，装备耐久低于 20%，准备前往修理工。"
+                        : switchingRegion ? $"{chest.Name}财宝箱已开启，切换前往{(hunt.North ? "北兔" : "南兔")}刷新点。"
+                        : $"{chest.Name}财宝箱已开启，准备召唤坐骑。";
                     if (shop) PrepareMount(now+600);
                     else GoHome(player,now);
                     return;
@@ -276,6 +317,8 @@ internal sealed class LootRun(Hunt hunt, Navigation nav, INavmesh mesh, ICoffers
             if (inCombat)
             {
                 interactionPaused??=now;
+                if (hunt.North && now-interactionPaused>=30000)
+                { SkipNorth("开箱前持续进战，放弃本箱",now); return; }
                 Status="已到修理工附近，脱战后继续修理。";
                 return;
             }
@@ -290,7 +333,14 @@ internal sealed class LootRun(Hunt hunt, Navigation nav, INavmesh mesh, ICoffers
             if (result==RepairState.Done)
             {
                 shop=false;
+                triedReturnWarp=false;
                 reroutes=0;
+                switchingRegion=PrepareNextRegion?.Invoke(now)==true;
+                if (switchingRegion)
+                {
+                    timedReturn=false;
+                    nav.ChooseHome(scatter?.Invoke()==true);
+                }
                 Status="装备已修好，准备返回南兔。";
                 GoHome(player,now);
             }
@@ -313,6 +363,7 @@ internal sealed class LootRun(Hunt hunt, Navigation nav, INavmesh mesh, ICoffers
             if (game.Occupied || mesh.Busy) return;
             if (!shop && AtHome(player)) { Complete(inCombat); return; }
             if (!inCombat && !mount!.Walking && !game.Mounted) { phase=Phase.Mount; return; }
+            if (TryStartReturnWarp(player,now,shop,false)) return;
             if (shop) nav.ToRepair(player,now); else nav.ReturnHome(player,now);
             if (!nav.Active) { Stop("无法开始返回。"+nav.Status); return; }
             Status=lost ? "南兔已消失，正在返回刷新点。" : shop ? "正在前往调查队的修理工。" : game.Mounted ? "已开箱，正在骑乘返回南兔刷新点。" : "坐骑不可用，正在步行返回南兔刷新点。";

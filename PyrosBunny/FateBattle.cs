@@ -12,8 +12,8 @@ using NativeObject = FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject;
 
 namespace PyrosBunny;
 
-internal sealed partial class FateBattle(IFateTable fates, IObjectTable objects, ITargetManager targets, Configuration config,
-    BossRotation rotation,IJobGauges gauges,IDataManager data, IBuddyList? buddies=null) : IFateBattle
+internal sealed partial class FateBattle(Hunt hunt,IFateTable fates, IObjectTable objects, ITargetManager targets, Configuration config,
+    BossRotation rotation,IJobGauges gauges,IDataManager data, IBuddyList? buddies=null) : IFateBattle, IGuardBattle
 {
     private readonly JobRotation jobs=new(gauges);
     private int weaves;
@@ -30,7 +30,7 @@ internal sealed partial class FateBattle(IFateTable fates, IObjectTable objects,
     public bool Casting=>objects.LocalPlayer?.IsCasting==true;
     public bool Delegated => config.Mode is PlayMode.BossMod or PlayMode.External;
     public string? Problem { get; private set; }
-    public bool Running => fates.Any(f=>f.FateId==Hunt.SouthFate && f.State==Dalamud.Game.ClientState.Fates.FateState.Running && f.Progress<100);
+    public bool Running => fates.Any(f=>f.FateId==hunt.EventId && f.State==Dalamud.Game.ClientState.Fates.FateState.Running && f.Progress<100);
     public uint Job => objects.LocalPlayer?.ClassJob.RowId ?? 0;
     public float PreferredRange => objects.LocalPlayer is { } me ? jobs.PreferredRange(Job,me.Level) : float.MaxValue;
     public AreaShape BasicArea => Shape(Adjust(BasicActions.Area(Job).First));
@@ -56,12 +56,12 @@ internal sealed partial class FateBattle(IFateTable fates, IObjectTable objects,
         get
         {
             var mgr=FateManager.Instance();
-            if (mgr==null || mgr->CurrentFate==null || mgr->CurrentFate->FateId!=Hunt.SouthFate ||
+            if (mgr==null || mgr->CurrentFate==null || mgr->CurrentFate->FateId!=hunt.EventId ||
                 objects.LocalPlayer is not { } player || player.Address==0) return SyncState.Outside;
             var pos=player.Position;
             if (!mgr->IsInFateRadius(&pos)) return SyncState.Outside;
             var fate=mgr->CurrentFate;
-            if (mgr->SyncedFateId==Hunt.SouthFate || mgr->IsSyncedToFate(fate)) return SyncState.Ready;
+            if (mgr->SyncedFateId==hunt.EventId || mgr->IsSyncedToFate(fate)) return SyncState.Ready;
             // Eureka uses elemental level here. The duty-wide job sync does not count.
             var info=((NativeCharacter*)player.Address)->GetForayInfo();
             return info!=null && info->Level>0 && info->Level<=fate->MaxLevel
@@ -74,14 +74,65 @@ internal sealed partial class FateBattle(IFateTable fates, IObjectTable objects,
         if (Running && Sync==SyncState.Required) FateManager.Instance()->LevelSync();
     }
 
-    private static unsafe FateUnit Read(IBattleNpc npc)
+    private unsafe FateUnit Read(IBattleNpc npc)
     {
         if (npc.Address==0 || !npc.IsTargetable || npc.IsDead || npc.CurrentHp==0) return default;
         var rabbit=npc.NameId is 7248 or 11309;
         if (!rabbit && npc.BattleNpcKind!=BattleNpcSubKind.Combatant) return default;
         var fate=((NativeObject*)npc.Address)->FateId;
         return new(npc.GameObjectId,fate,npc.NameId,npc.Position,npc.HitboxRadius,
-            rabbit ? UnitKind.Rabbit : UnitKind.Enemy,npc.TargetObjectId);
+            rabbit ? UnitKind.Rabbit : UnitKind.Enemy,npc.TargetObjectId,hunt.North);
+    }
+
+    public Vector3? GuidedBunny()
+    {
+        if (objects.LocalPlayer is not { } me) return null;
+        foreach (var obj in objects)
+            if (obj is IBattleNpc npc && npc.NameId is 7248 or 11309 && !npc.IsDead &&
+                (npc.OwnerId==me.EntityId || npc.TargetObjectId==me.GameObjectId))
+                return npc.Position;
+        return null;
+    }
+
+    public unsafe List<NorthThreat> OpenWorldThreats()
+    {
+        var threats = new List<NorthThreat>();
+        var local = objects.LocalPlayer;
+        var myLevel = 0;
+        var hpRatio = 1f;
+        uint job = 0;
+        if (local != null && local.Address != 0)
+        {
+            var mine = ((NativeCharacter*)local.Address)->GetForayInfo();
+            if (mine != null) myLevel = mine->Level;
+            if (local.MaxHp > 0) hpRatio = (float)local.CurrentHp / local.MaxHp;
+            job = local.ClassJob.RowId;
+        }
+        foreach (var obj in objects)
+        {
+            if (obj is not IBattleNpc npc || npc.Address == 0) continue;
+            if (!npc.IsTargetable || npc.IsDead || npc.CurrentHp == 0) continue;
+            if (npc.BattleNpcKind != BattleNpcSubKind.Combatant) continue;
+            if (((NativeObject*)npc.Address)->FateId != 0) continue;
+            var position = npc.Position;
+            var radius = npc.HitboxRadius;
+            if (!float.IsFinite(position.X + position.Y + position.Z) || !float.IsFinite(radius)) continue;
+            var pursuing = local != null && local.GameObjectId != 0 && npc.TargetObjectId == local.GameObjectId;
+            if (!pursuing)
+            {
+                if (job != 0 && !Attackable(npc, job)) continue;
+                var info = ((NativeCharacter*)npc.Address)->GetForayInfo();
+                var mobLevel = info != null ? info->Level : 0;
+                if (NorthSenses.NonAggro(npc.NameId, mobLevel, myLevel, hpRatio, false)) continue;
+            }
+            uint cast=npc.IsCasting ? npc.CastActionId : 0;
+            int shape=0,length=0,width=0;
+            if (cast!=0 && Actions.GetRowOrDefault(cast) is { } row)
+            { shape=row.CastType;length=row.EffectRange;width=row.XAxisModifier; }
+            threats.Add(new NorthThreat(npc.GameObjectId, position, radius, pursuing,
+                NorthSenses.Classify(npc.NameId),npc.Rotation,cast,shape,length,width));
+        }
+        return threats;
     }
 
     private static unsafe bool Attackable(IBattleNpc enemy, uint job)
@@ -102,7 +153,7 @@ internal sealed partial class FateBattle(IFateTable fates, IObjectTable objects,
             }
             else if (obj.ObjectKind==ObjectKind.Pc && obj.GameObjectId!=player.GameObjectId &&
                 obj.IsTargetable && !obj.IsDead)
-                yield return new(obj.GameObjectId,0,0,obj.Position,obj.HitboxRadius,UnitKind.Player);
+                yield return new(obj.GameObjectId,0,0,obj.Position,obj.HitboxRadius,UnitKind.Player,North:hunt.North);
         }
     }
 
@@ -167,7 +218,7 @@ internal sealed partial class FateBattle(IFateTable fates, IObjectTable objects,
         bool areaOnly=false,bool defending=false)
     {
         var id=Resolve(Job,action);
-        if (id is 7386 or 7506 or 96 && (movingAttack || !FateBoundary.Inside(enemy.Position,FateBoundary.Normal) ||
+        if (id is 7386 or 7506 or 96 && (movingAttack || !FateBoundary.Inside(enemy.Position,FateBoundary.Normal,hunt.North) ||
             Math.Abs(enemy.Position.Y-me.Position.Y)>3))
             return false;
         // Never detonate Wildfire early or send an untransformed placeholder.
@@ -264,7 +315,28 @@ internal sealed partial class FateBattle(IFateTable fates, IObjectTable objects,
     // Never plan splash attacks against nearby idle mobs during the departure check.
     public bool Defend(FateUnit attacker) => AttackCore(new(attacker,1),[],true);
 
-    private unsafe bool AttackCore(CombatAim aim,IReadOnlyList<FateUnit> units,bool defending)
+    float IGuardBattle.Reach=>BasicActions.Range(Job,true);
+
+    public unsafe bool Eligible(ulong id)
+    {
+        if (!hunt.North || !hunt.Guided || !config.ClearNorthGuard || config.Mode==PlayMode.Manual ||
+            objects.LocalPlayer is not {IsDead:false} me || me.Address==0 || me.MaxHp==0 ||
+            me.CurrentHp<me.MaxHp*0.75f || BasicActions.Range(Job,true)<=0 ||
+            objects.SearchById(id) is not IBattleNpc npc || npc.Address==0 ||
+            npc.TargetObjectId is not (0 or 0xE0000000) && npc.TargetObjectId!=me.GameObjectId) return false;
+        var unit=Read(npc);
+        if (unit.Id==0 || unit.Kind!=UnitKind.Enemy || unit.Fate!=0 || !Attackable(npc,Job)) return false;
+        var mine=((NativeCharacter*)me.Address)->GetForayInfo();
+        var enemy=((NativeCharacter*)npc.Address)->GetForayInfo();
+        return mine!=null && enemy!=null && mine->Level>0 && enemy->Level>0 && enemy->Level<=mine->Level;
+    }
+
+    void IGuardBattle.Fight(ulong id)
+    {
+        if (objects.SearchById(id) is IBattleNpc npc) AttackCore(new(Read(npc),1),[],true,true);
+    }
+
+    private unsafe bool AttackCore(CombatAim aim,IReadOnlyList<FateUnit> units,bool defending,bool guard=false)
     {
         LastHits=0;
         var foe=aim.Target;
@@ -272,7 +344,7 @@ internal sealed partial class FateBattle(IFateTable fates, IObjectTable objects,
         if (objects.LocalPlayer is not { } me || me.IsDead || me.IsCasting ||
             objects.SearchById(id) is not IBattleNpc enemy || enemy.NameId!=foe.Name) return false;
         var live=Read(enemy);
-        if (defending ? !live.Threatens(me.GameObjectId) || !me.StatusList.Any(s=>s.StatusId==Hunt.GuidingStatus)
+        if (defending ? (guard ? !Eligible(id) : !live.Threatens(me.GameObjectId)) || !me.StatusList.Any(s=>s.StatusId==Hunt.GuidingStatus)
                       : !live.Enemy) return false;
         if (defending) aim=new(live,1);
         if (!Attackable(enemy,me.ClassJob.RowId)) return false;

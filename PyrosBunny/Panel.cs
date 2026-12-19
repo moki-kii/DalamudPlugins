@@ -9,12 +9,14 @@ namespace PyrosBunny;
 
 internal sealed class Panel(Hunt hunt, IGameGui gui, Navigation navigation, Survey survey,
     BunnyTrigger trigger, Action<bool> setTrigger, FateLoop loop, Action<bool> setLoop,
-    Configuration config, Action<PlayMode> setMode, Action save, IslandCycle island, Action startRound, Action<bool>? onVisibilityChanged=null)
+    Configuration config, Action<PlayMode> setMode, Action save, IslandCycle island, Action startRound,
+    Action<bool,bool> setRegionMode, DualScheduler dual, Action<bool>? onVisibilityChanged=null)
 {
     private static readonly Vector4 Jade = new(0.42f, 0.92f, 0.78f, 1);
     private static readonly Vector4 Amber = new(1, 0.8f, 0.42f, 1);
     private static readonly string[] Modes=["1  手动胡萝卜 · 仅定位和插旗","2  vnavmesh · 内置输出",
         "3  vnavmesh · BossMod 输出","4  vnavmesh · 其他输出插件"];
+    private static readonly string[] Regions=["南兔 · 35 级（单区）","北兔 · 46 级（单区）","南北双兔自动轮转（南优先）"];
     private readonly LogosOptions logosOptions=new();
     private int direction;
     private int band;
@@ -59,7 +61,7 @@ internal sealed class Panel(Hunt hunt, IGameGui gui, Navigation navigation, Surv
 
     public void Mark(Location point)
     {
-        if (hunt.State != HuntState.South) return;
+        if (!hunt.Guided) return;
         mapError = gui.OpenMapWithMapLink(Hunt.Pyros, Hunt.MapId, point.World)
             ? null : "地图暂时无法打开，请稍后重试。";
     }
@@ -73,7 +75,7 @@ internal sealed class Panel(Hunt hunt, IGameGui gui, Navigation navigation, Surv
         SetNextWindowSize(new Vector2(27 * em, 28 * em), ImGuiCond.FirstUseEver);
         SetNextWindowSizeConstraints(new Vector2(24 * em, 12 * em), new Vector2(float.MaxValue));
         var shown = Visible;
-        var expanded = Begin("涌火南兔寻宝###PyrosBunny", ref shown, ImGuiWindowFlags.None);
+        var expanded = Begin(hunt.Display("涌火南兔寻宝###PyrosBunny"), ref shown, ImGuiWindowFlags.None);
         try
         {
             if (!shown) Close();
@@ -91,7 +93,7 @@ internal sealed class Panel(Hunt hunt, IGameGui gui, Navigation navigation, Surv
 
     private void DrawStats()
     {
-        var stats=config.Totals;
+        var stats=hunt.North ? config.NorthTotals : config.Totals;
         if (!CollapsingHeader($"累计开箱 {stats.Bronze+stats.Silver+stats.Gold} 次###lootTotals")) return;
         TextWrapped($"青铜 {stats.Bronze}   白银 {stats.Silver}   黄金 {stats.Gold}");
         TextWrapped($"治愈碎晶 {stats.Healing}   守势碎晶 {stats.Protective}");
@@ -124,13 +126,24 @@ internal sealed class Panel(Hunt hunt, IGameGui gui, Navigation navigation, Surv
         logosOptions.Draw(config,Job,save);
         var spread=config.SpreadInCombat;
         if (Checkbox("在技能射程内分散站位，避开密集人群",ref spread)) { config.SpreadInCombat=spread; save(); }
+        if (hunt.North || config.DualRegion)
+        {
+            var west=config.WestTransit;
+            if (Checkbox("北兔/双兔 · 利用岛内以太之光传送（西行/返程/跨区/修理）",ref west))
+            { config.WestTransit=west; save(); }
+            TextDisabled("N01–N09、N11 经耐热/碳酸岩往返，跨区联动北点与龙星观测站。");
+            var clear=config.ClearNorthGuard;
+            if (Checkbox("北兔 · 等待 30 秒后尝试主动清理单只守箱怪",ref clear))
+            { config.ClearNorthGuard=clear; save(); }
+            TextWrapped("仅尝试元素等级不高于自己的单只普通怪。风险过高或仍无法挖掘时放弃本箱，返回等下一轮。");
+        }
         var repair=config.RepairAfterChest;
         if (Checkbox("穿戴装备耐久低于 20% 时花金币修理",ref repair)) { config.RepairAfterChest=repair; save(); }
         var pause=config.PauseAtChest;
-        if (Checkbox("开箱后按南兔刷新时间安排返程",ref pause)) { config.PauseAtChest=pause; save(); }
+        if (Checkbox(hunt.Display("开箱后按南兔刷新时间安排返程"),ref pause)) { config.PauseAtChest=pause; save(); }
         if (pause) DrawReturnRange();
         var scatter=config.Scatter;
-        if (Checkbox("围绕 X24.4 Y25.9 分散落点",ref scatter)) { config.Scatter=scatter; save(); }
+        if (Checkbox(hunt.North ? "围绕北兔 FATE 中心分散落点" : "围绕 X24.4 Y25.9 分散落点",ref scatter)) { config.Scatter=scatter; save(); }
     }
 
     private void DrawReturnRange()
@@ -179,7 +192,7 @@ internal sealed class Panel(Hunt hunt, IGameGui gui, Navigation navigation, Surv
 
     public void DrawSettings()
     {
-        if (island.Active) { TextWrapped(island.Status); return; }
+        if (island.Active) { TextWrapped(hunt.Display(island.Status)); return; }
         DrawMode();
         DrawStats();
         if (config.Mode==PlayMode.Manual)
@@ -188,16 +201,21 @@ internal sealed class Panel(Hunt hunt, IGameGui gui, Navigation navigation, Surv
             return;
         }
         var automatic=trigger.Enabled;
-        if (Checkbox("拿到南兔后自动开始寻宝",ref automatic)) setTrigger(automatic);
+        if (Checkbox(hunt.Display("拿到南兔后自动开始寻宝"),ref automatic)) setTrigger(automatic);
         DrawOptions();
     }
 
     public void DrawContents()
     {
         var em = GetFontSize();
-        TextColored(Jade, "涌火之地    /    35 级 · 瞄准珊瑚的幸福兔");
+        var regionIdx = config.DualRegion ? 2 : hunt.North ? 1 : 0;
+        SetNextItemWidth(-1);
+        if (Combo("##region", ref regionIdx, Regions, Regions.Length))
+            setRegionMode(regionIdx == 1, regionIdx == 2);
+        TextColored(Jade, hunt.North ? "涌火之地    /    46 级 · 困入岩石的幸福兔" : "涌火之地    /    35 级 · 瞄准珊瑚的幸福兔");
+        if (config.DualRegion) TextDisabled(dual.Summary(Environment.TickCount64));
         Separator();
-        if (island.Status.Length>0) TextWrapped(island.Status);
+        if (island.Status.Length>0) TextWrapped(hunt.Display(island.Status));
         if (island.Active)
         {
             if (Button("停止换岛和循环")) StopAll();
@@ -207,8 +225,8 @@ internal sealed class Panel(Hunt hunt, IGameGui gui, Navigation navigation, Surv
         DrawStats();
         if (config.Mode==PlayMode.Manual)
         {
-            if (hunt.State==HuntState.South) DrawHunt(em);
-            else TextWrapped("进入涌火之地，获得南兔后手动使用幸运胡萝卜。");
+            if (hunt.Guided) DrawHunt(em);
+            else TextWrapped(hunt.Display("进入涌火之地，获得南兔后手动使用幸运胡萝卜。"));
             return;
         }
         if (config.Mode==PlayMode.External) TextWrapped("请自行开启其他插件的输出。本档只同步、选怪和移动。");
@@ -216,33 +234,33 @@ internal sealed class Panel(Hunt hunt, IGameGui gui, Navigation navigation, Surv
         if (CollapsingHeader("战斗、开箱与返回设置"))
             DrawOptions();
         var cycle=loop.Enabled;
-        if (Checkbox("南兔循环 · 自动参战、寻宝、返回等下一轮", ref cycle)) setLoop(cycle);
-        if (loop.Status.Length>0) TextWrapped(loop.Status);
+        if (Checkbox(hunt.Display("南兔循环 · 自动参战、寻宝、返回等下一轮"), ref cycle)) setLoop(cycle);
+        if (loop.Status.Length>0) TextWrapped(hunt.Display(loop.Status));
         if (loop.Enabled) TextDisabled("自动同步 · /tz stop 全停");
         var startOnBunny=trigger.Enabled;
-        if (Checkbox("拿到南兔后自动开始寻宝", ref startOnBunny)) setTrigger(startOnBunny);
+        if (Checkbox(hunt.Display("拿到南兔后自动开始寻宝"), ref startOnBunny)) setTrigger(startOnBunny);
         if (trigger.Pending)
         {
             if (Button("跳过本轮")) { setLoop(false); trigger.Cancel(); }
             SameLine();
         }
-        if (trigger.Status.Length>0) TextWrapped(trigger.Status);
+        if (trigger.Status.Length>0) TextWrapped(hunt.Display(trigger.Status));
         else if (trigger.Enabled) TextDisabled("已开启 · /tz stop 停止并关闭");
         Separator();
-        if (hunt.State is HuntState.South or HuntState.Waiting)
+        if (hunt.Guided || hunt.State==HuntState.Waiting)
             DrawNavigation();
         switch (hunt.State)
         {
             case HuntState.Outside:
-                TextWrapped("请进入优雷卡涌火之地。南兔事件位于地图 X 24.2，Y 26.3 附近。");
+                TextWrapped("请进入优雷卡涌火之地。");
                 return;
             case HuntState.Waiting:
                 if (survey.Active || loop.Enabled) return;
-                TextWrapped(trigger.Enabled ? "拿到南兔后先清理攻击你的普通敌怪，脱战后自动寻宝。" :
-                    "等待「指引财宝」。获得南兔后可开始本轮自动寻宝。");
+                TextWrapped(trigger.Enabled ? hunt.Display("拿到南兔后先清理攻击你的普通敌怪，脱战后自动寻宝。") :
+                    hunt.Display("等待「指引财宝」。获得南兔后可开始本轮自动寻宝。"));
                 return;
-            case HuntState.North:
-                TextWrapped("首次检测到「指引财宝」时位于北半岛。本轮暂停定位，仅支持南兔。");
+            case HuntState.North or HuntState.South when hunt.WrongRegion:
+                TextWrapped("持有另一区域的兔子，请切换南北兔。");
                 return;
         }
         DrawHunt(em);
@@ -255,24 +273,24 @@ internal sealed class Panel(Hunt hunt, IGameGui gui, Navigation navigation, Surv
             if (Button("停止本轮")) StopAll();
             SameLine();
             TextDisabled($"胡萝卜 {survey.Uses} 次 · /tz stop");
-            TextWrapped(survey.Status);
+            TextWrapped(hunt.Display(survey.Status));
             if (survey.ReturnSchedule is { Depart:long depart } plan)
             {
                 var now=Environment.TickCount64;
                 static string Countdown(long ms)=>TimeSpan.FromMilliseconds(Math.Max(0,ms)).ToString(@"mm\:ss");
                 TextColored(Jade,$"预计下轮 {Countdown(plan.Due-now)}    距出发 {Countdown(depart-now)}");
             }
-            if (navigation.Active) TextWrapped(navigation.Status);
+            if (navigation.Active) TextWrapped(hunt.Display(navigation.Status));
             Separator();
             return;
         }
-        if (hunt.State == HuntState.South && !navigation.Active && !trigger.Pending)
+        if (hunt.Guided && !navigation.Active && !trigger.Pending)
         {
             if (Button("开始本轮自动寻宝")) startRound();
             SameLine();
             TextDisabled("复测 · 开箱 · 骑乘返回");
         }
-        if (survey.Status.Length > 0) TextWrapped(survey.Status);
+        if (survey.Status.Length > 0) TextWrapped(hunt.Display(survey.Status));
         var automatic = navigation.Auto;
         if (Checkbox("手动测量时，唯一候选自动前往", ref automatic)) navigation.SetAuto(automatic);
         if (navigation.Active)
@@ -281,14 +299,14 @@ internal sealed class Panel(Hunt hunt, IGameGui gui, Navigation navigation, Surv
             SameLine();
             TextDisabled("/tz stop");
         }
-        else if (hunt.State == HuntState.South && hunt.Locator.Candidates.Count == 1)
+        else if (hunt.Guided && hunt.Locator.Candidates.Count == 1)
         {
             if (Button("前往唯一候选")) navigation.Go(Player, Environment.TickCount64);
             SameLine();
             TextDisabled(navigation.Service);
         }
         else TextDisabled(navigation.Service);
-        if (navigation.Status.Length != 0) TextWrapped(navigation.Status);
+        if (navigation.Status.Length != 0) TextWrapped(hunt.Display(navigation.Status));
         Separator();
     }
 

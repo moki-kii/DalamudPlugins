@@ -23,7 +23,7 @@ internal sealed class BunnyRuntime : IDisposable
     private readonly IChatGui chat;
     private readonly Hunt hunt = new();
     private readonly IFateTable fates;
-    private readonly SouthTiming timing;
+    private readonly DualScheduler dual;
     private long nextFateRead;
     private readonly Navigation navigation;
     private readonly Survey survey;
@@ -66,10 +66,13 @@ internal sealed class BunnyRuntime : IDisposable
         this.fates=fates;
         if (!Enum.IsDefined(config.Mode)) config.Mode=PlayMode.BuiltIn;
         config.Totals??=new();
+        config.NorthTotals??=new();
+        hunt.Select(config.North);
         config.FightDelaySeconds=Math.Clamp(config.FightDelaySeconds,0,FateLoop.DelayLimit);
         config.RenewMinutes=IslandCycle.ValidMinutes(config.RenewMinutes);
         config.SetReturnRange(config.ReadReturnRange());
-        timing=new SouthTiming(returnRange:config.ReadReturnRange);
+        dual=new DualScheduler(returnRange:config.ReadReturnRange,useWestTransit:()=>config.WestTransit);
+        var activeClock=dual.Clock(hunt.North);
         config.LogosAttempts=Math.Clamp(config.LogosAttempts,1,10);
         game = new Coffers(objects,conditions);
         navigation = new Navigation(hunt, mesh, game.TryJump, ()=>game.JumpBlocked);
@@ -77,17 +80,28 @@ internal sealed class BunnyRuntime : IDisposable
         var door=new IslandDoor(objects,gui,game);
         island=new IslandCycle(door,
             new LogosRun(navigation,game,new LogosUi(objects,gui,game,log),config.ReadLogos),()=>config.RenewMinutes);
-        battle=new FateBattle(fates,objects,targets,config,new BossRotation(plugin),gauges,data,buddies);
-        trigger=new BunnyTrigger(config.Mode!=PlayMode.Manual && config.StartOnSouthBunny,
-            new BunnyDefense(navigation,game,battle));
+        battle=new FateBattle(hunt,fates,objects,targets,config,new BossRotation(plugin),gauges,data,buddies);
+        navigation.Threats=battle.OpenWorldThreats;
+        navigation.Timing=activeClock;
+        navigation.Bunny=battle.GuidedBunny;
+        navigation.Quiet.Mode=new WalkMode();
+        trigger=new BunnyTrigger(config.Mode!=PlayMode.Manual && (hunt.North ? config.StartOnNorthBunny : config.StartOnSouthBunny),
+            new BunnyDefense(navigation,game,battle),hunt);
+        var westGate=new WestGate(objects,gui,game);
         loop = new FateLoop(hunt,navigation,game,battle,
-            ()=>config.Scatter, ()=>config.SpreadInCombat,delaySeconds:()=>config.FightDelaySeconds,clock:timing);
+            ()=>config.Scatter, ()=>config.SpreadInCombat,delaySeconds:()=>config.FightDelaySeconds,clock:activeClock)
+            { Gate=westGate, UseWarp=()=>config.WestTransit, WarpMesh=mesh };
         loot = new LootRun(hunt, navigation, mesh, game, repair, ()=>config.PauseAtChest,
-            ()=>config.Scatter, ()=>config.RepairAfterChest, AfterChest, timing:timing, islandLeft:()=>door.RemainingSeconds, opened:RecordLoot);
+            ()=>config.Scatter, ()=>config.RepairAfterChest, AfterChest, timing:activeClock, islandLeft:()=>door.RemainingSeconds, opened:RecordLoot)
+            { Gate=westGate, UseWest=()=>config.WestTransit, PrepareNextRegion=PrepareDualRegion };
         survey = new Survey(hunt, navigation, mesh, new Carrot(conditions), loot, game);
-        panel = new Panel(hunt, gui, navigation, survey, trigger, SetTrigger, loop, SetLoop, config, SetMode, Save, island, StartRound, onVisibilityChanged);
+        survey.Gate=westGate;
+        survey.UseWest=()=>config.WestTransit;
+        survey.ClearGuard=()=>config.ClearNorthGuard;
+        survey.GuardBattle=battle;
+        panel = new Panel(hunt, gui, navigation, survey, trigger, SetTrigger, loop, SetLoop, config, SetMode, Save, island, StartRound, SetRegionMode, dual, onVisibilityChanged);
         if (!commands.AddHandler(Command, new CommandInfo(OnCommand)
-            { HelpMessage = "南兔寻宝。mode 1-4 切换模式，loop 本次自动参战寻宝，renew 立即退岛重进并准备文理，on 拿兔自动寻宝，off 关闭自动开始和循环，auto 仅启动本轮，stop 全部停止。go 前往，reset 清空，undo 撤销，map 插旗。" }))
+            { HelpMessage = "south / north / both 切换南兔、北兔或南北轮转。mode 1-4 切换模式，loop 本次自动参战寻宝，renew 立即退岛重进并准备文理，on 拿兔自动寻宝，off 关闭自动开始和循环，auto 仅启动本轮，stop 全部停止。go 前往，reset 清空，undo 撤销，map 插旗。" }))
             throw new InvalidOperationException("命令 /tz 已被占用。");
         try
         {
@@ -111,9 +125,9 @@ internal sealed class BunnyRuntime : IDisposable
 
     private void RecordLoot(Coffer chest,Shards? gain)
     {
-        var message=config.Totals.Record(chest,gain);
+        var message=(hunt.North ? config.NorthTotals : config.Totals).Record(chest,gain);
         Save();
-        chat.Print(message);
+        chat.Print(hunt.Display(message));
     }
 
     private bool AfterChest(bool repair,long now)
@@ -122,7 +136,7 @@ internal sealed class BunnyRuntime : IDisposable
         try
         {
             var renew=island.AfterChest(true,repair,playerState.ContentId,now);
-            log.Information("南兔开箱后剩余时间 {Seconds} 秒，换岛 {Renew}，修理 {Repair}",island.LastSeconds ?? -1,renew,repair);
+            log.Information("幸福兔开箱后剩余时间 {Seconds} 秒，换岛 {Renew}，修理 {Repair}",island.LastSeconds ?? -1,renew,repair);
             return renew;
         }
         catch (Exception ex) { log.Warning(ex,"读取剩余时间失败，本轮正常返回。"); return false; }
@@ -146,7 +160,7 @@ internal sealed class BunnyRuntime : IDisposable
         { chat.Print("无法确认角色或已经在换岛。"); return; }
         loop.Stop();
         trigger.Cancel();
-        chat.Print("正在执行一次真实换岛，返回后准备文理技能并开启南兔循环。/tz stop 可停止后续步骤。");
+        chat.Print("正在执行一次真实换岛，返回后准备文理技能并开启所选区域循环。/tz stop 可停止后续步骤。");
     }
 
     private void AdvanceIsland(long now)
@@ -184,7 +198,7 @@ internal sealed class BunnyRuntime : IDisposable
                         resumeGraceUntil=now+8000;
                         resumedCharacter=playerState.ContentId;
                         Open();
-                        log.Information("换岛准备完成，已核对南兔循环开关开启。");
+                        log.Information("换岛准备完成，已恢复所选区域循环。");
                     }
                     else island.Cancel("未能恢复南兔循环。"+loop.Status);
                 }
@@ -200,10 +214,59 @@ internal sealed class BunnyRuntime : IDisposable
             lastIsland=island.Status;
             if (lastIsland.Length>0)
             {
-                log.Information("南兔换岛 {Status}",lastIsland);
-                if (!island.Active) chat.Print(lastIsland);
+                log.Information("幸福兔换岛 {Status}",lastIsland);
+                if (!island.Active) chat.Print(hunt.Display(lastIsland));
             }
         }
+    }
+
+    private bool PrepareDualRegion(long now) =>
+        config.DualRegion && loop.Enabled && hunt.State == HuntState.Waiting &&
+        SwitchActiveRegion(dual.ChooseNext(now), now);
+
+    private bool SwitchActiveRegion(bool north, long now)
+    {
+        if (north == hunt.North) return false;
+        hunt.Select(north);
+        config.North = north;
+        var clock = dual.Clock(north);
+        navigation.Timing = loot.Timing = loop.Clock = clock;
+        navigation.ChooseHome(config.Scatter);
+        trigger.SetEnabled(config.Mode != PlayMode.Manual &&
+            (north ? config.StartOnNorthBunny : config.StartOnSouthBunny), now);
+        trigger.Observe(hunt.State, now, loop.Enabled);
+        dual.MarkSwitched(now);
+        log.Information("南北双兔切换目标区域 -> {Region} | {Schedule}", north ? "北兔" : "南兔", dual.Summary(now));
+        return true;
+    }
+
+    private void SetRegionMode(bool north, bool dualMode)
+    {
+        if (dualMode == config.DualRegion && (dualMode || north == hunt.North)) return;
+        if (loop.Enabled || survey.Active || island.Active || trigger.Pending || navigation.Active)
+        {
+            chat.Print("请先停止当前任务，再切换南北兔模式。");
+            return;
+        }
+        var now = Environment.TickCount64;
+        var targetNorth = dualMode ? dual.ChooseNext(now) : north;
+        panel.StopAll();
+        panel.Clear();
+        trigger.Observe(HuntState.Outside, now);
+        hunt.Select(targetNorth);
+        resumeGraceUntil = 0;
+        config.DualRegion = dualMode;
+        config.North = targetNorth;
+        var clock = dual.Clock(targetNorth);
+        navigation.Timing = loot.Timing = loop.Clock = clock;
+        nextFateRead = 0;
+        navigation.ChooseHome(false);
+        trigger.SetEnabled(config.Mode != PlayMode.Manual &&
+            (targetNorth ? config.StartOnNorthBunny : config.StartOnSouthBunny), now);
+        trigger.Observe(hunt.State, now);
+        Save();
+        chat.Print(dualMode ? "已切换南北双兔自动轮转（南兔优先），/tz loop 启动。"
+            : targetNorth ? "已切换北兔地面寻宝，/tz loop 启动。" : "已切换南兔寻宝，/tz loop 启动。");
     }
 
     private void SetMode(PlayMode mode)
@@ -222,13 +285,20 @@ internal sealed class BunnyRuntime : IDisposable
         {
             island.Cancel();
             loop.Stop();
+            loot.CancelRegionTransfer();
             if (!trigger.Enabled) trigger.Cancel();
             return;
         }
         if (loop.Enabled || config.Mode==PlayMode.Manual) return;
         island.Cancel();
+        var now=Environment.TickCount64;
+        if (config.DualRegion && !survey.Active && !navigation.Active)
+        {
+            if (hunt.WrongRegion) SwitchActiveRegion(hunt.State==HuntState.North,now);
+            else if (hunt.State==HuntState.Waiting) SwitchActiveRegion(dual.ChooseNext(now),now);
+        }
         loop.Start(panel.Player);
-        if (loop.Enabled && !survey.Active && !navigation.Active) trigger.StartCurrent(Environment.TickCount64);
+        if (loop.Enabled && !survey.Active && !navigation.Active) trigger.StartCurrent(now);
     }
 
     private void SetTrigger(bool enabled)
@@ -236,7 +306,8 @@ internal sealed class BunnyRuntime : IDisposable
         if (trigger.Enabled==enabled) return;
         trigger.SetEnabled(enabled,Environment.TickCount64);
         if (survey.Active || navigation.Active) trigger.Cancel();
-        config.StartOnSouthBunny=enabled;
+        if (hunt.North) config.StartOnNorthBunny=enabled;
+        else config.StartOnSouthBunny=enabled;
         Save();
     }
 
@@ -245,8 +316,8 @@ internal sealed class BunnyRuntime : IDisposable
         try { persist(config); }
         catch (Exception ex)
         {
-            log.Warning(ex,"无法保存南兔自动开始设置。");
-            chat.Print("南兔寻宝设置未能保存，本次更改仅在当前加载期间生效。");
+            log.Warning(ex,"无法保存寻宝设置。");
+            chat.Print("寻宝设置未能保存，本次更改仅在当前加载期间生效。");
         }
     }
 
@@ -254,7 +325,7 @@ internal sealed class BunnyRuntime : IDisposable
     {
         if (survey.Active || navigation.Active || trigger.Pending) return;
         var now=Environment.TickCount64;
-        if (hunt.State==HuntState.South && conditions[ConditionFlag.InCombat] && FateLoop.NearEvent(panel.Player))
+        if (hunt.Guided && conditions[ConditionFlag.InCombat] && FateLoop.NearEvent(panel.Player,hunt.North))
             trigger.StartCurrent(now);
         else survey.Begin(panel.Player,now);
     }
@@ -264,12 +335,12 @@ internal sealed class BunnyRuntime : IDisposable
         var action = args.Trim().ToLowerInvariant();
         if (action=="nin")
         {
-            chat.Print(battle.NinjaReport);
+            chat.Print(hunt.Display(battle.NinjaReport));
             return;
         }
         if (action=="smn")
         {
-            chat.Print(battle.SummonerReport);
+            chat.Print(hunt.Display(battle.SummonerReport));
             return;
         }
         if (action == "stop")
@@ -286,6 +357,8 @@ internal sealed class BunnyRuntime : IDisposable
             return;
         }
         Open();
+        if (action is "north" or "south") { SetRegionMode(action=="north", false); return; }
+        if (action is "both" or "dual") { SetRegionMode(false, true); return; }
         if (action.StartsWith("mode "))
         {
             if (int.TryParse(action[5..],out int n) && n is >=1 and <=4) SetMode((PlayMode)n);
@@ -308,7 +381,7 @@ internal sealed class BunnyRuntime : IDisposable
             case "off": SetLoop(false); trigger.Cancel(); SetTrigger(false); break;
             case "go" when !survey.Active: trigger.Cancel(); navigation.Go(panel.Player, Environment.TickCount64); break;
             case "auto": StartRound(); break;
-            case "map" when hunt.State == HuntState.South && hunt.Locator.Candidates.Count == 1:
+            case "map" when hunt.Guided && hunt.Locator.Candidates.Count == 1:
                 panel.Mark(hunt.Locator.Candidates[0]);
                 break;
         }
@@ -316,8 +389,9 @@ internal sealed class BunnyRuntime : IDisposable
 
     private void TerritoryChanged(uint id)
     {
-        if (id is 0 or Hunt.Pyros && ResumeGrace(Environment.TickCount64)) return;
-        timing.Reset();
+        var now = Environment.TickCount64;
+        if (id is 0 or Hunt.Pyros && (ResumeGrace(now) || survey.Warping(now) || loop.Warping(now))) return;
+        dual.Reset();
         nextFateRead=0;
         hunt.Update(0, false, default);
         trigger.Observe(HuntState.Outside,Environment.TickCount64);
@@ -345,39 +419,46 @@ internal sealed class BunnyRuntime : IDisposable
         var inPyros = client.IsLoggedIn && client.TerritoryType == Hunt.Pyros;
         var player = inPyros ? objects.LocalPlayer : null;
         var guided = player?.StatusList.Any(x => x.StatusId == Hunt.GuidingStatus) == true;
+        var warpNow = Environment.TickCount64;
+        if (client.TerritoryType is 0 or Hunt.Pyros && player?.IsDead!=true &&
+            (survey.OutboundWarping(warpNow) && (player==null || Loading || !guided) ||
+             (loot.Warping(warpNow) || loop.Warping(warpNow)) && (player==null || Loading))) return;
         panel.Player = player?.Position ?? default;
         panel.Job=player?.ClassJob.RowId ?? 0;
         var now = Environment.TickCount64;
         var combat = conditions[ConditionFlag.InCombat];
         var locked = !inPyros || player == null || player.IsDead || Loading;
-        if (!inPyros) timing.Reset();
+        if (!inPyros) dual.Reset();
         else if (!locked && now>=nextFateRead)
         {
             nextFateRead=now+1000;
             try
             {
-                var fate=fates.FirstOrDefault(f=>f.FateId==Hunt.SouthFate &&
+                var server=FFXIVClientStructs.FFXIV.Client.System.Framework.Framework.GetServerTime();
+                var sf=fates.FirstOrDefault(f=>f.FateId==Hunt.SouthFate &&
                     f.State==Dalamud.Game.ClientState.Fates.FateState.Running);
-                if (fate!=null) timing.Observe(now,FFXIVClientStructs.FFXIV.Client.System.Framework.Framework.GetServerTime(),
-                    fate.StartTimeEpoch,fate.Duration,fate.TimeRemaining);
+                var nf=fates.FirstOrDefault(f=>f.FateId==Hunt.NorthFate &&
+                    f.State==Dalamud.Game.ClientState.Fates.FateState.Running);
+                dual.ObserveFate(false,sf!=null,now,server,sf?.StartTimeEpoch ?? 0,sf?.Duration ?? 0,sf?.TimeRemaining ?? 0);
+                dual.ObserveFate(true,nf!=null,now,server,nf?.StartTimeEpoch ?? 0,nf?.Duration ?? 0,nf?.TimeRemaining ?? 0);
             }
             catch (Exception ex)
             {
-                timing.Reset();
+                dual.Reset();
                 nextFateRead=now+15000;
-                log.Warning(ex,"南兔刷新时间不可用，本轮将直接返程。");
+                log.Warning(ex,"幸福兔刷新时间不可用，本轮将直接返程。");
             }
         }
-        var hadSouth = hunt.State==HuntState.South;
+        var hadGuidance = hunt.Guided;
         if (hunt.Update(inPyros ? Hunt.Pyros : 0, guided, panel.Player))
         {
-            if (locked || !hadSouth || hunt.State!=HuntState.Waiting ||
+            if (locked || !hadGuidance || hunt.State!=HuntState.Waiting ||
                 !survey.GuidanceEnded(now,trigger.Pending && loop.Enabled))
                 panel.Clear();
-            if (hunt.State == HuntState.South)
+            if (hunt.Guided)
             {
                 loop.LeaveEventCombat();
-                timing.GotBunny(now);
+                dual.GotBunny(hunt.North,now);
                 Open();
             }
             if (!inPyros) navigation.SetAuto(false);
@@ -386,7 +467,7 @@ internal sealed class BunnyRuntime : IDisposable
         // Incidental combat (e.g. passing Skoll) prevents interaction, not travel.
         navigation.Tick(panel.Player, locked, now);
         if (!advance) return;
-        timing.Sample(now,panel.Player,!locked && navigation.IsMoving && hunt.State==HuntState.South && game.Mounted);
+        dual.Sample(hunt.North,now,panel.Player,!locked && navigation.IsMoving && !navigation.Quiet.Active && hunt.Guided && game.Mounted);
         if (trigger.Pending)
         {
             try
@@ -401,12 +482,12 @@ internal sealed class BunnyRuntime : IDisposable
             }
             catch (Exception ex)
             {
-                log.Warning(ex,"南兔出发前检查异常。");
+                log.Warning(ex,"幸福兔出发前检查异常。");
                 trigger.Cancel();
                 loop.Stop("出发前检查异常，请手动开始寻宝。");
             }
         }
-        if (loop.Enabled && hunt.State==HuntState.South && !trigger.Pending && !survey.Active)
+        if (loop.Enabled && hunt.Guided && !trigger.Pending && !survey.Active)
             loop.Stop("本轮寻宝未启动，南兔循环已停止。");
         var wasActive=survey.Active;
         survey.Tick(panel.Player, locked, now, combat);
@@ -418,11 +499,20 @@ internal sealed class BunnyRuntime : IDisposable
                 if (wasActive && !survey.Active && !survey.Returned)
                     loop.Stop("本轮未完成，南兔循环已停止。");
                 else
+                {
+                    if (config.DualRegion && !locked && !combat && !survey.Active && !trigger.Pending &&
+                        hunt.State == HuntState.Waiting && loop.Idle(now) && dual.ShouldSwitchIdle(hunt.North, now))
+                    {
+                        SwitchActiveRegion(dual.ChooseNext(now), now);
+                        loop.Stop();
+                        loop.Start(panel.Player);
+                    }
                     loop.Tick(panel.Player,locked,combat,survey.Active,now);
+                }
             }
             catch (Exception ex)
             {
-                log.Warning(ex,"南兔事件接口异常。");
+                log.Warning(ex,"幸福兔事件接口异常。");
                 loop.Stop("事件接口异常，循环已停止。");
             }
         }
@@ -430,7 +520,7 @@ internal sealed class BunnyRuntime : IDisposable
         if (lastLoop!=loopStatus)
         {
             lastLoop=loopStatus;
-            if (lastLoop.Length>0) log.Information("南兔循环 {Stage} | 职业 {Job} | 当前目标 {Npc}",lastLoop,
+            if (lastLoop.Length>0) log.Information("{Region}循环 {Stage} | 职业 {Job} | 当前目标 {Npc}",hunt.Region,hunt.Display(lastLoop),
                 player?.ClassJob.RowId ?? 0,player?.TargetObject?.BaseId ?? 0);
         }
         var leg = navigation.Status.Split('·')[0].TrimEnd();
@@ -438,13 +528,13 @@ internal sealed class BunnyRuntime : IDisposable
         {
             lastLeg=leg;
             if (leg.Contains("#09") || leg.Contains("#08") || leg.Contains("#18") || leg.Contains("石沿"))
-                log.Information("南兔 {Route}，角色坐标 {Position}",leg,panel.Player);
+                log.Information("幸福兔 {Route}，角色坐标 {Position}",leg,panel.Player);
         }
         if (lastStage != survey.Status)
         {
             lastStage=survey.Status;
             if (lastStage.Length>0)
-                log.Information("南兔 {Stage} | 胡萝卜 {Count} | 寻路 {Navigation}",lastStage,survey.Uses,navigation.Status);
+                log.Information("{Region} {Stage} | 胡萝卜 {Count} | 寻路 {Navigation}",hunt.Region,hunt.Display(lastStage),survey.Uses,hunt.Display(navigation.Status));
         }
     }
 

@@ -3,7 +3,7 @@ using PyrosBunny.Core;
 
 internal static class RoundChecks
 {
-    private sealed class Game : INavmesh, ICarrot, ICoffers
+    internal sealed class Game : INavmesh, ICarrot, ICoffers
     {
         public List<Vector3> Route=[];
         public List<Coffer> Chests=[];
@@ -23,7 +23,7 @@ internal static class RoundChecks
         public Task<List<Vector3>> Find(Vector3 from, Vector3 to,CancellationToken token)
         {
             if (Opens==0 && Clock<MountAt && MountAt!=long.MaxValue) throw new Exception("Left before mount cast finished");
-            if (to==Hunt.ReturnCenter)
+            if (to==Hunt.ReturnCenter || to==Hunt.NorthSpawn)
             {
                 if (Clock < MountAt && MountAt!=long.MaxValue) throw new Exception("Moved while summoning");
             }
@@ -32,7 +32,7 @@ internal static class RoundChecks
         public void Move(List<Vector3> path)
         {
             // A rejected plan is not a second trip home.
-            if (path[^1]==Hunt.ReturnCenter) { ReturnedMounted=Mounted; Returns++; }
+            if (path[^1]==Hunt.ReturnCenter || path[^1]==Hunt.NorthSpawn) { ReturnedMounted=Mounted; Returns++; }
             Routes++;
             Route=path;
         }
@@ -72,67 +72,71 @@ internal static class RoundChecks
     public static void Run(Action<bool,string> check, Func<Vector3,Hint> simulate)
     {
         CheckCombatAndLoss(check);
-        int moving=0,done=0;
-        foreach(var target in Location.Load())
+        foreach (var north in new[]{false,true})
         {
-            var p=Hunt.ReturnCenter;
-            bool dismount=target.Number%2==0;
-            int rolls=0;
-            var (hunt,game,nav,survey)=Create(p,()=>{ rolls++; return dismount; });
-            game.Mounted=false;
-            var delayed=new Queue<(long When,Vector3 At)>();
-            bool dug=false;
-            long appeared=0;
-            for(long now=100; now<560000 && survey.Active; now+=100)
+            var home=north ? Hunt.NorthSpawn : Hunt.ReturnCenter;
+            int moving=0,done=0;
+            foreach(var target in Location.Load(north))
             {
-                game.Update(now);
-                var count=game.Uses;
-                nav.Tick(p,false,now);
-                survey.Tick(p,false,now);
-                if(game.Uses>count)
+                var p=home;
+                bool dismount=target.Number%2==0;
+                int rolls=0;
+                var (hunt,game,nav,survey)=Create(p,()=>{ rolls++; return dismount; },north);
+                game.Mounted=false;
+                var delayed=new Queue<(long When,Vector3 At)>();
+                bool dug=false;
+                long appeared=0;
+                for(long now=100; now<560000 && survey.Active; now+=100)
                 {
-                    if (hunt.Locator.Candidates.Count==1)
-                        check(!nav.Active && Navigation.Arrived(p,hunt.Locator.Candidates[0].World),"No more probes after lock");
-                    delayed.Enqueue((now+200,p));
-                }
-                if(delayed.TryPeek(out var msg) && now>=msg.When)
-                {
-                    delayed.Dequeue();
-                    if(Vector3.Distance(msg.At,target.World)<3.8f)
+                    game.Update(now);
+                    var count=game.Uses;
+                    nav.Tick(p,false,now);
+                    survey.Tick(p,false,now);
+                    if(game.Uses>count)
                     {
-                        dug=true;
-                        if(target.Number%2==0) survey.Discovered(true,now);
-                        hunt.Update(795,false,p);
-                        survey.GuidanceEnded(now);
-                        appeared=now+500;
+                        if (hunt.Locator.Candidates.Count==1)
+                            check(!nav.Active && Navigation.Arrived(p,hunt.Locator.Candidates[0].World),"No more probes after lock");
+                        delayed.Enqueue((now+200,p));
                     }
-                    else survey.Observe(new(p,simulate(target.World-msg.At),now));
+                    if(delayed.TryPeek(out var msg) && now>=msg.When)
+                    {
+                        delayed.Dequeue();
+                        if(Vector3.Distance(msg.At,target.World)<3.8f)
+                        {
+                            dug=true;
+                            if(target.Number%2==0) survey.Discovered(true,now);
+                            hunt.Update(795,false,p);
+                            survey.GuidanceEnded(now);
+                            appeared=now+500;
+                        }
+                        else survey.Observe(new(p,simulate(target.World-msg.At),now));
+                    }
+                    if(appeared==now)
+                        game.Chests.Add(new Coffer(7,(uint)(2009530+target.Number%3),target.World,true));
+                    if(game.Opens>0 && game.Chests.Count>0)
+                    {
+                        game.Chests.Clear();
+                        if(north || target.Number%2==1) game.Gil+=10000;
+                    }
+                    if(game.Busy)
+                    {
+                        var to=game.Route[^1];
+                        var delta=to-p;
+                        p=delta.Length()<=1.25f ? to : p+Vector3.Normalize(delta)*1.25f;
+                        if (p==to) game.Stop();
+                    }
                 }
-                if(appeared==now)
-                    game.Chests.Add(new Coffer(7,(uint)(2009530+target.Number%3),target.World,true));
-                if(game.Opens>0 && game.Chests.Count>0)
-                {
-                    game.Chests.Clear();
-                    if(target.Number%2==1) game.Gil+=10000;
-                }
-                if(game.Busy)
-                {
-                    var to=game.Route[^1];
-                    var delta=to-p;
-                    p=delta.Length()<=1.25f ? to : p+Vector3.Normalize(delta)*1.25f;
-                    if (p==to) game.Stop();
-                }
+                bool success=dug && game.Opens==1 && game.Returns==1 && !survey.Active &&
+                    rolls==1 && game.Mounted!=dismount && game.Dismounts==(dismount?2:1) &&
+                    game.MountCalls==2 && game.ReturnedMounted && survey.Returned &&
+                    !game.Busy && Vector3.Distance(p,home)<6;
+                if(!success) Console.WriteLine($"#{target.Number} {survey.Status} {nav.Status} opens={game.Opens},returns={game.Returns}, p={p}");
+                else done++;
+                moving+=game.OnMove;
             }
-            bool success=dug && game.Opens==1 && game.Returns==1 && !survey.Active &&
-                rolls==1 && game.Mounted!=dismount && game.Dismounts==(dismount?2:1) &&
-                game.MountCalls==2 && game.ReturnedMounted && survey.Returned &&
-                !game.Busy && Vector3.Distance(p,Hunt.ReturnCenter)<6;
-            if(!success) Console.WriteLine($"#{target.Number} {survey.Status} {nav.Status} opens={game.Opens},returns={game.Returns}, p={p}");
-            else done++;
-            moving+=game.OnMove;
+            Console.WriteLine($"North={north} Full auto trigger, movement, discovery, open, mounted return: {done}/30, {moving} in-motion uses.");
+            check(done==30 && moving>30,"Round trip with cooldown");
         }
-        Console.WriteLine($"Full auto trigger, movement, discovery, open, mounted return: {done}/30, {moving} in-motion uses.");
-        check(done==30 && moving>30,"Round trip with cooldown");
 
         foreach (var outcome in new[]{"wait","reject","noEffect","cancel","busy"})
         {
@@ -279,10 +283,11 @@ internal static class RoundChecks
         Console.WriteLine("Combat travel, delayed coffer, guide loss, loop recovery and cancellation passed.");
     }
 
-    private static (Hunt,Game,Navigation,Survey) Create(Vector3 p,Func<bool>? dismount=null)
+    private static (Hunt,Game,Navigation,Survey) Create(Vector3 p,Func<bool>? dismount=null,bool north=false)
     {
         var hunt=new Hunt();
-        var trigger=new BunnyTrigger(true);
+        hunt.Select(north);
+        var trigger=new BunnyTrigger(true,hunt:hunt);
         hunt.Update(795,false,p);
         trigger.Observe(hunt.State,-4000);
         hunt.Update(795,true,p);

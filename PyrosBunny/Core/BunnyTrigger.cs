@@ -2,10 +2,11 @@ using System.Numerics;
 
 namespace PyrosBunny.Core;
 
-// A genuine new south buff arms one start. Repeated frames, a plugin reload
+// A genuine new selected-region buff arms one start. Repeated frames, a plugin reload
 // with an existing buff, and short status-list gaps do not retrigger a run.
-internal sealed class BunnyTrigger(bool enabled,BunnyDefense? defense=null)
+internal sealed class BunnyTrigger(bool enabled,BunnyDefense? defense=null,Hunt? hunt=null)
 {
+    private HuntState Region=>hunt?.Region ?? HuntState.South;
     private HuntState last = HuntState.Outside;
     private long waitingSince, pendingSince;
     private long? readySince;
@@ -27,7 +28,7 @@ internal sealed class BunnyTrigger(bool enabled,BunnyDefense? defense=null)
         Enabled = value;
         Cancel();
         // Explicit opt-in with a bunny already present also covers this round.
-        if (value && last == HuntState.South) Arm(now);
+        if (value && last == Region) Arm(now);
     }
 
     private void Arm(long now)
@@ -39,7 +40,7 @@ internal sealed class BunnyTrigger(bool enabled,BunnyDefense? defense=null)
 
     public void StartCurrent(long now)
     {
-        if (last==HuntState.South) Arm(now);
+        if (last==Region) Arm(now);
     }
 
     public void Observe(HuntState state, long now, bool loop=false)
@@ -47,7 +48,7 @@ internal sealed class BunnyTrigger(bool enabled,BunnyDefense? defense=null)
         if (state == last) return;
         Cancel();
         if (state == HuntState.Waiting) waitingSince = now;
-        if ((Enabled || loop) && state == HuntState.South && last == HuntState.Waiting &&
+        if ((Enabled || loop) && state == Region && last == HuntState.Waiting &&
             now - waitingSince >= 800) Arm(now);
         last = state;
     }

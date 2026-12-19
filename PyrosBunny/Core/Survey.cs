@@ -9,9 +9,9 @@ internal interface ICarrot
     string Reason => "";
 }
 
-internal sealed class Survey(Hunt hunt, Navigation nav, INavmesh mesh, ICarrot carrot, LootRun? loot = null, ICoffers? ride = null)
+internal sealed partial class Survey(Hunt hunt, Navigation nav, INavmesh mesh, ICarrot carrot, LootRun? loot = null, ICoffers? ride = null)
 {
-    private enum Phase { Off, Settle, AwaitHint, Select, Travel, Plan, Reposition, Relocating }
+    private enum Phase { Off, Settle, AwaitHint, Select, Travel, Plan, Reposition, Relocating, Retreat, Guard, Transit }
     private Phase phase;
     private MountRequest? outbound;
     private long mountStarted;
@@ -43,7 +43,8 @@ internal sealed class Survey(Hunt hunt, Navigation nav, INavmesh mesh, ICarrot c
     public bool GuidanceEnded(long now, bool pendingLoop=false)
     {
         if (loot==null || hunt.State!=HuntState.Waiting) return false;
-        if (Discovered(false,now)) return true;
+        ReleaseGuard();
+        if (loot.Skipping || Discovered(false,now)) return true;
         if (!Active && !nav.Active && !pendingLoop) return false;
         phase=Phase.Off;
         loot.LostBunny(now);
@@ -52,8 +53,10 @@ internal sealed class Survey(Hunt hunt, Navigation nav, INavmesh mesh, ICarrot c
 
     public bool Discovered(bool notified, long now)
     {
+        if (loot?.Skipping==true) return true;
         if (Finishing) { if(notified) loot!.Begin(true,now); return true; }
         if (!Active || loot==null || lastUse<0 || now-lastUse>7000) return false;
+        ReleaseGuard();
         phase=Phase.Off;
         loot.Begin(notified,now);
         return true;
@@ -62,10 +65,12 @@ internal sealed class Survey(Hunt hunt, Navigation nav, INavmesh mesh, ICarrot c
     public void Begin(Vector3 player, long now)
     {
         if (Active) return;
-        if (hunt.State != HuntState.South || hunt.Warning != null || nav.Active)
+        if (!hunt.Guided || hunt.Warning != null || nav.Active)
         { Status = "请先获得南兔，停止已有路线并处理冲突。"; return; }
         nav.SetAuto(false);
         nav.Clear();
+        ResetGuard();
+        triedWest=false;
         began = now;
         outbound = null;
         departed = false;
@@ -73,6 +78,7 @@ internal sealed class Survey(Hunt hunt, Navigation nav, INavmesh mesh, ICarrot c
         stalledProbes.Clear();
         oldStarts.Clear();
         shifts=0;
+        ResetEscape();
         lastUse = movingRequest = -1;
         recoveries = Uses = 0;
         attempts = hints = roundsWithoutGain = 0;
@@ -84,6 +90,7 @@ internal sealed class Survey(Hunt hunt, Navigation nav, INavmesh mesh, ICarrot c
 
     public void End(string message = "")
     {
+        ReleaseGuard();
         phase = Phase.Off;
         if (Finishing) loot!.Stop(message);
         if (nav.Active) nav.Stop("");
@@ -119,7 +126,13 @@ internal sealed class Survey(Hunt hunt, Navigation nav, INavmesh mesh, ICarrot c
             var remaining=hunt.Locator.Candidates.Count;
             Status=$"沿途复测「{reading.Hint}」，剩余 {remaining} 处。";
             if (remaining < beforeCount) roundsWithoutGain=0;
-            if (remaining == 1)
+            if (phase == Phase.Transit)
+            {
+                if (!openedWest && !NorthRoutePlan.WantsOutboundWest(reading.Origin, hunt.Locator.Candidates))
+                    ResumeGround(reading.Origin, reading.Milliseconds, "沿途复测已排除西北传送区，改走地面路线。");
+                return;
+            }
+            if (remaining == 1 || WantsWest(reading.Origin))
             {
                 nav.Stop("");
                 phase=Phase.Plan;
@@ -129,7 +142,7 @@ internal sealed class Survey(Hunt hunt, Navigation nav, INavmesh mesh, ICarrot c
         if (phase != Phase.AwaitHint) return;
         lastUse=-1;
         if (Vector3.Distance(reading.Origin,measuredAt) > 3)
-        { End("测量时角色移动，已停止。请站定后重试。"); return; }
+        { DigFailure("测量时角色移动，已停止。请站定后重试。",reading.Milliseconds); return; }
         var before = hunt.Locator.Candidates.Count;
         var result = hunt.Observe(reading with { Origin = measuredAt });
         if (result == Result.Duplicate)
@@ -137,7 +150,15 @@ internal sealed class Survey(Hunt hunt, Navigation nav, INavmesh mesh, ICarrot c
             if (!final && hunt.Locator.Samples.Count>0) phase=Phase.Plan;
             return;
         }
-        if (result != Result.Accepted) { End("本轮测量有冲突，已停止。"); return; }
+        if (result != Result.Accepted) { DigFailure("本轮测量有冲突，已停止。",reading.Milliseconds); return; }
+        if (final && alternate && hunt.North && loot!=null)
+        {
+            alternate=false;
+            phase=Phase.Guard;
+            Status="当前位置仍需靠近，尝试其他安全落点。";
+            return;
+        }
+        if (final && hunt.North && loot!=null) { SkipChest("到达后未能挖出宝箱",reading.Milliseconds); return; }
         if (final) { End("到达后仍收到方向提示，请在附近手动确认。"); return; }
         roundsWithoutGain = before == hunt.Locator.Candidates.Count ? roundsWithoutGain+1 : 0;
         hints++;
@@ -152,22 +173,38 @@ internal sealed class Survey(Hunt hunt, Navigation nav, INavmesh mesh, ICarrot c
         {
             try
             {
-                loot!.Tick(player,blocked,now,inCombat);
+                var chest=loot!.ChestPending;
+                var returning=loot.Returning;
+                loot.Tick(player,blocked,now,inCombat);
+                if (!loot.Active && !loot.Returned && hunt.North && !blocked && !hunt.WrongRegion &&
+                    hunt.State!=HuntState.Outside && (chest || returning) && !loot.Renewing)
+                    loot.SkipNorth(chest ? "宝箱未能确认，放弃本箱" : "重新安排返程",now);
                 if (!loot.Active) Status=loot.Status;
             }
             catch(Exception) { End("宝箱或寻路接口不可用，本轮停止。"); }
             return;
         }
-        if (blocked || hunt.State != HuntState.South || hunt.Warning != null)
+        if (blocked || !hunt.Guided || hunt.Warning != null)
         { End("角色或兔子状态改变，已停止自动寻宝。"); return; }
-        if (now - began > 360000) { End("本轮超过 6 分钟，已停止。"); return; }
+        if (hunt.North && loot != null && nav.Timing?.Due != null)
+        {
+            if (nav.Timing.MustReturnForSpawn(player, now, true) || now - began > 600000)
+            { SkipChest("已到北兔返程截止时间，放弃本箱赶回刷新点", now); return; }
+        }
+        else if (hunt.North && now-began>360000 && loot!=null)
+        { SkipChest("寻宝超过 6 分钟",now); return; }
+        else if (now - began > 360000) { End("本轮超过 6 分钟，已停止。"); return; }
         try
         {
+            if (phase==Phase.Transit && sentWest) { TransitTick(player,now,inCombat); return; }
             if (!mesh.Available || !mesh.Ready || !mesh.MovementAllowed)
             { End("请确认 vnavmesh 就绪并允许移动。"); return; }
+            if (hunt.North && Escape(player,now,inCombat)) return;
+            if (movingRequest>=0 && now-movingRequest>2200) movingRequest=-1;
+            if (phase==Phase.Transit) { TransitTick(player,now,inCombat); return; }
+            if (hunt.North && WatchGuard(player,now,inCombat)) return;
             if (phase is not (Phase.Travel or Phase.Relocating) && mesh.Busy)
             { End("其他任务正在使用 vnavmesh，已停止。"); return; }
-            if (movingRequest>=0 && now-movingRequest>2200) movingRequest=-1;
             if (inCombat && (phase==Phase.Settle || phase==Phase.AwaitHint && now-changed>=3000))
             {
                 Settle(player,now);
@@ -180,7 +217,7 @@ internal sealed class Survey(Hunt hunt, Navigation nav, INavmesh mesh, ICarrot c
                     if (now - changed > 16000)
                     {
                         var issue = now-stillSince < 800 ? "角色未站定" : carrot.Reason;
-                        End($"无法使用幸运胡萝卜。{issue}。请检查角色状态或手动复测。");
+                        DigFailure($"无法使用幸运胡萝卜。{issue}。请检查角色状态或手动复测。",now);
                         return;
                     }
                     if (Vector3.DistanceSquared(anchor,player)>0.09f) { anchor=player; stillSince=now; return; }
@@ -194,7 +231,7 @@ internal sealed class Survey(Hunt hunt, Navigation nav, INavmesh mesh, ICarrot c
                     attempts++;
                     if (use == UseResult.Rejected)
                     {
-                        if (attempts>=2) { End("游戏未接受道具请求，请手动使用胡萝卜。"); return; }
+                        if (attempts>=2) { DigFailure("游戏未接受道具请求，请手动使用胡萝卜。",now); return; }
                         phase = Phase.Settle;
                         nextUse = now+2000;
                         return;
@@ -205,7 +242,7 @@ internal sealed class Survey(Hunt hunt, Navigation nav, INavmesh mesh, ICarrot c
 
                 case Phase.AwaitHint:
                     if (now-changed < 3000) return;
-                    if (attempts >= 3) { End("没有收到方向提示，请检查宝箱或手动复测。"); return; }
+                    if (attempts >= 3) { DigFailure("没有收到方向提示，请检查宝箱或手动复测。",now); return; }
                     phase = Phase.Settle;
                     changed = stillSince = now;
                     anchor = player;
@@ -225,6 +262,7 @@ internal sealed class Survey(Hunt hunt, Navigation nav, INavmesh mesh, ICarrot c
                         if (!outbound.Ready(now,inCombat)) { Status=outbound.Status; return; }
                         departed=true;
                     }
+                    if (WantsWest(player)) { StartWest(player,now); return; }
                     if (hunt.Locator.Candidates.Count == 1)
                     {
                         final = true;
@@ -232,13 +270,13 @@ internal sealed class Survey(Hunt hunt, Navigation nav, INavmesh mesh, ICarrot c
                         destination = target.World;
                         if (Navigation.Arrived(player,destination)) { Settle(player,now); return; }
                         nav.Start(target,player,now);
-                        if (!nav.Active) { End("未能开始最后一段寻路。"); return; }
+                        if (!nav.Active) { DigFailure("未能开始最后一段寻路。",now); return; }
                         phase=Phase.Travel;
                         Status = $"已确定唯一候选 #{target.Number:00}，到达后使用胡萝卜。";
                         return;
                     }
                     if (hints >= 10 || roundsWithoutGain >= 3)
-                    { End("多次测量未能定位，请检查提示或手动补测。"); return; }
+                    { DigFailure("多次测量未能定位，请检查提示或手动补测。",now); return; }
                     proposals = ProbePlanner.Rank(player,hunt.Locator);
                     alternatives.Clear();
                     rejected.Clear();
@@ -286,7 +324,8 @@ internal sealed class Survey(Hunt hunt, Navigation nav, INavmesh mesh, ICarrot c
                         }
                         return;
                     }
-                    if ((Navigation.Arrived(player,destination) || (final && Navigation.AtEightBase(player,destination))) && !mesh.Busy)
+                    if ((Navigation.Arrived(player,destination) || (final && (Navigation.AtEightBase(player,destination) ||
+                        hunt.North && Locator.Horizontal(player-destination)<=3.8f && MathF.Abs(player.Y-destination.Y)<=3f))) && !mesh.Busy)
                     { Settle(player,now); return; }
                     if (!final && nav.NoRoute && !mesh.Busy && Vector3.Distance(player,destination)<=5)
                     {
@@ -332,6 +371,14 @@ internal sealed class Survey(Hunt hunt, Navigation nav, INavmesh mesh, ICarrot c
                         Status = "该点没有完整路线，正在选择其他测量点。";
                         return;
                     }
+                    if (hunt.North && final && !nav.NoRoute && !nav.Stalled && !mesh.Busy && recoveries++<2)
+                    {
+                        phase=Phase.Plan;
+                        Status="路线提前结束，正在重新规划到宝箱的路线。";
+                        return;
+                    }
+                    if (hunt.North && final && loot!=null)
+                    { SkipChest("宝箱路线不可达",now); return; }
                     End(nav.Status.Length>0 ? nav.Status : "寻路已中断，本轮自动寻宝已停止。");
                     break;
             }
@@ -362,7 +409,7 @@ internal sealed class Survey(Hunt hunt, Navigation nav, INavmesh mesh, ICarrot c
                 Locator.Horizontal(p-desired)>2.5f || oldStarts.Any(x=>Locator.Horizontal(p-x)<4)) continue;
             destination=p;
             nav.StartProbe(p,player,now,relocate:true);
-            if (!nav.Active) { End("未能开始换位。"+nav.Status); return; }
+            if (!nav.Active) { DigFailure("未能开始换位。"+nav.Status,now); return; }
             phase=Phase.Relocating;
             Status=$"正在换位约 {Locator.Horizontal(p-player):F1} 码（方向 {direction}/8）。";
             return;
@@ -412,13 +459,13 @@ internal sealed class Survey(Hunt hunt, Navigation nav, INavmesh mesh, ICarrot c
         if (alternatives.Count==0)
         {
             if (proposals.Count==0 && !(failures>0 && BeginReposition(player)))
-                End("已尝试可用测量路线，仍无法到达，请检查寻路网格。");
+                DigFailure("已尝试可用测量路线，仍无法到达，请检查寻路网格。",now);
             return;
         }
         destination=alternatives[0].Point;
         alternatives.RemoveAt(0);
         nav.StartProbe(destination,player,now);
-        if (!nav.Active) { End("未能开始测量点寻路。"); return; }
+        if (!nav.Active) { DigFailure("未能开始测量点寻路。",now); return; }
         phase=Phase.Travel;
         Status = $"还剩 {hunt.Locator.Candidates.Count} 处，正在前往下一测量点。";
     }

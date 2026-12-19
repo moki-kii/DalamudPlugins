@@ -19,7 +19,7 @@ internal readonly record struct ReturnLeadRange
 }
 
 // Use one clock for all deadlines. Only consult server time when translating the FATE start.
-internal sealed class SouthTiming(Random? random=null,Func<ReturnLeadRange>? returnRange=null)
+internal sealed class SouthTiming(Random? random=null,Func<ReturnLeadRange>? returnRange=null,Func<bool>? useWestTransit=null)
 {
     private int? leadSeconds;
     // One draw per FATE, shared by previews, repairs and replans.
@@ -32,7 +32,26 @@ internal sealed class SouthTiming(Random? random=null,Func<ReturnLeadRange>? ret
     private Vector3 lastPosition;
     private readonly Queue<float> speeds=new();
     public long? Due=>currentRound==nextSpawn ? currentRound : null;
+    public long? PredictedNext=>nextSpawn;
     public float RideSpeed=>speeds.Count>=5 ? speeds.Order().ElementAt(speeds.Count/2) : 10f;
+
+    public int EstimatedReturnSeconds(Vector3 player, bool north)
+    {
+        if (north && useWestTransit?.Invoke() == true && NorthRoutePlan.ShouldReturnViaA10(player))
+        {
+            var leg1 = Vector3.Distance(player, NorthRoutePlan.Northwest);
+            return (int)Math.Ceiling((leg1 * 1.25f + 323f) / Math.Max(7f, RideSpeed)) + 15 + 45;
+        }
+        var home = north ? Hunt.NorthSpawn : Hunt.ReturnCenter;
+        var distance = Vector3.Distance(player, home);
+        return (int)Math.Ceiling(distance * 1.35f / Math.Max(7f, RideSpeed)) + 45;
+    }
+
+    public long? ReturnBufferSeconds(Vector3 player, long now, bool north) =>
+        Due is long due ? (due - now) / 1000L - EstimatedReturnSeconds(player, north) : null;
+
+    public bool MustReturnForSpawn(Vector3 player, long now, bool north) =>
+        Due is long due && now >= due - EstimatedReturnSeconds(player, north) * 1000L;
 
     public void Reset()
     {
@@ -88,7 +107,7 @@ internal sealed class SouthTiming(Random? random=null,Func<ReturnLeadRange>? ret
 }
 
 // Preview the route without issuing a movement command. A failed preview never blocks a normal return.
-internal sealed class ReturnPlan(INavmesh mesh,SouthTiming timing,Vector3 origin,Vector3 home,long due,long started)
+internal sealed class ReturnPlan(INavmesh mesh,SouthTiming timing,Vector3 origin,Vector3 home,long due,long started,float extraMeters=0,int extraSeconds=0)
 {
     private readonly CancellationTokenSource cancel=new();
     private Task<List<Vector3>>? preview;
@@ -118,7 +137,7 @@ internal sealed class ReturnPlan(INavmesh mesh,SouthTiming timing,Vector3 origin
             length+=Vector3.Distance(last,home);
             if (!float.IsFinite(length) || length<=0 || length>6000) return false;
             // Include mounting, navigation startup, the two platform exits and the snowbank detour.
-            TravelSeconds=(int)Math.Ceiling(length/timing.RideSpeed)+5+(from==origin ? 0 : 4)+
+            TravelSeconds=(int)Math.Ceiling((length+extraMeters)/timing.RideSpeed)+5+extraSeconds+(from==origin ? 0 : 4)+
                 (Navigation.CrossesSnow(from,points) ? 4 : 0);
             Depart=due-(LeadSeconds+TravelSeconds)*1000L;
             return now<Depart;

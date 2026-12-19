@@ -18,7 +18,7 @@ internal static class ProbePlanner
     public static float Cost(Vector3 point, Vector3 player, Locator locator)
     {
         var candidates = locator.Candidates;
-        if (!float.IsFinite(point.LengthSquared()) || point.Z < 10 || Vector3.Distance(player,point) < 12 ||
+        if (!float.IsFinite(point.LengthSquared()) || (candidates[0].World.Z<0 ? point.Z > -10 : point.Z < 10) || Vector3.Distance(player,point) < 12 ||
             locator.Samples.Any(s => Locator.Horizontal(point-s.Origin) < 12)) return float.PositiveInfinity;
         if (Math.Abs(point.Y-IcePocket.Y)<8 && Locator.Horizontal(point-IcePocket)<12)
             return float.PositiveInfinity;
@@ -47,7 +47,8 @@ internal static class ProbePlanner
         // still allow a change of angle or a different distance band.
         // Allow a useful probe at the ascent to beat a shorter detour back
         // north. Never give this preference to a point that cannot split the set.
-        var onRoute=max<n && Vector3.DistanceSquared(point,EastSlope)<4 && ApproachingSlope(player,candidates);
+        var onRoute=max<n && (Vector3.DistanceSquared(point,EastSlope)<4 && ApproachingSlope(player,candidates) ||
+            Vector3.DistanceSquared(point,NorthRoutePlan.NorthSplitProbe)<4 && NorthRoutePlan.NeedsNorthSplitProbe(player,candidates));
         return move.Length() + 1.5f*Math.Abs(move.Y) + 0.72f*onward/n +
                320f*sum/(n*n) + 75f*max/n + (max == n ? 240 : 0) - (onRoute ? 100 : 0);
     }
@@ -63,6 +64,8 @@ internal static class ProbePlanner
         // Score it like every other probe, including after terrain projection.
         if (ApproachingSlope(player,candidates))
             pool.Add(EastSlope);
+        if (NorthRoutePlan.NeedsNorthSplitProbe(player,candidates))
+            pool.Add(NorthRoutePlan.NorthSplitProbe);
         pool.Add(centre);
         void Ring(Vector3 anchor, int radius)
         {
