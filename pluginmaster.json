@@ -125,7 +125,7 @@
     "Author": "moki-kii",
     "Name": "涌火南北兔寻宝（地面测试版）",
     "InternalName": "PyrosBunny",
-    "AssemblyVersion": "0.13.0.0",
+    "AssemblyVersion": "0.13.0.1",
     "DalamudApiLevel": 15,
     "ApplicableVersion": "any",
     "Punchline": "根据幸运胡萝卜的国服提示定位涌火之地南北宝箱。",
@@ -136,10 +136,10 @@
       "涌火之地"
     ],
     "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/PyrosBunny",
-    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50493063056.1/PyrosBunny-0.13.0.0.zip",
-    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50493063056.1/PyrosBunny-0.13.0.0.zip",
-    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50493063056.1/PyrosBunny-0.13.0.0.zip",
-    "LastUpdate": "1797686906"
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50505791638.1/PyrosBunny-0.13.0.1.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50505791638.1/PyrosBunny-0.13.0.1.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50505791638.1/PyrosBunny-0.13.0.1.zip",
+    "LastUpdate": "1797694622"
   },
   {
     "Author": "moki-kii",
