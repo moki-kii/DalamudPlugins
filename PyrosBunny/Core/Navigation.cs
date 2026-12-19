@@ -265,7 +265,7 @@ internal sealed partial class Navigation(Hunt hunt, INavmesh mesh, Func<bool>? j
                 pending = null;
                 cancel?.Dispose();
                 cancel = null;
-                if (Vector3.Distance(start, player) > 5) { Stop("起点已变化，请站定后重试。"); return; }
+                if (Vector3.Distance(start, player) > (retreat ? 14f : 5f)) { Stop("起点已变化，请站定后重试。"); return; }
                 if (mesh.Busy) { Stop("其他插件正在寻路，本次未出发。"); return; }
                 if (path != null && path.Any(p => !float.IsFinite(p.LengthSquared())))
                 { Stop("路线含无效坐标，已停止。"); return; }

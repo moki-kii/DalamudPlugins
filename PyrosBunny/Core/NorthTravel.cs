@@ -59,6 +59,7 @@ internal sealed partial class Navigation
         avoidance.CanWalk=false;
         guardTarget=0;
         retreat=false;
+        emergencyRetreat=false;
         bypass=null;
         routeVia=null;
         retryNorthAt=scanAt=bypasses=waits=0;
@@ -154,20 +155,7 @@ internal sealed partial class Navigation
             waits=0;
             lastBlockedAt=player;
         }
-        if (!Fighting && postLabel==null && Timing?.Due!=null)
-        {
-            var buffer=Timing.ReturnBufferSeconds(player, now, true) ?? 0;
-            if (buffer<=0)
-            {
-                NoRoute=true;
-                Stop("已到北兔返程截止时间，放弃当前路线。");
-                return;
-            }
-            retryNorthAt=now+2000;
-            Status=$"北兔路线被阻挡，持续重算等待让路（距返程截止约 {buffer} 秒）。";
-            return;
-        }
-        var limit=Fighting ? 6 : 15;
+        var limit=Fighting ? 6 : 30;
         if (++waits>limit)
         {
             NoRoute=true;
@@ -190,7 +178,9 @@ internal sealed partial class Navigation
         avoidance.CanWalk=!Fighting && !retreat && Quiet.Prepare(player,threats);
         if (retreat)
         {
-            if (EscapePath(player,path,threats)) return false;
+            var ok = endpoint == null ? EscapePath(player, path, threats) : EscapeStillSafe(player, path, threats);
+            if (ok) return false;
+            if (endpoint == null) RecordRetreatFailure(player, LegDestination(target));
             Stop("撤离路径不安全，等待重新判断。");
             return true;
         }

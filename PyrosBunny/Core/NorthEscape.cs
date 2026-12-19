@@ -35,9 +35,9 @@ internal sealed partial class Survey
         foreach (var t in chasing) origins.TryAdd(t.Id,t.Position);
         if (!combat && chasing.Length==0)
         {
-            if (nav.Active) nav.Stop("");
             if (calmSince<0) calmSince=now;
-            if (now-calmSince<2000) { Status="北兔撤离，确认连续脱战 2 秒。"; return true; }
+            if (now-calmSince<2000) { Status="北兔撤离，保持移动确认连续脱战 2 秒。"; return true; }
+            if (nav.Active) nav.Stop("");
             ResetEscape();
             guardSince=-1;
             if (hunt.Locator.Samples.Count==0) Settle(player,now);
@@ -60,9 +60,15 @@ internal sealed partial class Survey
         }
         if (!nav.Active && now>=nextEscape)
         {
-            nextEscape=now+350;
-            if (nav.TryRetreat(player,now,mobs,origin)) legs++;
+            if (nav.TryRetreat(player,now,mobs,origin))
+            {
+                legs++;
+                nextEscape=now+250;
+            }
+            else nextEscape=now+250;
         }
+        else if (nav.Active && nav.Escaping && nav.IsMoving)
+            nextEscape=0;
         var cast=chasing.FirstOrDefault(t=>t.Cast!=0).Cast;
         Status=$"北兔撤离 · 追兵 {chasing.Length} · 距引怪点 {MathF.Floor(Locator.Horizontal(player-origin)/10)*10:F0}+ 码 · 第 {legs} 段" +
             (cast!=0 ? $" · 读条 {cast}" : "") + (nav.Active ? "" : " · 正在寻找安全路线");
@@ -77,8 +83,9 @@ internal sealed partial class Navigation
     public bool Escaping=>retreat;
     private int escapeChoice;
     private long lastEscapePlan=-10000;
-    private Vector3 retreatFailedAt;
+    private Vector3 retreatFailedAt, lastEscapeDir;
     private readonly List<Vector3> retreatFailed=[];
+    private bool emergencyRetreat;
 
     private bool AcceptPartialRetreat(Vector3 player, List<Vector3>? path, Vector3 requested)
     {
@@ -118,13 +125,15 @@ internal sealed partial class Navigation
         };
     }
 
-    private static float Score(Vector3 player,Vector3 point,IReadOnlyList<NorthThreat> threats,Vector3? bunny,Vector3? origin)
+    private float Score(Vector3 player,Vector3 point,IReadOnlyList<NorthThreat> threats,Vector3? bunny,Vector3? origin)
     {
         var step=point-player;
         step.Y=0;
         if (step.LengthSquared()<0.01f) return float.NegativeInfinity;
         var dir=Vector3.Normalize(step);
         float score=origin is { } o ? Math.Min(175,Locator.Horizontal(point-o))-Math.Min(175,Locator.Horizontal(player-o)) : 0;
+        if (lastEscapeDir.LengthSquared()>0.5f)
+            score+=18f*Vector3.Dot(dir,lastEscapeDir);
         foreach(var t in threats)
         {
             if (!t.Pursuing || t.Shape is 2 or 5) continue;
@@ -136,7 +145,22 @@ internal sealed partial class Navigation
 
     private bool EscapePath(Vector3 player,IReadOnlyList<Vector3> path,IReadOnlyList<NorthThreat> threats)
     {
-        if (!avoidance.EvacuationClear(player,path,threats)) return false;
+        if (emergencyRetreat)
+        {
+            if (!avoidance.EmergencyClear(player,path,threats,continuing:false)) return false;
+        }
+        else if (!avoidance.EvacuationClear(player,path,threats)) return false;
+        var to=path.FirstOrDefault(p=>Locator.Horizontal(p-player)>1,path[^1]);
+        return Score(player,to,threats,Bunny?.Invoke(),null)>-100;
+    }
+
+    private bool EscapeStillSafe(Vector3 player,IReadOnlyList<Vector3> path,IReadOnlyList<NorthThreat> threats)
+    {
+        if (emergencyRetreat)
+        {
+            if (!avoidance.EmergencyClear(player,path,threats,continuing:true)) return false;
+        }
+        else if (!avoidance.EvacuationSafeToContinue(player,path,threats)) return false;
         var to=path.FirstOrDefault(p=>Locator.Horizontal(p-player)>1,path[^1]);
         return Score(player,to,threats,Bunny?.Invoke(),null)>-100;
     }
@@ -146,9 +170,13 @@ internal sealed partial class Navigation
         if (!IsMoving || !Active) return false;
         var path=mesh.Waypoints();
         avoidance.CanWalk=false;
+        emergencyRetreat=false;
         if (!Owns(path) || !EscapePath(player,path,threats)) return false;
         Quiet.Release();
         retreat=true;
+        var step=path[^1]-player;
+        step.Y=0;
+        if (step.LengthSquared()>1f) lastEscapeDir=Vector3.Normalize(step);
         return true;
     }
 
@@ -163,22 +191,43 @@ internal sealed partial class Navigation
             escapeChoice=0;
             retreatFailed.Clear();
             retreatFailedAt=player;
+            if (now-lastEscapePlan>5000) lastEscapeDir=default;
         }
         lastEscapePlan=now;
-        var candidates=new List<Vector3>(18);
-        foreach (int radius in new[]{36,24,16})
+        var candidates=new List<(Vector3 Point, bool Emergency)>(16);
+        emergencyRetreat=false;
+        foreach (int radius in new[]{72,48,32,18})
         {
             var options=avoidance.RetreatPoints(player,radius,threats)
                 .Select((p,i)=>(p,score:Score(player,p,threats,bunny,origin)-i*0.8f))
-                .Where(x=>x.score>-100).OrderByDescending(x=>x.score).Take(6).ToArray();
+                .Where(x=>x.score>-100).OrderByDescending(x=>x.score).Take(3).ToArray();
             foreach (var option in options)
             {
                 var p=option.p;
                 if (mesh.Project(p) is not { } g || g.Z>=0 || Vector3.DistanceSquared(p,g)>36 ||
                     !EscapePath(player,[g],threats)) continue;
                 if (retreatFailed.Any(f=>Vector3.DistanceSquared(f,g)<4) ||
-                    candidates.Any(c=>Vector3.DistanceSquared(c,g)<4)) continue;
-                candidates.Add(g);
+                    candidates.Any(c=>Vector3.DistanceSquared(c.Point,g)<4)) continue;
+                candidates.Add((g,false));
+            }
+        }
+        // If completely boxed in by bystander rings, allow emergency breakout that stays
+        // outside every monster's body contact circle while decisively moving away from pursuers.
+        if (candidates.Count==0)
+        {
+            foreach (int radius in new[]{48,32,18})
+            {
+                var options=avoidance.EmergencyRetreatPoints(player,radius,threats)
+                    .Select((p,i)=>(p,score:Score(player,p,threats,bunny,origin)-i*0.8f))
+                    .Where(x=>x.score>-100).OrderByDescending(x=>x.score).Take(3).ToArray();
+                foreach (var option in options)
+                {
+                    var p=option.p;
+                    if (mesh.Project(p) is not { } g || g.Z>=0 || Vector3.DistanceSquared(p,g)>36) continue;
+                    if (retreatFailed.Any(f=>Vector3.DistanceSquared(f,g)<4) ||
+                        candidates.Any(c=>Vector3.DistanceSquared(c.Point,g)<4)) continue;
+                    candidates.Add((g,true));
+                }
             }
         }
         if (candidates.Count==0 && retreatFailed.Count>0)
@@ -188,10 +237,14 @@ internal sealed partial class Navigation
         }
         for (int i=0;i<candidates.Count;i++)
         {
-            var g=candidates[(i+escapeChoice)%candidates.Count];
+            var (g,isEmergency)=candidates[(i+escapeChoice)%candidates.Count];
             Begin(new(0,g),player,now,true,EscapeLabel);
             retreat=Active;
+            emergencyRetreat=Active && isEmergency;
             if (!Active) continue;
+            var step=g-player;
+            step.Y=0;
+            if (step.LengthSquared()>1f) lastEscapeDir=Vector3.Normalize(step);
             escapeChoice++;
             return true;
         }

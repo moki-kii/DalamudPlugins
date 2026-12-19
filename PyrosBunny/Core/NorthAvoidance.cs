@@ -39,8 +39,8 @@ internal sealed class NorthAvoidance
 
     // A retreat path is not a normal destination route: it must move away from
     // anything already targeting the player while also staying outside every
-    // other monster's safety circle. It may not cut closer to any threat than
-    // the player already is (or than that threat's safety boundary).
+    // other monster's safety circle (using 120-degree sight cones for non-pursuing
+    // sight mobs so their backs do not wall off the whole canyon).
     public bool EvacuationClear(Vector3 player, IReadOnlyList<Vector3> path,
         IReadOnlyList<NorthThreat> threats, float minimumGain = 1.5f)
     {
@@ -49,37 +49,190 @@ internal sealed class NorthAvoidance
         foreach (var threat in threats)
         {
             if (!Finite(threat.Position) || !float.IsFinite(threat.HitboxRadius)) continue;
+            if (MathF.Abs(player.Y - threat.Position.Y) > 10f &&
+                path.All(v => MathF.Abs(v.Y - threat.Position.Y) > 10f)) continue;
             var radius = DangerRadius(threat);
             var clearance = radius + DetourMargin;
             var startDistance = Locator.Horizontal(player - threat.Position);
-            var minDistance = startDistance;
-            var previous = player;
-            foreach (var vertex in path)
-            {
-                var (distance, _) = Distance(previous, vertex, threat.Position);
-                if (distance < minDistance) minDistance = distance;
-                previous = vertex;
-            }
             var endDistance = Locator.Horizontal(path[^1] - threat.Position);
-            // The endpoint must be outside every danger circle, not merely nearer
-            // the edge than where we started.
-            if (endDistance < clearance - 1e-4f) return false;
             if (threat.Pursuing)
             {
-                // A chaser gains only if the endpoint is meaningfully farther.
-                // Never accept a detour that first runs toward the chaser.
+                var minDistance = startDistance;
+                var previous = player;
+                foreach (var vertex in path)
+                {
+                    var (distance, _) = Distance(previous, vertex, threat.Position);
+                    if (distance < minDistance) minDistance = distance;
+                    previous = vertex;
+                }
+                if (endDistance < clearance - 1e-4f) return false;
                 if (endDistance < startDistance + minimumGain - 1e-4f) return false;
                 if (minDistance < startDistance - 0.05f) return false;
             }
+            else if (threat.Detection == Sense.Sight && float.IsFinite(threat.Yaw))
+            {
+                var contactClear = threat.Contact + 1f;
+                var endNeed = NorthSenses.InCone(path[^1], path[^1], threat) != null ? clearance : contactClear;
+                if (endDistance < endNeed - 1e-4f) return false;
+                var previous = player;
+                foreach (var vertex in path)
+                {
+                    var (distance, _) = Distance(previous, vertex, threat.Position);
+                    if (distance < MathF.Min(startDistance, contactClear) - 0.05f) return false;
+                    if (NorthSenses.InCone(previous, vertex, threat) is float t)
+                    {
+                        var coneDist = Locator.Horizontal(Vector3.Lerp(previous, vertex, t) - threat.Position);
+                        var coneLimit = NorthSenses.InCone(player, player, threat) != null
+                            ? MathF.Min(startDistance, clearance) : clearance;
+                        if (coneDist < coneLimit - 0.05f) return false;
+                    }
+                    previous = vertex;
+                }
+            }
             else
             {
-                // If already within the conservative berth, moving out is fine,
-                // but the path may not approach that monster any further. If
-                // outside, it must stay outside the berth for the whole path.
+                var minDistance = startDistance;
+                var previous = player;
+                foreach (var vertex in path)
+                {
+                    var (distance, _) = Distance(previous, vertex, threat.Position);
+                    if (distance < minDistance) minDistance = distance;
+                    previous = vertex;
+                }
+                if (endDistance < clearance - 1e-4f) return false;
                 if (minDistance < MathF.Min(startDistance, clearance) - 0.05f) return false;
             }
         }
         return true;
+    }
+
+    // Continuous check while already running a retreat leg: tolerates small terrain
+    // curves and nearing the leg endpoint so the player does not brake every 150ms
+    // and get hit repeatedly. Still aborts if heading into a pursuer or bystander.
+    public bool EvacuationSafeToContinue(Vector3 player, IReadOnlyList<Vector3> path,
+        IReadOnlyList<NorthThreat> threats)
+    {
+        if (path.Count == 0 || !Finite(player)) return false;
+        foreach (var vertex in path) if (!Finite(vertex)) return false;
+        foreach (var threat in threats)
+        {
+            if (!Finite(threat.Position) || !float.IsFinite(threat.HitboxRadius)) continue;
+            if (MathF.Abs(player.Y - threat.Position.Y) > 10f &&
+                path.All(v => MathF.Abs(v.Y - threat.Position.Y) > 10f)) continue;
+            var startDistance = Locator.Horizontal(player - threat.Position);
+            var endDistance = Locator.Horizontal(path[^1] - threat.Position);
+            if (threat.Pursuing)
+            {
+                // Keep running as long as we are not doubling back into the pursuer.
+                if (endDistance < startDistance - 1.5f) return false;
+                var previous = player;
+                foreach (var vertex in path)
+                {
+                    var (distance, _) = Distance(previous, vertex, threat.Position);
+                    if (distance < startDistance - 2.0f) return false;
+                    previous = vertex;
+                }
+            }
+            else
+            {
+                var radius = DangerRadius(threat);
+                var contactClear = threat.Contact + 0.5f;
+                var previous = player;
+                foreach (var vertex in path)
+                {
+                    var (distance, along) = Distance(previous, vertex, threat.Position);
+                    if (MathF.Abs(previous.Y + (vertex.Y - previous.Y) * along - threat.Position.Y) > 8f)
+                    { previous = vertex; continue; }
+                    if (threat.Detection == Sense.Sight && float.IsFinite(threat.Yaw))
+                    {
+                        if (distance < MathF.Min(startDistance, contactClear) - 0.05f) return false;
+                        if (NorthSenses.InCone(previous, vertex, threat) is float t)
+                        {
+                            var coneDist = Locator.Horizontal(Vector3.Lerp(previous, vertex, t) - threat.Position);
+                            if (coneDist < MathF.Min(startDistance, radius) - 0.05f) return false;
+                        }
+                    }
+                    else if (distance < MathF.Min(startDistance, radius) - 0.05f)
+                        return false;
+                    previous = vertex;
+                }
+            }
+        }
+        return true;
+    }
+
+    // Matching path verifier for emergency breakout (both initial validation and mid-run):
+    // keeps clear of every bystander's contact circle while moving away from all pursuers.
+    public bool EmergencyClear(Vector3 player, IReadOnlyList<Vector3> path,
+        IReadOnlyList<NorthThreat> threats, bool continuing = false, float minimumGain = 4f)
+    {
+        if (path.Count == 0 || !Finite(player)) return false;
+        foreach (var vertex in path) if (!Finite(vertex)) return false;
+        foreach (var threat in threats)
+        {
+            if (!Finite(threat.Position) || !float.IsFinite(threat.HitboxRadius)) continue;
+            if (MathF.Abs(player.Y - threat.Position.Y) > 10f &&
+                path.All(v => MathF.Abs(v.Y - threat.Position.Y) > 10f)) continue;
+            var startDistance = Locator.Horizontal(player - threat.Position);
+            var endDistance = Locator.Horizontal(path[^1] - threat.Position);
+            var previous = player;
+            if (threat.Pursuing)
+            {
+                var minEnd = continuing ? startDistance - 1.5f : startDistance + minimumGain - 1e-4f;
+                var minAlong = continuing ? startDistance - 2.0f : startDistance - 1.5f;
+                if (endDistance < minEnd) return false;
+                foreach (var vertex in path)
+                {
+                    var (distance, _) = Distance(previous, vertex, threat.Position);
+                    if (distance < minAlong) return false;
+                    previous = vertex;
+                }
+            }
+            else
+            {
+                var contactClear = threat.Contact + (continuing ? 0.5f : 1f);
+                if (!continuing && endDistance < contactClear - 1e-4f) return false;
+                foreach (var vertex in path)
+                {
+                    var (distance, along) = Distance(previous, vertex, threat.Position);
+                    if (MathF.Abs(previous.Y + (vertex.Y - previous.Y) * along - threat.Position.Y) > 8f)
+                    { previous = vertex; continue; }
+                    if (distance < MathF.Min(startDistance, contactClear) - 0.05f) return false;
+                    previous = vertex;
+                }
+            }
+        }
+        return true;
+    }
+
+    // Last-resort escape candidates when boxed in by nearby bystanders: keep clear of
+    // every monster's body contact circle while decisively moving away from pursuers.
+    public IReadOnlyList<Vector3> EmergencyRetreatPoints(Vector3 player, float distance,
+        IReadOnlyList<NorthThreat> threats, float minimumGain = 4f)
+    {
+        if (!Finite(player) || !float.IsFinite(distance) || distance <= 0) return [];
+        var chasers = threats.Where(t => t.Pursuing && Finite(t.Position) && float.IsFinite(t.HitboxRadius)).ToArray();
+        if (chasers.Length == 0) return [];
+        var options = new List<(Vector3 Point, float WeakestGain, float TotalGain)>();
+        const int steps = 24;
+        for (var i = 0; i < steps; i++)
+        {
+            var angle = i * MathF.Tau / steps;
+            var raw = new Vector3(player.X + MathF.Cos(angle) * distance, player.Y,
+                player.Z + MathF.Sin(angle) * distance);
+            if (!EmergencyClear(player, [raw], threats, false, minimumGain)) continue;
+            var weakest = float.PositiveInfinity;
+            var total = 0f;
+            foreach (var chaser in chasers)
+            {
+                var gain = Locator.Horizontal(raw - chaser.Position) - Locator.Horizontal(player - chaser.Position);
+                if (gain < weakest) weakest = gain;
+                total += gain;
+            }
+            options.Add((raw, weakest, total));
+        }
+        return options.OrderByDescending(o => o.WeakestGain).ThenByDescending(o => o.TotalGain)
+            .Select(o => o.Point).ToArray();
     }
 
     // Ground goals on a ring around the player, ordered by how much closer they

@@ -186,14 +186,9 @@ internal sealed partial class Survey(Hunt hunt, Navigation nav, INavmesh mesh, I
         }
         if (blocked || !hunt.Guided || hunt.Warning != null)
         { End("角色或兔子状态改变，已停止自动寻宝。"); return; }
-        if (hunt.North && loot != null && nav.Timing?.Due != null)
-        {
-            if (nav.Timing.MustReturnForSpawn(player, now, true) || now - began > 600000)
-            { SkipChest("已到北兔返程截止时间，放弃本箱赶回刷新点", now); return; }
-        }
-        else if (hunt.North && now-began>360000 && loot!=null)
-        { SkipChest("寻宝超过 6 分钟",now); return; }
-        else if (now - began > 360000) { End("本轮超过 6 分钟，已停止。"); return; }
+        if (hunt.North && now - began > 540000 && loot != null)
+        { SkipChest("寻宝超过 9 分钟", now); return; }
+        else if (!hunt.North && now - began > 360000) { End("本轮超过 6 分钟，已停止。"); return; }
         try
         {
             if (phase==Phase.Transit && sentWest) { TransitTick(player,now,inCombat); return; }

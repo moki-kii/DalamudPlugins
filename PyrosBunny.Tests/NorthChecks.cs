@@ -123,7 +123,7 @@ internal static class NorthChecks
         check(partNav.Active && partMesh.Moves==1 && partMesh.Waypoints().LastOrDefault()==safePartial,
             "Accepts safe forward partial bypass");
         partNav.Stop();
-        // With SouthTiming known, survey travel keeps retrying until returning for next FATE spawn is urgent.
+        // Held bunny must be dug first: do NOT abort survey travel just because predicted next FATE spawn arrives.
         h.Update(795,true,p);
         h.Observe(new(p,new(Bearing.E,RangeBand.Near),15700));
         var clock=new SouthTiming();
@@ -134,14 +134,20 @@ internal static class NorthChecks
         var dest=c+Vector3.UnitX*10;
         List<NorthThreat> wall=[new(13,dest,1)];
         waitNav.Threats=()=>wall;
-        waitNav.StartProbe(dest,p,15800);
-        for (long t=16000;t<=100000;t+=2100) waitNav.Tick(p,false,t);
+        waitNav.StartProbe(dest,p,595000); // Even past return deadline, still retries for held bunny
+        for (long t=595200;t<=645000;t+=2100)
+        {
+            waitNav.Tick(p,false,t);
+            waitNav.Tick(p,false,t+100);
+        }
         check(waitNav.Active && !waitNav.NoRoute && waitNav.WaitingOnThreat,
-            "Keeps retrying past 80s while plenty of time remains before next spawn");
-        // Advance past return deadline (600_000 - EstimatedReturnSeconds*1000)
-        waitNav.Tick(p,false,595000);
-        waitNav.Tick(p,false,595100);
-        check(!waitNav.Active && waitNav.NoRoute,"Stops retrying once return deadline for next spawn arrives");
+            "Keeps retrying past predicted respawn time while holding bunny (up to 60s)");
+        for (long t=647100;t<=675000;t+=2100)
+        {
+            waitNav.Tick(p,false,t);
+            waitNav.Tick(p,false,t+100);
+        }
+        check(!waitNav.Active && waitNav.NoRoute,"Stops after 30 blocked retries (60s)");
         h.Update(795,false,c);
         h.Update(795,true,c);
         h.Observe(new(c,new(Bearing.W,RangeBand.Far),16000));

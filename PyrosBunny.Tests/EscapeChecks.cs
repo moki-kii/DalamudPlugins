@@ -50,12 +50,13 @@ internal static class EscapeChecks
         }
         mobs.Clear();
         s.Tick(p,false,27000,false);
+        check(nav.Active && game.Busy && s.Status.Contains("连续脱战"),"Keeps moving during 2s calm debounce");
         s.Tick(p,false,28700,true);
         s.Tick(p,false,29000,false);
         s.Tick(p,false,30999,false);
-        check(!nav.Active && s.Status.Contains("连续脱战"),"Debounce reset");
+        check(nav.Active && s.Status.Contains("连续脱战"),"Debounce reset without premature brake");
         s.Tick(p,false,31000,false);
-        check(s.Status.Contains("重新规划") && hunt.Locator.Samples.Count==samples,"Resume with samples");
+        check(!nav.Active && s.Status.Contains("重新规划") && hunt.Locator.Samples.Count==samples,"Stops and resumes after 2s calm");
         s.End();
         mobs.Add(new(7,p+Vector3.UnitX*6,1,true));
         s.Begin(p,33000);
@@ -76,10 +77,10 @@ internal static class EscapeChecks
         check(pn.Active && pn.Escaping && pm.Moves==1 && pm.Waypoints().LastOrDefault()==partialEnd,
             "Accepts safe partial retreat");
         pn.Stop();
-        // When all 6 36m goals fail completely, TryRetreat advances to 24m/16m instead of looping 36m forever.
+        // When all long-radius goals fail completely, TryRetreat advances down to <30m radius instead of looping forever.
         var tried=new HashSet<Vector3>();
         var sawShorter=false;
-        for (int i=0;i<10;i++)
+        for (int i=0;i<12;i++)
         {
             pm.Request=new();
             check(pn.TryRetreat(p,161000+i*400),"Retreat attempt "+i);
@@ -90,8 +91,82 @@ internal static class EscapeChecks
             pn.Tick(p,false,161100+i*400);
             check(!pn.Active,"Failed empty retreat clears active");
         }
-        check(sawShorter,"Falls back from 36m to shorter 24m/16m retreat radius");
+        check(sawShorter,"Falls back from 72m/48m to shorter retreat radius");
         pn.Stop();
-        Console.WriteLine("North escape: immediate, line dodge, keep route, 6 legs, stable disengage, restore, partial, radius fallback and timeout passed.");
+
+        // Sight bystander facing away does not block long-distance retreat, and running along slight curve does not brake.
+        {
+            var rm=new NavigationChecks.Mesh();
+            var rn=new Navigation(hunt,rm);
+            var startPos=Hunt.NorthSpawn;
+            // Pursuer west of player; sight bystander 7m east & 4m south facing south (+Z, Yaw=0, back toward eastbound road).
+            List<NorthThreat> rmobs=[
+                new(20, startPos - Vector3.UnitX * 6, 1, true),
+                new(21, startPos + Vector3.UnitX * 7 + Vector3.UnitZ * 5, 1.5f, false, Sense.Sight, 0f)
+            ];
+            rn.Threats=()=>rmobs;
+            check(rn.TryRetreat(startPos, 170000), "Long retreat clears sight bystander back");
+            var longGoal=rm.Destination;
+            check(Locator.Horizontal(longGoal - startPos) >= 45f, $"Uses long retreat leg ({Locator.Horizontal(longGoal - startPos):F1}m)");
+            var curvedMid=Vector3.Lerp(startPos, longGoal, 0.5f) - Vector3.UnitZ * 2f;
+            rm.Request.SetResult([curvedMid, longGoal]);
+            rn.Tick(startPos, false, 170100);
+            check(rn.Active && rn.Escaping && rm.Moves==1, "Starts long retreat leg");
+            // While running with pursuer closing slightly behind, slight curve must NOT brake/stop retreat.
+            var midPos=startPos + Vector3.Normalize(longGoal - startPos) * 15f;
+            rmobs[0]=rmobs[0] with { Position = midPos - Vector3.UnitX * 5f };
+            rn.Tick(midPos, false, 170300);
+            check(rn.Active && rn.Escaping && rm.Stops==0 && rm.Path.Count>0, "Does not brake mid-retreat on small curve");
+            rn.Stop();
+        }
+
+        // Boxed in by nearby unknown bystanders: emergency breakout must actually execute Move() and keep moving (not 0 moves).
+        {
+            var em=new NavigationChecks.Mesh();
+            var en=new Navigation(hunt,em);
+            var startPos=Hunt.NorthSpawn;
+            List<NorthThreat> boxed=[
+                new(30, startPos - Vector3.UnitX * 5, 1, true),
+                new(31, startPos + Vector3.UnitZ * 8, 1, false),
+                new(32, startPos - Vector3.UnitZ * 8, 1, false),
+                new(33, startPos + Vector3.UnitX * 8 + Vector3.UnitZ * 6, 1, false),
+                new(34, startPos + Vector3.UnitX * 8 - Vector3.UnitZ * 6, 1, false)
+            ];
+            en.Threats=()=>boxed;
+            check(en.TryRetreat(startPos, 180000), "Emergency breakout starts when boxed in by bystander rings");
+            var emGoal=em.Destination;
+            check(emGoal.X > startPos.X, "Emergency breakout moves away from pursuer");
+            em.Request.SetResult([emGoal]);
+            en.Tick(startPos, false, 180100);
+            check(en.Active && en.Escaping && em.Moves==1 && em.Stops==0,
+                "Emergency breakout executes Move() instead of self-rejecting");
+            var midOut=Vector3.Lerp(startPos, emGoal, 0.25f);
+            en.Tick(midOut, false, 180300);
+            check(en.Active && en.Escaping && em.Stops==0,
+                "Emergency breakout keeps moving on 150ms safety recheck");
+            en.Stop();
+        }
+
+        // Held bunny does NOT abandon survey just because predicted next North FATE spawn has passed.
+        {
+            var h2=new Hunt();
+            h2.Select(true);
+            var startPos=Hunt.NorthSpawn;
+            h2.Update(795, true, startPos);
+            var g2=new RoundChecks.Game();
+            var clock2=new SouthTiming();
+            clock2.Observe(0, 1000, 1000, 900, 900); // next spawn at 600_000
+            clock2.GotBunny(590_000);
+            var n2=new Navigation(h2, g2) { Timing = clock2 };
+            var l2=new LootRun(h2, n2, g2, g2, timing: clock2);
+            var s2=new Survey(h2, n2, g2, g2, l2, g2);
+            s2.Begin(startPos, 595_000);
+            s2.Tick(startPos, false, 595_200);
+            s2.Tick(startPos, false, 610_000); // Past predicted respawn!
+            check(s2.Active && !l2.Skipping, "Survey keeps digging held bunny past predicted respawn");
+            s2.End();
+        }
+
+        Console.WriteLine("North escape: immediate, line dodge, keep route, 6 legs, stable disengage, restore, partial, radius fallback, continuous long leg, emergency breakout and timeout passed.");
     }
 }

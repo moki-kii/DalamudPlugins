@@ -110,13 +110,10 @@ internal sealed partial class Survey
             ReleaseGuard();
             if (combat) { SkipChest("目标丢失且仍在战斗，放弃本箱",now); return true; }
         }
-        var waitUntilReturn = ClearGuard?.Invoke()!=true && nav.Timing?.Due!=null;
-        var guardBuffer = waitUntilReturn ? nav.Timing!.ReturnBufferSeconds(player,now,true) ?? 0 : 0;
         if (alternate)
         {
             if (phase==Phase.Settle && !mobs.Any(t=>Covers(player,t))) return false;
-            if (nav.Active && !combat && !mobs.Any(t=>Covers(digSpot,t)) &&
-                (waitUntilReturn ? guardBuffer>0 : now-guardSince<30000)) return true;
+            if (nav.Active && !combat && !mobs.Any(t=>Covers(digSpot,t)) && now-guardSince<30000) return true;
             if (nav.Active) nav.Stop("");
             if (Vector3.Distance(player,chest)<=3.6f && !mobs.Any(t=>Covers(player,t)) && !combat)
             { Settle(player,now); return true; }
@@ -135,12 +132,10 @@ internal sealed partial class Survey
             phase=Phase.Guard;
             if (guardSince<0) guardSince=now;
         }
-        if (waitUntilReturn ? guardBuffer>0 : now-guardSince<30000)
+        if (now-guardSince<30000)
         {
             if (!combat && !mesh.Busy && FindDigSpot(player,chest,mobs,now)) return true;
-            Status=waitUntilReturn
-                ? $"守箱怪挡路，持续等待转身或离开（距返程截止约 {guardBuffer} 秒）。"
-                : $"守箱怪挡路，等待转身或离开（剩余 {30-(now-guardSince)/1000} 秒）。";
+            Status=$"守箱怪挡路，等待转身或离开（剩余 {30-(now-guardSince)/1000} 秒）。";
             return true;
         }
         if (!combat && clearUntil==0 && ClearGuard?.Invoke()==true && blockers.Length==1)
@@ -148,7 +143,7 @@ internal sealed partial class Survey
             clearUntil=now+45000;
             return FightGuard(player,chest,blockers[0],mobs,now);
         }
-        SkipChest(waitUntilReturn ? "守箱怪持续挡路且已到返程时间，放弃本箱" : "守箱怪持续挡路，放弃本箱",now);
+        SkipChest("守箱怪持续挡路，放弃本箱",now);
         return true;
     }
 
