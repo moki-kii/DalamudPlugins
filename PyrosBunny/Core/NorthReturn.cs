@@ -23,9 +23,33 @@ internal sealed partial class LootRun
         southDirection=Vector3.UnitZ;
     }
 
+    // Both the initial approach and a post-hunt return hand the southbound
+    // leg to the same controller, including combat and later FATE changes.
+    internal bool TurnSouth(Vector3 player,long now,bool inCombat)
+    {
+        if (!hunt.North || hunt.State!=HuntState.Waiting || Scheduler?.RedirectSouth(now)!=true ||
+            PrepareNextRegion?.Invoke(now)!=true) return false;
+        if (nav.Active) nav.Stop("");
+        ResetWarpState();
+        ClearPlan();
+        if (!Active) lost=false;
+        Renewing=Returned=shop=timedReturn=triedReturnWarp=false;
+        switchingRegion=rushSouth=true;
+        reroutes=0;
+        ResetSouthChase(player);
+        if (!inCombat) southClearAfter=now;
+        nav.ChooseHome(scatter?.Invoke()==true);
+        PrepareMount(now);
+        Status=Scheduler.SouthRunning ? "南兔已刷新，改道前往南兔。" : "北兔已结束，按刷新预测改道前往南兔。";
+        return true;
+    }
+
     private bool UpdateCrossReturn(Vector3 player,long now,bool inCombat)
     {
-        if (!switchingRegion || shop || !Returning || warper.Committed) return false;
+        if (shop || warper.Committed || phase==Phase.Lost) return false;
+        if (hunt.North && (Returning || Skipping || phase==Phase.Schedule) &&
+            TurnSouth(player,now,inCombat)) return true;
+        if (!switchingRegion || !Returning) return false;
         if (rushSouth && !hunt.North && Scheduler is { } dual)
         {
             var step=player-lastSouthPosition;

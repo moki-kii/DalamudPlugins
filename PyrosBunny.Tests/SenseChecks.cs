@@ -1,7 +1,7 @@
 using System.Numerics;
 using PyrosBunny.Core;
 
-internal static class SenseChecks
+internal static partial class SenseChecks
 {
     private sealed class Mode : IWalkMode
     {
@@ -19,7 +19,7 @@ internal static class SenseChecks
 
     private static void CheckSpaceSteps(Action<bool,string> check)
     {
-        foreach (var test in new[]{"left","right","back","moving","corner","stalled","allBlocked","cross","probe"})
+        foreach (var test in new[]{"left","right","repeat","preview","reverse","back","moving","corner","stalled","allBlocked","cross","probe"})
         {
             var h=new Hunt();
             h.Select(test!="cross");
@@ -62,12 +62,21 @@ internal static class SenseChecks
                 nav.Stop();
                 continue;
             }
+            var original=p;
             var first=mesh.Destination;
+            if(test is "preview" or "reverse")
+            {
+                Reply(first);
+                check(mesh.Origin==first && mesh.Moves==0,"Preview without moving");
+                Reply(test=="preview" ? mob.Position : p,goal);
+                check(mesh.Moves==0 && Vector3.Dot(first-p,mesh.Destination-p)<0,"Block return through same spot and try opposite side");
+            }
             if(test=="right") Reply(p+f,first); // path goes through monster despite a safe endpoint
             if(test=="back") for(int i=0;i<4;i++) Reply(); // both sides and both diagonals unreachable
             if(test is "moving" or "stalled")
             {
                 Reply(first);
+                Reply(goal);
                 check(mesh.Moves==1 && mesh.Path.Count>0,"First sidestep issued "+test);
                 if(test=="moving") mobs.Add(mob with {Id=55,Position=first});
                 nav.Tick(p,false,now+=test=="moving"?200:3100);
@@ -78,6 +87,9 @@ internal static class SenseChecks
             check(test is "back" or "corner" ? along < -3 : Math.Abs(along)<0.1f,"Step direction "+test);
             if(test=="right") check(Vector3.Dot(first-p,step-p)<0,"Unsafe first polyline rejected");
             Reply(step);
+            check(mesh.Path.Count==0 && mesh.Origin==step && mesh.Destination==goal,"Preview before movement "+test);
+            if(test is "back" or "corner") Reply(step+side*10,p+side*10+f*10,goal);
+            else Reply(goal);
             check(nav.Active && mesh.Path.Count>0 && mesh.Path[^1]==step && mode.Walking==true,
                 "Actually execute quiet step "+test);
             p=step;
@@ -94,6 +106,15 @@ internal static class SenseChecks
                 Reply(goal);
                 check(mesh.Path.Count>0 && mesh.Path[^1]==goal,"Resume while original mob remains still "+test);
             }
+            if (test=="repeat")
+            {
+                // The character has been steered back into the same obstruction
+                // after the old twelve-second cooldown. Do not choose that side again.
+                p=original+0.4f*side;
+                nav.Tick(p,false,now+=13800);
+                check(mesh.Stops==1 && nav.Active && Vector3.Dot(first-original,mesh.Destination-p)<0,
+                    "Repeated blocker after 13.8s switches side");
+            }
             nav.Stop();
             check(!nav.Active && mode.Walking==false && mesh.Path.Count==0,"Clean up quiet step "+test);
             Console.WriteLine($"Space step {test}: forward component {along:F1}, moves={mesh.Moves}, requests={mesh.Starts}");
@@ -102,6 +123,7 @@ internal static class SenseChecks
 
     internal static void Run(Action<bool,string> check)
     {
+        DragonChecks(check);
         CheckSpaceSteps(check);
         var c=Hunt.NorthSpawn;
         var x=Vector3.UnitX;
@@ -136,7 +158,7 @@ internal static class SenseChecks
         }
         check(a.DangerRadius(skarnite)==10.5f && a.DetourMargin==0.5f &&
               a.DangerRadius(wood)==10 && a.DangerRadius(bee)==9.5f &&
-              a.DangerRadius(dragon)==13,"Hitbox + sight, sound, hawk, sleeping dragon ranges");
+              a.DangerRadius(dragon)==12,"Hitbox + sight, sound, hawk, sleeping dragon ranges");
         check(a.IsClear(c-8*z,[c-1.35f*z],[eye]) && !a.IsClear(c-8*z,[c-1.25f*z],[eye]),
               "Rear clearance includes hitbox + 0.3");
         check(a.IsClear(c+15*z,[c+10.55f*z],[eye]) && !a.IsClear(c+15*z,[c+10.45f*z],[eye]),
@@ -154,7 +176,7 @@ internal static class SenseChecks
         check(!Cross(bee,6),"No walking support");
         a.CanWalk=true;
         check(Cross(bee,6) && !Cross(bee,1),"Footsteps versus contact");
-        check(!Cross(dragon,3) && Cross(dragon,6),"Dragon collision margin");
+        check(!Cross(dragon,2.4f) && Cross(dragon,2.6f),"Dragon collision margin");
         check(!a.IsClear(c-24*x+6*z,[c+24*x+6*z],[bee,eye]),"Walk never overrides sight");
         check(!Cross(bee with {Pursuing=true},6),"Pursuit cannot be cleared by walking");
         var h=new Hunt();

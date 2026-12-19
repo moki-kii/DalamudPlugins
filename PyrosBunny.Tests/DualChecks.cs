@@ -156,6 +156,7 @@ internal static partial class DualChecks
     {
         CheckPlateau(check);
         CheckRedirection(check);
+        CheckSouthTurns(check);
         // 1. Scheduler priority rules (South priority).
         var dual = new DualScheduler();
         check(!dual.ChooseNext(10_000), "Both unknown -> South");

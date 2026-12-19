@@ -35,6 +35,7 @@ internal sealed partial class FateLoop(Hunt hunt, Navigation nav, ICoffers game,
     public SouthTiming? Clock { get; set; } = clock;
     public bool Enabled { get; private set; }
     public MagiaTrip? Magia {get;set;}
+    public LootRun? RegionTravel {get;set;}
     public bool Warping(long now) => approachWarp.Warping(now) || Magia?.Warping(now)==true;
     public bool Idle(long now) => Enabled && Magia?.Active!=true && !approaching && !fighting && !recovering &&
         !battle.Running && !approachWarp.Active && now >= returnAfter;
@@ -137,6 +138,16 @@ internal sealed partial class FateLoop(Hunt hunt, Navigation nav, ICoffers game,
         {
             LeaveEventCombat();
             Status=hunting ? "本轮寻宝中，返回后继续等待南兔。" : "已获得南兔，正在准备出发。";
+            return;
+        }
+        if (approaching && hunt.North && !approachWarp.Committed && Magia?.Active!=true &&
+            RegionTravel is { Active:false } travel && (returning || approachWarp.Active || !nav.Active) &&
+            travel.TurnSouth(player,now,inCombat))
+        {
+            approachWarp.Reset();
+            inbound=null;
+            approaching=returning=false;
+            Status=travel.Status;
             return;
         }
         if (Magia is { } magia && !approachWarp.Active && !returning)

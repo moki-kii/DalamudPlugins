@@ -95,6 +95,7 @@ internal sealed class BunnyRuntime : IDisposable
         loot = new LootRun(hunt, navigation, mesh, game, repair, ()=>config.PauseAtChest,
             ()=>config.Scatter, ()=>config.RepairAfterChest, AfterChest, timing:activeClock, islandLeft:()=>door.RemainingSeconds, opened:RecordLoot)
             { Gate=westGate, UseWest=()=>config.WestTransit, PrepareNextRegion=PrepareDualRegion, Scheduler=dual };
+        loop.RegionTravel=loot;
         survey = new Survey(hunt, navigation, mesh, new Carrot(conditions), loot, game);
         survey.ChaseLog=message=>log.Information("{Chase}",message);
         survey.Gate=westGate;

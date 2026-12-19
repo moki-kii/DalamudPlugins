@@ -110,7 +110,7 @@ internal sealed partial class LootRun(Hunt hunt, Navigation nav, INavmesh mesh, 
     private void Complete(bool inCombat)
     {
         Returned=true;
-        Stop(lost ? "幸福兔已消失，已回到刷新点等待下一轮。" : "已开箱并回到南兔刷新点。");
+        Stop(lost ? "幸福兔已消失，已回到刷新点等待下一轮。" : "已到达南兔刷新点。");
         if (!inCombat) MountRequest.ArriveHome(game,dismountAtHome);
     }
     public string Status { get; private set; } = "";
@@ -376,7 +376,7 @@ internal sealed partial class LootRun(Hunt hunt, Navigation nav, INavmesh mesh, 
             if (TryStartReturnWarp(player,now,shop,false)) return;
             if (shop) nav.ToRepair(player,now); else nav.ReturnHome(player,now,rushSouth);
             if (!nav.Active) { Stop("无法开始返回。"+nav.Status); return; }
-            Status=lost ? "幸福兔已消失，正在返回刷新点。" : shop ? "正在前往调查队的修理工。" : game.Mounted ? "已开箱，正在骑乘返回南兔刷新点。" : "坐骑不可用，正在步行返回南兔刷新点。";
+            Status=lost ? "幸福兔已消失，正在返回刷新点。" : shop ? "正在前往调查队的修理工。" : game.Mounted ? "正在骑乘前往南兔刷新点。" : "坐骑不可用，正在步行返回南兔刷新点。";
             phase=Phase.Return;
             return;
         }

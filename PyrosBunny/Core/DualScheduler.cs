@@ -14,7 +14,9 @@ internal sealed class DualScheduler(Func<ReturnLeadRange>? returnRange = null, F
     public bool SouthRunning { get; private set; }
     public bool NorthRunning { get; private set; }
     // A single missing FATE sample can occur during a table refresh.
-    private int southMisses;
+    private int southMisses,northMisses;
+    public bool ConfirmingNorthEnd => northMisses==1 && !SouthRunning;
+    public bool RedirectSouth(long now) => SouthRunning || northMisses>=2 && !ChooseNext(now);
     public bool ConfirmingSouthEnd => southMisses==1;
     public bool RedirectNorth(long now) => southMisses>=2 && ChooseNext(now);
     private long lastSwitchAt = -SwitchCooldownMs;
@@ -26,13 +28,19 @@ internal sealed class DualScheduler(Func<ReturnLeadRange>? returnRange = null, F
         South.Reset();
         North.Reset();
         SouthRunning = NorthRunning = false;
-        southMisses=0;
+        northMisses=southMisses=0;
         lastSwitchAt = -SwitchCooldownMs;
     }
 
     public void ObserveFate(bool north, bool running, long now, long serverUnix, long startEpoch, int duration, long remaining)
     {
-        if (north) NorthRunning = running;
+        if (north)
+        {
+            // An anticipated spawn that has never appeared is not a defeated FATE.
+            if (running) northMisses=0;
+            else if (NorthRunning || northMisses>0) northMisses=Math.Min(2,northMisses+1);
+            NorthRunning=running;
+        }
         else
         {
             SouthRunning = running;
@@ -72,6 +80,7 @@ internal sealed class DualScheduler(Func<ReturnLeadRange>? returnRange = null, F
     }
 
     public bool ShouldSwitchIdle(bool currentNorth, long now) =>
+        !(currentNorth && ConfirmingNorthEnd) &&
         now - lastSwitchAt >= SwitchCooldownMs && ChooseNext(now) != currentNorth;
 
     public string Summary(long now)

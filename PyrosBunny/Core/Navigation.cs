@@ -295,7 +295,7 @@ internal sealed partial class Navigation(Hunt hunt, INavmesh mesh, Func<bool>? j
             {
                 if (now - started > (retreat ? 2500 : 20000))
                 {
-                    if (MakingSpace && !mesh.Busy)
+                    if ((MakingSpace || DragonPass) && !mesh.Busy)
                     {
                         CancelQuery();
                         FailBypass(player,target,now);
@@ -317,6 +317,12 @@ internal sealed partial class Navigation(Hunt hunt, INavmesh mesh, Func<bool>? j
                 if (mesh.Busy) { Stop("其他插件正在寻路，本次未出发。"); return; }
                 if (path != null && path.Any(p => !float.IsFinite(p.LengthSquared())))
                 { Stop("路线含无效坐标，已停止。"); return; }
+                var reviewed=previewFirst!=null;
+                if (reviewed)
+                {
+                    path=FinishPreview(player,path,target,now);
+                    if (path==null) return;
+                }
                 var requested = LegDestination(target);
                 var gap = path is { Count: >0 } ? Vector3.Distance(path[^1],requested) : float.PositiveInfinity;
                 // The IPC also returns paths that end on the last reachable polygon.
@@ -368,6 +374,7 @@ internal sealed partial class Navigation(Hunt hunt, INavmesh mesh, Func<bool>? j
                 if (retreat && shortExit && !ShortRoute(player,path,requested))
                 { Stop("撤离换位路径绕行过远，重新选点。"); return; }
                 if (CheckThreats(player,path,target,now)) return;
+                if (!reviewed && StartPreview(path,target,now)) return;
                 endpoint = path[^1];
                 mesh.Move(path);
                 lastPosition = player;

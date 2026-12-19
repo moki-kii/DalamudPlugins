@@ -85,7 +85,8 @@ internal sealed partial class Navigation
             if (mesh.Project(raw) is not { } point || !float.IsFinite(point.LengthSquared()) ||
                 Vector3.DistanceSquared(raw,point)>4 || Math.Abs(point.Y-player.Y)>1.8f ||
                 Locator.Horizontal(point-player)<3.5f ||
-                danger is { } block && Locator.Horizontal(point-block.Position)<Math.Max(distance+0.5f,mob.Contact+0.5f) ||
+                danger is { } block && Locator.Horizontal(point-block.Position)<Math.Max(distance+0.5f,mob.Contact+avoidance.Margin(mob)) ||
+                danger is { } obstacle && RepeatedStep(player,point,obstacle.Position,now) ||
                 FailedArea(point,now) || SeenPoint(attempted,point) || SeenPoint(badPolys,point) ||
                 !avoidance.IsClear(player,[point],threats)) continue;
             attempted.Add(point);
@@ -100,6 +101,8 @@ internal sealed partial class Navigation
         bypass=point;
         if (MakingSpace)
         {
+            if (stepBlocker is { } blocker)
+                stepHistory.Add((player,blocker,Heading(point-player),now+45000));
             stepOrigin=player;
             stepCooldown=now+12000;
         }
@@ -120,7 +123,11 @@ internal sealed partial class Navigation
         trail.Clear();
         failedRoutes.Clear();
         recoveryAfter=0;
-        stepCooldown=0;
+        previewFirst=null;
+        previewBend=false;
+        stepBlocker=null;
+        stepHistory.Clear();
+        dragonRetry=stepCooldown=0;
         spaceSteps.Clear();
         bypass=null;
         routeVia=null;
@@ -136,7 +143,7 @@ internal sealed partial class Navigation
 
     private bool AcceptPartialBypass(Vector3 player, List<Vector3>? path, Vector3 requested)
     {
-        if (bypass==null || MakingSpace || path is not { Count: >0 } || Arrived(path[^1], requested)) return false;
+        if (bypass==null || DragonPass || MakingSpace || path is not { Count: >0 } || Arrived(path[^1], requested)) return false;
         if (Math.Abs(path[^1].Y-requested.Y)>3f || Locator.Horizontal(path[^1]-player)<2.5f) return false;
         if (Fighting && !FateBoundary.SafePath(player, path, true)) return false;
         if (!ignoreReturnThreats && Threats!=null)
@@ -153,6 +160,8 @@ internal sealed partial class Navigation
 
     private void FailBypass(Vector3 player, Location target, long now)
     {
+        previewFirst=null;
+        if (DragonPass) dragonRetry=now+12000;
         if (bypass is { } failed && !SeenPoint(badPolys, failed)) badPolys.Add(failed);
         bypass=null;
         while (bypassQueue.TryDequeue(out var next))
@@ -307,7 +316,7 @@ internal sealed partial class Navigation
         }
         if (avoidance.FirstBlocked(player,path,threats) is not { } danger) return false;
         if (!ReleaseLeg()) return true;
-        if (MakingSpace)
+        if (MakingSpace || DragonPass)
         {
             FailBypass(player,target,now);
             return true;
@@ -317,12 +326,14 @@ internal sealed partial class Navigation
             var goal=NorthGoal(target);
             bypassQueue.Clear();
             spaceSteps.Clear();
+            QueueDragonPass(player,target,danger,threats,now);
             QueueSpaceSteps(player,goal,danger,threats,now);
             foreach (var raw in avoidance.BypassPoints(player,goal,danger,threats))
             {
                 if (SeenPoint(attempted, raw) || SeenPoint(badPolys, raw)) continue;
                 if (mesh.Project(raw) is not { } via || !float.IsFinite(via.LengthSquared()) ||
                     Vector3.DistanceSquared(raw,via)>16 || Arrived(player,via) ||
+                    RepeatedStep(player,via,danger.Position,now) ||
                     FailedArea(via,now) || SeenPoint(attempted, via) || SeenPoint(badPolys, via) ||
                     Fighting && !FateBoundary.Inside(via,FateBoundary.Warning,true) ||
                     !avoidance.IsClear(player,[via],threats)) continue;

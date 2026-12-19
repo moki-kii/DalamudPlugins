@@ -10,8 +10,8 @@ internal readonly record struct NorthThreat(ulong Id, Vector3 Position, float Hi
     Sense Detection=Sense.Unknown, float Yaw=0,uint Cast=0,int Shape=0,float Length=0,float Width=0,uint NameId=0)
 {
     public bool Hearing=>Detection is Sense.Sound or Sense.Hawk or Sense.SleepingDragon;
-    public float HearingRange=>HitboxRadius+(Detection switch { Sense.SleepingDragon=>12f, Sense.Hawk=>8.5f, _=>9f });
-    public float Contact=>HitboxRadius+(Detection switch { Sense.Sight=>0.3f, Sense.SleepingDragon=>3f, _=>1.5f });
+    public float HearingRange=>HitboxRadius+(Detection switch { Sense.SleepingDragon=>11f, Sense.Hawk=>8.5f, _=>9f });
+    public float Contact=>HitboxRadius+(Detection switch { Sense.Sight=>0.3f, _=>1.5f });
 }
 
 internal readonly record struct NorthDanger(ulong Id, Vector3 Position, float Radius, int Segment, float Along);
@@ -33,6 +33,7 @@ internal sealed class NorthAvoidance
     }
 
     public bool CanWalk {get;set;}
+    internal float Margin(NorthThreat threat)=>threat.Detection==Sense.SleepingDragon ? 0.3f : DetourMargin;
     public float DangerRadius(NorthThreat threat) =>
         threat.Hearing ? (CanWalk && !threat.Pursuing ? threat.Contact : threat.HearingRange) :
         MathF.Max(0, threat.HitboxRadius) + (threat.Detection==Sense.Sight ? 9.5f : Padding);
@@ -329,7 +330,8 @@ internal sealed class NorthAvoidance
         var blocking = threats.Where(t=>t.Id==blocked.Id).ToArray();
         var sight = blocking.Length==1 && blocking[0].Detection==Sense.Sight && float.IsFinite(blocking[0].Yaw);
         var direction = MathF.Atan2(destination.Z - center.Z, destination.X - center.X);
-        var radius = blocked.Radius + DetourMargin;
+        var margin=blocking.Length==1 ? Margin(blocking[0]) : DetourMargin;
+        var radius = blocked.Radius + margin;
         ReadOnlySpan<float> radii = sight ? [blocking[0].Contact + DetourMargin, radius] : [radius];
         var points = new List<Vector3>(32);
         // Prefer sides roughly perpendicular to the direction of travel, then
