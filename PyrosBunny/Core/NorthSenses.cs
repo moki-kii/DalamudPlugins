@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace PyrosBunny.Core;
 
-internal enum Sense { Unknown, Sight, Sound, SleepingDragon }
+internal enum Sense { Unknown, Sight, Sound, SleepingDragon, Hawk }
 
 internal static class NorthSenses
 {
@@ -10,7 +10,8 @@ internal static class NorthSenses
     // Sources and limitations in README. Unknown includes mixed senses.
     public static Sense Classify(uint name) => name switch
     {
-        7828 or 7831 or 7833 or 7834 => Sense.Sound,
+        7828 or 7831 or 7834 => Sense.Sound,
+        7833 => Sense.Hawk,
         7849 => Sense.SleepingDragon,
         7829 or 7830 or 7832 or 7835 or 7836 or 7837 or 7838 or 7839 or 7840 or 7841
             or 7842 or 7843 or 7844 or 7845 or 7846 or 7847 or 7848 => Sense.Sight,
@@ -22,13 +23,16 @@ internal static class NorthSenses
     public static bool NonAggro(uint name, int mobLevel, int playerLevel, float hpRatio=1f, bool pursuing=false)
     {
         if (pursuing) return false;
+        // Route exclusions only. Still track either mob if it actually targets us.
+        if (name is 7845 or 7848) return true;
         if (name is 7248 or 11309 or 7764) return true;
         if (name is 7771 or 7772 or 7773 or 7774) return true;
         if (name is >= 7776 and <= 7785) return hpRatio >= 0.85f;
         return mobLevel > 0 && playerLevel > 0 && mobLevel <= playerLevel - 2;
     }
 
-    // Clip the segment to both half planes of a 120 degree cone. FFXIV yaw 0 faces +Z.
+    private static readonly float HalfConeSlope=MathF.Tan(47.5f*MathF.PI/180f);
+    // Clip the segment to both half planes of a 95 degree cone. FFXIV yaw 0 faces +Z.
     // Return the closest point in the clipped interval, including narrow crossings.
     public static float? InCone(Vector3 a,Vector3 b,NorthThreat mob)
     {
@@ -46,7 +50,7 @@ internal static class NorthSenses
             else hi=Math.Min(hi,-offset/slope);
             return lo<=hi;
         }
-        if (!Clip(forward*1.732051f+side) || !Clip(forward*1.732051f-side)) return null;
+        if (!Clip(forward*HalfConeSlope+side) || !Clip(forward*HalfConeSlope-side)) return null;
         return Math.Clamp(-Vector3.Dot(start,delta)/Math.Max(0.000001f,delta.LengthSquared()),lo,hi);
     }
 }

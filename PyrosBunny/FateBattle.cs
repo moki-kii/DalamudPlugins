@@ -84,6 +84,35 @@ internal sealed partial class FateBattle(Hunt hunt,IFateTable fates, IObjectTabl
             rabbit ? UnitKind.Rabbit : UnitKind.Enemy,npc.TargetObjectId,hunt.North);
     }
 
+    public unsafe NorthCasts ReadNorthCasts()
+    {
+        Vector3? danger=null,boost=null;
+        float seconds=0;
+        foreach (var obj in objects)
+        {
+            if (obj is not IBattleNpc npc || npc.Address==0 || npc.IsDead || !npc.IsCasting ||
+                npc.CastActionId is not (13497 or 13491 or 14733) ||
+                !FateBoundary.Inside(npc.Position,FateBoundary.Event,true)) continue;
+            var fate=((NativeObject*)npc.Address)->FateId;
+            if (fate!=0 && fate!=Hunt.NorthFate) continue;
+            if (npc.CastActionId==13497)
+            {
+                // TargetArea is set: the boss's position is not the AoE centre.
+                var cast=((NativeCharacter*)npc.Address)->GetCastInfo();
+                if (cast==null) continue;
+                Vector3 point=cast->TargetLocation;
+                if (FateBoundary.Inside(point,100,true)) danger=point;
+            }
+            else if (npc.NameId is 7248 or 11309 && objects.LocalPlayer is { } me &&
+                (boost==null || Vector3.DistanceSquared(npc.Position,me.Position)<Vector3.DistanceSquared(boost.Value,me.Position)))
+            {
+                boost=npc.Position;
+                seconds=Math.Max(0,npc.TotalCastTime-npc.CurrentCastTime);
+            }
+        }
+        return new(danger,boost,seconds);
+    }
+
     public Vector3? GuidedBunny()
     {
         if (objects.LocalPlayer is not { } me) return null;
@@ -130,7 +159,7 @@ internal sealed partial class FateBattle(Hunt hunt,IFateTable fates, IObjectTabl
             if (cast!=0 && Actions.GetRowOrDefault(cast) is { } row)
             { shape=row.CastType;length=row.EffectRange;width=row.XAxisModifier; }
             threats.Add(new NorthThreat(npc.GameObjectId, position, radius, pursuing,
-                NorthSenses.Classify(npc.NameId),npc.Rotation,cast,shape,length,width));
+                NorthSenses.Classify(npc.NameId),npc.Rotation,cast,shape,length,width,npc.NameId));
         }
         return threats;
     }

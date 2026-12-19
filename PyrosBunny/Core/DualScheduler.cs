@@ -10,9 +10,13 @@ internal sealed class DualScheduler(Func<ReturnLeadRange>? returnRange = null, F
     private const long SwitchCooldownMs = 5_000;
 
     public SouthTiming South { get; } = new(returnRange: returnRange, useWestTransit: useWestTransit);
-    public SouthTiming North { get; } = new(returnRange: returnRange, useWestTransit: useWestTransit);
+    public SouthTiming North { get; } = new(returnRange: returnRange, useWestTransit: useWestTransit, north:true);
     public bool SouthRunning { get; private set; }
     public bool NorthRunning { get; private set; }
+    // A single missing FATE sample can occur during a table refresh.
+    private int southMisses;
+    public bool ConfirmingSouthEnd => southMisses==1;
+    public bool RedirectNorth(long now) => southMisses>=2 && ChooseNext(now);
     private long lastSwitchAt = -SwitchCooldownMs;
 
     public SouthTiming Clock(bool north) => north ? North : South;
@@ -22,13 +26,18 @@ internal sealed class DualScheduler(Func<ReturnLeadRange>? returnRange = null, F
         South.Reset();
         North.Reset();
         SouthRunning = NorthRunning = false;
+        southMisses=0;
         lastSwitchAt = -SwitchCooldownMs;
     }
 
     public void ObserveFate(bool north, bool running, long now, long serverUnix, long startEpoch, int duration, long remaining)
     {
         if (north) NorthRunning = running;
-        else SouthRunning = running;
+        else
+        {
+            SouthRunning = running;
+            southMisses=running ? 0 : Math.Min(2,southMisses+1);
+        }
         if (running) Clock(north).Observe(now, serverUnix, startEpoch, duration, remaining);
     }
 

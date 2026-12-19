@@ -56,7 +56,7 @@ internal sealed partial class Navigation
         return true;
     }
 
-    private enum Leg { Direct, Lip, Check, Takeoff, Align, Cross, Finish, Eight, Step18, Descend, SnowWest, SnowNorth }
+    private enum Leg { Direct, Lip, Check, Takeoff, Align, Cross, Finish, Eight, Step18, Descend, CampDrop, SnowWest, SnowNorth }
     private Leg leg;
     private long since;
     private bool jumped;
@@ -121,6 +121,7 @@ internal sealed partial class Navigation
     private bool TickLedge(Vector3 player,long now)
     {
         if (leg is Leg.SnowWest or Leg.SnowNorth) return TickSnow(player,now);
+        if (leg==Leg.CampDrop) return TickCampDrop(player,now);
         if (leg==Leg.Descend) return Descend(player,now);
         if (leg==Leg.Finish) return false;
         bool is18=IsEighteen(Target!.Value);

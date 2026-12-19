@@ -79,6 +79,7 @@ internal sealed partial class Survey(Hunt hunt, Navigation nav, INavmesh mesh, I
         oldStarts.Clear();
         shifts=0;
         ResetEscape();
+        lastScanPlayer=player; lastScanTime=now; scanSpeed=-1;
         lastUse = movingRequest = -1;
         recoveries = Uses = 0;
         attempts = hints = roundsWithoutGain = 0;

@@ -10,6 +10,7 @@ public sealed class Configuration : IPluginConfiguration
     public int Version { get; set; } = 1;
     public PlayMode Mode { get; set; }=PlayMode.BuiltIn;
     public Core.LootStats Totals { get; set; }=new();
+    public bool AutoMagia { get; set; }=true;
     public int FightDelaySeconds { get; set; }
     public bool SpreadInCombat { get; set; }=true;
     public bool RenewIsland { get; set; }=true;

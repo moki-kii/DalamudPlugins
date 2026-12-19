@@ -102,6 +102,9 @@ internal sealed class Panel(Hunt hunt, IGameGui gui, Navigation navigation, Surv
 
     private void DrawOptions()
     {
+        var magia=config.AutoMagia;
+        if (Checkbox("自动调魔素板（南雷、北水），以太耗尽时回北点补充",ref magia))
+        { config.AutoMagia=magia; save(); }
         var delay=config.FightDelaySeconds;
         SetNextItemWidth(GetFontSize()*7);
         if (InputInt("FATE 刷新后几秒开打",ref delay))
@@ -187,7 +190,11 @@ internal sealed class Panel(Hunt hunt, IGameGui gui, Navigation navigation, Surv
         TextDisabled($"可填 0–{ReturnLeadRange.Limit} 秒，两端相同则固定。");
         if (survey.ReturnSchedule is { } plan)
             TextWrapped($"本轮已定为提前 {plan.LeadSeconds} 秒，修改从下一轮生效。");
-        else TextWrapped("按本轮开场后 10 分钟估算下次刷新，时间不足或未知时立即返回。");
+        else
+        {
+            var cycle=hunt.North ? SouthTiming.NorthSeconds : SouthTiming.SouthSeconds;
+            TextWrapped($"按本轮开场后 {cycle/60} 分 {cycle%60} 秒估算下次刷新，时间不足或未知时立即返回。");
+        }
     }
 
     public void DrawSettings()

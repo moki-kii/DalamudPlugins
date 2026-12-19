@@ -154,15 +154,15 @@ internal static class EscapeChecks
             var startPos=Hunt.NorthSpawn;
             h2.Update(795, true, startPos);
             var g2=new RoundChecks.Game();
-            var clock2=new SouthTiming();
-            clock2.Observe(0, 1000, 1000, 900, 900); // next spawn at 600_000
-            clock2.GotBunny(590_000);
+            var clock2=new SouthTiming(north:true);
+            clock2.Observe(0, 1000, 1000, 900, 900); // next spawn at 636_000
+            clock2.GotBunny(626_000);
             var n2=new Navigation(h2, g2) { Timing = clock2 };
             var l2=new LootRun(h2, n2, g2, g2, timing: clock2);
             var s2=new Survey(h2, n2, g2, g2, l2, g2);
-            s2.Begin(startPos, 595_000);
-            s2.Tick(startPos, false, 595_200);
-            s2.Tick(startPos, false, 610_000); // Past predicted respawn!
+            s2.Begin(startPos, 631_000);
+            s2.Tick(startPos, false, 631_200);
+            s2.Tick(startPos, false, 646_000); // Past predicted respawn!
             check(s2.Active && !l2.Skipping, "Survey keeps digging held bunny past predicted respawn");
             s2.End();
         }

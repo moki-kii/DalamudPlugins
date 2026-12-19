@@ -15,18 +15,18 @@ internal sealed partial class Navigation
         StartProbe(mob.Position,player,now);
         if (Active) guardTarget=mob.Id;
     }
-    private bool retreat,preciseDig;
+    private bool retreat,preciseDig,crossReturn;
     private const string SkipLabel="北兔放弃返程";
     private const string ShardLabel="岛内以太之光";
     public void SkipHome(Vector3 player,long now)=>Begin(new(0,Home),player,now,true,SkipLabel);
     internal bool HeadingToShard => Active && postLabel==ShardLabel;
-    public void ToShard(Vector3 point,Vector3 player,long now)=>Begin(new(0,point),player,now,true,ShardLabel);
+    public void ToShard(Vector3 point,Vector3 player,long now,bool rushSouth=false)=>Begin(new(0,point),player,now,true,ShardLabel,rushSouth);
 
     private Vector3 NorthGoal(Location target)=>routeVia ?? target.World;
 
     private Vector3? SelectNorthVia(Location point,Vector3 player,bool isProbe,string? after)
     {
-        if (!North) return null;
+        if (player.Z>=0) return null;
         Vector3? raw=!isProbe && after==null ? NorthRoutePlan.OutboundWaypoint(player,point)
             : after is "南兔刷新点" or SkipLabel ? NorthRoutePlan.ReturnWaypoint(player)
             : null;
@@ -53,13 +53,75 @@ internal sealed partial class Navigation
     private readonly List<Vector3> badPolys=[];
     private readonly Queue<Vector3> bypassQueue=new();
 
+    // Keep short moves separate from ordinary waypoints: reaching within the
+    // usual 2.5y tolerance may still leave us inside the monster's contact ring.
+    private readonly HashSet<Vector3> spaceSteps=[];
+    private bool MakingSpace => bypass is { } point && spaceSteps.Contains(point);
+    private Vector3? stepBlocker;
+    private Vector3 stepOrigin;
+    private long stepCooldown;
+
+    private void QueueSpaceSteps(Vector3 player,Vector3 goal,NorthDanger? danger,
+        IReadOnlyList<NorthThreat> threats,long now)
+    {
+        if (Fighting || retreat || guardTarget!=0 || threats.Any(t=>t.Pursuing)) return;
+        var mob=danger is { } d ? threats.FirstOrDefault(t=>t.Id==d.Id) : default;
+        var away=player-(danger?.Position ?? goal);
+        away.Y=0;
+        var distance=away.Length();
+        if (danger!=null && (distance>mob.Contact+3f || (!mob.Hearing && waits==0))) return;
+        if (now<stepCooldown && Locator.Horizontal(player-stepOrigin)<10f) return;
+        if (distance<0.01f) { away=player-goal; away.Y=0; }
+        if (away.LengthSquared()<0.0001f) return;
+        away=Vector3.Normalize(away);
+        var side=new Vector3(-away.Z,0,away.X);
+        if (Vector3.Dot(side,goal-player)<0) side=-side;
+        // Relative to the blocker, not the camera. Prefer a lateral exit,
+        // then diagonals, then directly away even if that increases distance to goal.
+        var stride=Math.Clamp(mob.Contact+1.5f,4.5f,7f);
+        foreach (var dir in new[]{side,-side,side+away,away-side,away})
+        {
+            var raw=player+Vector3.Normalize(dir)*stride;
+            if (mesh.Project(raw) is not { } point || !float.IsFinite(point.LengthSquared()) ||
+                Vector3.DistanceSquared(raw,point)>4 || Math.Abs(point.Y-player.Y)>1.8f ||
+                Locator.Horizontal(point-player)<3.5f ||
+                danger is { } block && Locator.Horizontal(point-block.Position)<Math.Max(distance+0.5f,mob.Contact+0.5f) ||
+                FailedArea(point,now) || SeenPoint(attempted,point) || SeenPoint(badPolys,point) ||
+                !avoidance.IsClear(player,[point],threats)) continue;
+            attempted.Add(point);
+            spaceSteps.Add(point);
+            bypassQueue.Enqueue(point);
+        }
+        if (spaceSteps.Count>0) stepBlocker=danger?.Position;
+    }
+
+    private void StartBypass(Vector3 player,Vector3 point,long now)
+    {
+        bypass=point;
+        if (MakingSpace)
+        {
+            stepOrigin=player;
+            stepCooldown=now+12000;
+        }
+        RouteLeg(player,point,Leg.Direct,now);
+        if (!Active) return;
+        Status=MakingSpace ? $"北区近身换位 · 障碍 {stepBlocker?.ToString() ?? "地形"} · 从 {player} 到 {point}"
+            : $"北兔地面绕行，正在规划第 {bypasses} 个绕行点。";
+    }
+
     private void ResetBypass()
     {
         Quiet.Release();
         avoidance.CanWalk=false;
         guardTarget=0;
-        retreat=false;
-        emergencyRetreat=false;
+        fixedExit=forceExit=retreat=false;
+        emergencyRetreat=crossReturn=false;
+        ignoreReturnThreats=false;
+        trail.Clear();
+        failedRoutes.Clear();
+        recoveryAfter=0;
+        stepCooldown=0;
+        spaceSteps.Clear();
         bypass=null;
         routeVia=null;
         retryNorthAt=scanAt=bypasses=waits=0;
@@ -74,10 +136,10 @@ internal sealed partial class Navigation
 
     private bool AcceptPartialBypass(Vector3 player, List<Vector3>? path, Vector3 requested)
     {
-        if (bypass==null || (!North && player.Z>=0) || path is not { Count: >0 } || Arrived(path[^1], requested)) return false;
+        if (bypass==null || MakingSpace || path is not { Count: >0 } || Arrived(path[^1], requested)) return false;
         if (Math.Abs(path[^1].Y-requested.Y)>3f || Locator.Horizontal(path[^1]-player)<2.5f) return false;
         if (Fighting && !FateBoundary.SafePath(player, path, true)) return false;
-        if (Threats!=null)
+        if (!ignoreReturnThreats && Threats!=null)
         {
             var threats=Threats();
             if (guardTarget!=0) threats=threats.Where(t=>t.Id!=guardTarget).ToArray();
@@ -95,10 +157,8 @@ internal sealed partial class Navigation
         bypass=null;
         while (bypassQueue.TryDequeue(out var next))
         {
-            if (SeenPoint(badPolys, next) || Arrived(player, next)) continue;
-            bypass=next;
-            RouteLeg(player, next, Leg.Direct, now);
-            if (Active) Status=$"北兔地面绕行，切换备选绕行点（第 {bypasses} 段）。";
+            if (FailedArea(next,now) || SeenPoint(badPolys, next) || Arrived(player, next)) continue;
+            StartBypass(player,next,now);
             return;
         }
         RetryNorth(player, now);
@@ -106,7 +166,11 @@ internal sealed partial class Navigation
 
     private bool NorthStep(Vector3 player,Location target,long now)
     {
-        if (!North && player.Z>=0 && bypass==null && routeVia==null && retryNorthAt==0) return false;
+        if (player.Z>=0)
+        {
+            Quiet.Release();
+            if (bypass==null && routeVia==null && retryNorthAt==0) return false;
+        }
         if (retryNorthAt!=0)
         {
             if (now<retryNorthAt) return true;
@@ -115,9 +179,12 @@ internal sealed partial class Navigation
             RouteLeg(player,NorthGoal(target),Leg.Direct,now);
             return true;
         }
-        if (bypass is { } via && pending==null && Arrived(player,via))
+        if (bypass is { } via && pending==null && Arrived(player,via) &&
+            (!MakingSpace || Locator.Horizontal(player-via)<=1.5f))
         {
             if (!ReleaseLeg()) return true;
+            var stepped=MakingSpace;
+            spaceSteps.Clear();
             bypass=null;
             bypassQueue.Clear();
             attempted.Clear();
@@ -127,26 +194,68 @@ internal sealed partial class Navigation
                 badPolys.Clear();
                 lastBlockedAt=player;
             }
+            if (stepped) badPolys.Add(stepOrigin);
             RouteLeg(player,NorthGoal(target),Leg.Direct,now);
             return true;
         }
         if (bypass==null && routeVia is { } stage && pending==null && Arrived(player,stage))
         {
             if (!ReleaseLeg()) return true;
-            routeVia=null;
+            routeVia=CampDeparture(player,target.World,postLabel);
             bypassQueue.Clear();
             attempted.Clear();
             badPolys.Clear();
             waits=0;
-            RouteLeg(player,target.World,Leg.Direct,now);
+            RouteLeg(player,NorthGoal(target),Leg.Direct,now);
             return true;
         }
         return false;
     }
 
+    private void RetryCrossing(Vector3 player,Location target,long now)
+    {
+        retryAfter=null;
+        if (bypass!=null) { FailBypass(player,target,now); return; }
+        if (routeVia!=null)
+        {
+            routeVia=null;
+            RouteLeg(player,target.World,Leg.Direct,now);
+            return;
+        }
+
+        // A disconnected direct route may have no monster-generated alternatives.
+        // Try a short forward step on either side, then request the original goal.
+        var forward=target.World-player;
+        forward.Y=0;
+        var distance=forward.Length();
+        if (distance>6 && bypasses<24)
+        {
+            forward/=distance;
+            var side=new Vector3(-forward.Z,0,forward.X);
+            var stride=Math.Min(distance*0.5f,10f);
+            var threats=player.Z<0 && !ignoreReturnThreats ? Threats?.Invoke() : null;
+            foreach (var offset in new[]{ 0.7f,-0.7f,1.2f,-1.2f })
+            {
+                var raw=player+(forward+offset*side)*stride;
+                if (mesh.Project(raw) is not { } via || !float.IsFinite(via.LengthSquared()) ||
+                    Vector3.DistanceSquared(raw,via)>16 || Arrived(player,via) ||
+                    Locator.Horizontal(target.World-via)>=distance ||
+                    FailedArea(via,now) || SeenPoint(badPolys,via) || SeenPoint(attempted,via) ||
+                    threats!=null && !avoidance.IsClear(player,[via],threats)) continue;
+                attempted.Add(via);
+                bypassQueue.Enqueue(via);
+            }
+            if (player.Z<0 && (bypassQueue.Count==0 || waits>0))
+                QueueSpaceSteps(player,target.World,null,threats ?? [],now);
+            if (bypassQueue.Count>0) bypasses++;
+        }
+        FailBypass(player,target,now);
+    }
+
     private void RetryNorth(Vector3 player, long now)
     {
         bypass=null;
+        spaceSteps.Clear();
         bypassQueue.Clear();
         attempted.Clear();
         bypasses=0;
@@ -156,6 +265,16 @@ internal sealed partial class Navigation
             lastBlockedAt=player;
         }
         var limit=Fighting ? 6 : 30;
+        if (crossReturn)
+        {
+            // Remain cancellable while the safe corridor is blocked. Reconsider
+            // failed projections periodically in case the obstruction has moved.
+            waits++;
+            if (waits%6==0) badPolys.Clear();
+            retryNorthAt=now+(waits>=6 ? 5000 : 2000);
+            Status=$"跨区返程受阻，等待重新规划（第 {waits} 次）。";
+            return;
+        }
         if (++waits>limit)
         {
             NoRoute=true;
@@ -171,14 +290,16 @@ internal sealed partial class Navigation
     // while running. The final target stays unchanged across intermediate legs.
     private bool CheckThreats(Vector3 player,List<Vector3> path,Location target,long now)
     {
-        if ((!North && player.Z>=0) || Threats==null || Defending || endpoint!=null && now<scanAt) return false;
+        if (postLabel==RunoutLabel || ignoreReturnThreats || player.Z>=0 || Threats==null || Defending || endpoint!=null && now<scanAt) return false;
         scanAt=now+150;
         var threats=Threats();
         if (guardTarget!=0) threats=threats.Where(t=>t.Id!=guardTarget).ToArray();
         avoidance.CanWalk=!Fighting && !retreat && Quiet.Prepare(player,threats);
         if (retreat)
         {
-            var ok = endpoint == null ? EscapePath(player, path, threats) : EscapeStillSafe(player, path, threats);
+            threats=RunoutThreats(threats);
+            var ok = fixedExit ? FixedExitClear(player,path,threats,endpoint!=null) :
+                endpoint == null ? EscapePath(player, path, threats) : EscapeStillSafe(player, path, threats);
             if (ok) return false;
             if (endpoint == null) RecordRetreatFailure(player, LegDestination(target));
             Stop("撤离路径不安全，等待重新判断。");
@@ -186,16 +307,23 @@ internal sealed partial class Navigation
         }
         if (avoidance.FirstBlocked(player,path,threats) is not { } danger) return false;
         if (!ReleaseLeg()) return true;
+        if (MakingSpace)
+        {
+            FailBypass(player,target,now);
+            return true;
+        }
         if (!relocation && bypasses<24)
         {
             var goal=NorthGoal(target);
             bypassQueue.Clear();
+            spaceSteps.Clear();
+            QueueSpaceSteps(player,goal,danger,threats,now);
             foreach (var raw in avoidance.BypassPoints(player,goal,danger,threats))
             {
                 if (SeenPoint(attempted, raw) || SeenPoint(badPolys, raw)) continue;
                 if (mesh.Project(raw) is not { } via || !float.IsFinite(via.LengthSquared()) ||
                     Vector3.DistanceSquared(raw,via)>16 || Arrived(player,via) ||
-                    SeenPoint(attempted, via) || SeenPoint(badPolys, via) ||
+                    FailedArea(via,now) || SeenPoint(attempted, via) || SeenPoint(badPolys, via) ||
                     Fighting && !FateBoundary.Inside(via,FateBoundary.Warning,true) ||
                     !avoidance.IsClear(player,[via],threats)) continue;
                 attempted.Add(via);
@@ -212,7 +340,7 @@ internal sealed partial class Navigation
                 {
                     var stage=path[i];
                     if (Locator.Horizontal(stage-player)<4f || Arrived(player,stage)) continue;
-                    if (SeenPoint(attempted, stage) || SeenPoint(badPolys, stage)) continue;
+                    if (FailedArea(stage,now) || SeenPoint(attempted, stage) || SeenPoint(badPolys, stage)) continue;
                     if (Fighting && !FateBoundary.Inside(stage,FateBoundary.Warning,true)) continue;
                     if (!avoidance.IsClear(stage,[stage],threats)) continue;
                     attempted.Add(stage);
@@ -222,10 +350,8 @@ internal sealed partial class Navigation
             }
             if (bypassQueue.TryDequeue(out var first))
             {
-                bypass=first;
                 bypasses++;
-                RouteLeg(player,first,Leg.Direct,now);
-                if (Active) Status=$"北兔地面绕行，正在规划第 {bypasses} 个绕行点。";
+                StartBypass(player,first,now);
                 return true;
             }
         }

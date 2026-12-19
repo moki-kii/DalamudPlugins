@@ -7,6 +7,95 @@ internal sealed partial class LootRun
     public IWestGate? Gate { get; set; }
     public Func<bool>? UseWest { get; set; }
     public Func<long, bool>? PrepareNextRegion { get; set; }
+    public DualScheduler? Scheduler { get; set; }
+
+    private long? southClearAfter;
+    private Vector3 lastSouthPosition,southDirection;
+    private long runoutRetry;
+    private bool continuingSouth;
+    private int runoutAttempt;
+    private void ResetSouthChase(Vector3 player)
+    {
+        southClearAfter=null;
+        runoutRetry=runoutAttempt=0;
+        continuingSouth=false;
+        lastSouthPosition=player;
+        southDirection=Vector3.UnitZ;
+    }
+
+    private bool UpdateCrossReturn(Vector3 player,long now,bool inCombat)
+    {
+        if (!switchingRegion || shop || !Returning || warper.Committed) return false;
+        if (rushSouth && !hunt.North && Scheduler is { } dual)
+        {
+            var step=player-lastSouthPosition;
+            step.Y=0;
+            if (step.LengthSquared()>4)
+            {
+                southDirection=Vector3.Normalize(step);
+                lastSouthPosition=player;
+            }
+            if (inCombat) southClearAfter=null;
+            else if (southClearAfter==null) southClearAfter=now+2000;
+
+            // Don't roll the random dismount on the same frame as a possible switch.
+            if (dual.ConfirmingSouthEnd && AtHome(player) && dual.ChooseNext(now)) return true;
+            var redirect=dual.RedirectNorth(now);
+            if (continuingSouth && !redirect)
+            {
+                if (nav.Active) nav.Stop("");
+                continuingSouth=false;
+                PrepareMount(now);
+                return true;
+            }
+            if (redirect && (inCombat || now<southClearAfter))
+            {
+                // Leave the existing ground leg intact. At the shard continue past it
+                // instead of dismounting in front of pursuers or waiting for the gate.
+                if (phase==Phase.Warp && (!nav.Active || !warper.FarFromShard(player)))
+                {
+                    if (nav.HeadingToShard) nav.Stop("");
+                    ResetWarpState();
+                    continuingSouth=triedReturnWarp=true;
+                    phase=Phase.Return;
+                }
+                if (phase==Phase.Return && !nav.Active && inCombat && now>=runoutRetry && nav.CanAutoStart)
+                {
+                    runoutRetry=now+750;
+                    continuingSouth=true;
+                    nav.ExtendReturn(player,southDirection,now,runoutAttempt);
+                    runoutAttempt=(runoutAttempt+1)%24;
+                }
+                if (phase==Phase.Return || AtHome(player))
+                {
+                    Status=inCombat ? "南兔已结束，继续南行拉脱追兵。" : "确认持续脱战 2 秒后重新选区。";
+                    return true;
+                }
+            }
+            else if (redirect && PrepareNextRegion?.Invoke(now)==true)
+            {
+                if (nav.Active) nav.Stop("");
+                ResetWarpState();
+                triedReturnWarp=rushSouth=false;
+                reroutes=0;
+                nav.ChooseHome(scatter?.Invoke()==true);
+                PrepareMount(now);
+                Status="南兔已结束，取消南行，重新规划北兔返程。";
+                return true;
+            }
+        }
+        if (hunt.North && (phase is Phase.Return or Phase.Warp) && nav.Active &&
+            mount?.NeedsRemount(inCombat)==true && warper.FarFromShard(player) &&
+            Vector3.Distance(player,nav.Home)>12f)
+        {
+            nav.Stop("");
+            ResetWarpState();
+            PrepareMount(now);
+            Status="北兔返程途中已步行，重新召唤坐骑。";
+            return true;
+        }
+        return false;
+    }
     public SouthTiming? Timing { get; set; } = timing;
     public bool Renewing { get; private set; }
     public bool Skipping => phase == Phase.Skip || (phase == Phase.Warp && warpSkip);
@@ -29,12 +118,12 @@ internal sealed partial class LootRun
 
     private bool TryStartReturnWarp(Vector3 player, long now, bool repair, bool skip)
     {
-        if (triedReturnWarp || Gate == null || UseWest?.Invoke() != true) return false;
+        if ((rushSouth && southClearAfter==null && Scheduler?.RedirectNorth(now)==true) || triedReturnWarp || Gate == null || UseWest?.Invoke() != true) return false;
         if (!hunt.North && !repair && player.Z >= 0) return false;
         if (NorthRoutePlan.ReturnWarp(player, repair, hunt.North) is not { } leg) return false;
         warpSkip = skip;
         var label = repair ? "修理中转" : hunt.North ? "北兔返程" : "前往南兔";
-        if (!warper.Start(leg.From, leg.To, player, nav, mesh, now, label))
+        if (!warper.Start(leg.From, leg.To, player, nav, mesh, now, label, !skip && !repair && rushSouth))
         {
             triedReturnWarp = true;
             warpSkip = false;

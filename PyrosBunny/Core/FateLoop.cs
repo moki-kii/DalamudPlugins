@@ -5,6 +5,7 @@ namespace PyrosBunny.Core;
 internal interface IFateBattle
 {
     bool Running { get; }
+    NorthCasts ReadNorthCasts()=>default;
     string? Problem => null;
     bool Casting => false;
     bool Delegated => false;
@@ -26,21 +27,22 @@ internal interface IFateBattle
     void Release();
 }
 
-internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBattle battle, Func<bool>? scatter=null, Func<bool>? spread=null, Func<bool>? dismountAtHome=null, Func<int>? delaySeconds=null, SouthTiming? clock=null, Random? searchRandom=null)
+internal sealed partial class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBattle battle, Func<bool>? scatter=null, Func<bool>? spread=null, Func<bool>? dismountAtHome=null, Func<int>? delaySeconds=null, SouthTiming? clock=null, Random? searchRandom=null)
 {
     public IWestGate? Gate { get; set; }
     public Func<bool>? UseWarp { get; set; }
     public INavmesh? WarpMesh { get; set; }
     public SouthTiming? Clock { get; set; } = clock;
     public bool Enabled { get; private set; }
-    public bool Warping(long now) => approachWarp.Warping(now);
-    public bool Idle(long now) => Enabled && !approaching && !fighting && !recovering &&
+    public MagiaTrip? Magia {get;set;}
+    public bool Warping(long now) => approachWarp.Warping(now) || Magia?.Warping(now)==true;
+    public bool Idle(long now) => Enabled && Magia?.Active!=true && !approaching && !fighting && !recovering &&
         !battle.Running && !approachWarp.Active && now >= returnAfter;
     public string Status { get; private set; } = "";
     private readonly FatePosition spacing=new(Random.Shared,hunt);
     private readonly ShardWarper approachWarp=new();
     private bool triedApproachWarp;
-    private enum ApproachKind { EnterEvent, Search, FiringPosition, InwardDetour }
+    private enum ApproachKind { Mechanic, EnterEvent, Search, FiringPosition, InwardDetour }
     private ApproachKind approachKind;
     private ulong focus;
     private long missingSince=-1,searchRetry;
@@ -86,9 +88,11 @@ internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBa
 
     private void Release()
     {
+        if (Magia?.Active==true) Magia.Cancel();
         if (nav.Fighting || returning && nav.Active || approachWarp.Active && nav.HeadingToShard)
             nav.Stop("");
         approachWarp.Reset();
+        ResetNorthCasts();
         returning=false;
         ReleaseTarget();
     }
@@ -103,6 +107,7 @@ internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBa
 
     public void Stop(string reason="")
     {
+        Magia?.Cancel();
         Enabled=false;
         fighting=recovering=false;
         Release();
@@ -132,6 +137,32 @@ internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBa
         {
             LeaveEventCombat();
             Status=hunting ? "本轮寻宝中，返回后继续等待南兔。" : "已获得南兔，正在准备出发。";
+            return;
+        }
+        if (Magia is { } magia && !approachWarp.Active && !returning)
+        {
+            var refilling=magia.Active;
+            if (magia.Tick(player,hunt.North,now,inCombat,battle.Running || fighting || recovering,Gate,WarpMesh,UseWarp?.Invoke()==true))
+            {
+                Status=magia.Status;
+                return;
+            }
+            if (refilling)
+            {
+                inbound=null;
+                triedApproachWarp=false;
+                approaching=!NearEvent(player,hunt.North);
+            }
+        }
+        if (hunt.North && approaching && (returning || approachWarp.Active && nav.HeadingToShard) &&
+            nav.Active && inbound?.NeedsRemount(inCombat)==true && approachWarp.FarFromShard(player) &&
+            !NearEvent(player,true))
+        {
+            nav.Stop("");
+            approachWarp.Reset();
+            inbound=null;
+            returning=false;
+            Status="前往北兔途中已步行，重新召唤坐骑。";
             return;
         }
         if (approachWarp.Active)
@@ -274,6 +305,7 @@ internal sealed class FateLoop(Hunt hunt, Navigation nav, ICoffers game, IFateBa
             return;
         }
         syncAttempts=0;
+        if (hunt.North && HandleNorthCasts(player,now)) return;
         if (now<engageAt)
         {
             Status=$"已同步，距离开始参战还有 {(engageAt-now+999)/1000} 秒。";

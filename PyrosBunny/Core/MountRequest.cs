@@ -13,17 +13,23 @@ internal sealed class MountRequest(ICoffers game, long started)
     private long retryAt = long.MinValue;
     private int attempts;
     public bool Walking { get; private set; }
+    // Recheck a stale mounted flag or an on-foot combat start, but respect
+    // the normal walk fallback once repeated summon attempts have failed.
+    private bool recheckRide;
+    public bool NeedsRemount(bool combat) => recheckRide && !combat && !game.Mounted && !game.Occupied;
     public string Status { get; private set; } = "准备召唤随机坐骑。";
 
     public bool Ready(long now, bool inCombat=false)
     {
         if (game.Occupied) return false;
-        if (game.Mounted) return true;
+        if (game.Mounted) { recheckRide=true; return true; }
         if (inCombat)
         {
+            recheckRide=true;
             Walking=true;
             return true;
         }
+        recheckRide=false;
         if (now < retryAt) return false;
         if (attempts >= 3 || now-started >= 16000)
         {

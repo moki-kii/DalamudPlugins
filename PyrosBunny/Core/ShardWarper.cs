@@ -6,7 +6,7 @@ internal enum WarpResult { Working, Reached, Failed }
 
 // Shared single-leg Pyros aetheryte warp state machine used by LootRun (return/repair)
 // and FateLoop (cross-region travel in dual-bunny mode).
-internal sealed class ShardWarper
+internal sealed partial class ShardWarper
 {
     public bool Active { get; private set; }
     public bool Sent { get; private set; }
@@ -14,6 +14,9 @@ internal sealed class ShardWarper
     public PyrosShard To { get; private set; }
     public string Status { get; private set; } = "";
 
+    public bool Committed => opened || Sent;
+    public bool FarFromShard(Vector3 player) => !Active ||
+        (!reachedFrom && Vector3.Distance(player,NorthRoutePlan.ShardPosition(From))>12f);
     private bool reachedFrom, opened, confirmed;
     private long deadline, next;
 
@@ -21,18 +24,35 @@ internal sealed class ShardWarper
 
     public void Reset()
     {
+        CancelPlateau();
         Active = Sent = reachedFrom = opened = confirmed = false;
         deadline = next = 0;
         Status = "";
     }
 
-    public bool Start(PyrosShard from, PyrosShard to, Vector3 player, Navigation nav, INavmesh mesh, long now, string label)
+    public bool Start(PyrosShard from, PyrosShard to, Vector3 player, Navigation nav, INavmesh mesh, long now, string label, bool rushSouth = false)
     {
         Reset();
         From = from;
         To = to;
         Active = true;
         deadline = now + 145000;
+        if (to==PyrosShard.Central && from is PyrosShard.Camp or PyrosShard.Observatory &&
+            nav.North && OnPlateau(player))
+        {
+            plateau=Plateau.Compare;
+            origin=player;
+            compareUntil=now+5000;
+            Status="正在比较高台下跳至北点和龙星观测站的路线。";
+            return true;
+        }
+        return ApproachShard(player,nav,mesh,now,label,rushSouth);
+    }
+
+    private bool ApproachShard(Vector3 player,Navigation nav,INavmesh mesh,long now,string label,bool rushSouth=false)
+    {
+        var from=From;
+        var to=To;
         var fromPos = NorthRoutePlan.ShardPosition(from);
         var fromName = NorthRoutePlan.ShardName(from);
         var toName = NorthRoutePlan.ShardName(to);
@@ -42,7 +62,7 @@ internal sealed class ShardWarper
             var approach = fromPos - Vector3.UnitZ * 1.5f;
             if (mesh.Project(approach) is { } floor && Vector3.Distance(floor, fromPos) < 3f)
                 approach = floor;
-            nav.ToShard(approach, player, now);
+            nav.ToShard(approach, player, now, rushSouth);
             if (!nav.Active)
             {
                 Reset();
@@ -76,6 +96,8 @@ internal sealed class ShardWarper
             Status = $"岛内传送失败（{reason}），改走地面。";
             return WarpResult.Failed;
         }
+        if (plateau!=Plateau.Off)
+            return PlateauTick(player,nav,mesh,game,now,inCombat);
         if (Sent)
         {
             if (!confirmed && !inCombat && now >= next) confirmed = gate.Confirm(To);

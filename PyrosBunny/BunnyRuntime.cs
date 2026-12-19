@@ -90,11 +90,13 @@ internal sealed class BunnyRuntime : IDisposable
         var westGate=new WestGate(objects,gui,game);
         loop = new FateLoop(hunt,navigation,game,battle,
             ()=>config.Scatter, ()=>config.SpreadInCombat,delaySeconds:()=>config.FightDelaySeconds,clock:activeClock)
-            { Gate=westGate, UseWarp=()=>config.WestTransit, WarpMesh=mesh };
+            { Magia=new(new MagiaUi(objects,targets,gui,log),navigation,game,()=>config.AutoMagia),
+              Gate=westGate, UseWarp=()=>config.WestTransit, WarpMesh=mesh };
         loot = new LootRun(hunt, navigation, mesh, game, repair, ()=>config.PauseAtChest,
             ()=>config.Scatter, ()=>config.RepairAfterChest, AfterChest, timing:activeClock, islandLeft:()=>door.RemainingSeconds, opened:RecordLoot)
-            { Gate=westGate, UseWest=()=>config.WestTransit, PrepareNextRegion=PrepareDualRegion };
+            { Gate=westGate, UseWest=()=>config.WestTransit, PrepareNextRegion=PrepareDualRegion, Scheduler=dual };
         survey = new Survey(hunt, navigation, mesh, new Carrot(conditions), loot, game);
+        survey.ChaseLog=message=>log.Information("{Chase}",message);
         survey.Gate=westGate;
         survey.UseWest=()=>config.WestTransit;
         survey.ClearGuard=()=>config.ClearNorthGuard;
@@ -465,7 +467,7 @@ internal sealed class BunnyRuntime : IDisposable
         }
         trigger.Observe(hunt.State,now,loop.Enabled);
         // Incidental combat (e.g. passing Skoll) prevents interaction, not travel.
-        navigation.Tick(panel.Player, locked, now);
+        navigation.Tick(panel.Player, locked, now, combat);
         if (!advance) return;
         dual.Sample(hunt.North,now,panel.Player,!locked && navigation.IsMoving && !navigation.Quiet.Active && hunt.Guided && game.Mounted);
         if (trigger.Pending)
@@ -527,6 +529,8 @@ internal sealed class BunnyRuntime : IDisposable
         if (leg != lastLeg)
         {
             lastLeg=leg;
+            if (leg=="北区近身换位")
+                log.Information("幸福兔 {Step}",navigation.Status);
             if (leg.Contains("#09") || leg.Contains("#08") || leg.Contains("#18") || leg.Contains("石沿"))
                 log.Information("幸福兔 {Route}，角色坐标 {Position}",leg,panel.Player);
         }

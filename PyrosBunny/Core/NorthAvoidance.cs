@@ -7,11 +7,11 @@ namespace PyrosBunny.Core;
 // Pursuing is true only when the game says this NPC currently targets us. It
 // distinguishes a monster already chasing us from one merely standing nearby.
 internal readonly record struct NorthThreat(ulong Id, Vector3 Position, float HitboxRadius, bool Pursuing = false,
-    Sense Detection=Sense.Unknown, float Yaw=0,uint Cast=0,int Shape=0,float Length=0,float Width=0)
+    Sense Detection=Sense.Unknown, float Yaw=0,uint Cast=0,int Shape=0,float Length=0,float Width=0,uint NameId=0)
 {
-    public bool Hearing=>Detection is Sense.Sound or Sense.SleepingDragon;
-    public float HearingRange=>HitboxRadius+(Detection==Sense.SleepingDragon ? 13 : 10);
-    public float Contact=>HitboxRadius+(Detection==Sense.SleepingDragon ? 3 : 1.5f);
+    public bool Hearing=>Detection is Sense.Sound or Sense.Hawk or Sense.SleepingDragon;
+    public float HearingRange=>HitboxRadius+(Detection switch { Sense.SleepingDragon=>12f, Sense.Hawk=>8.5f, _=>9f });
+    public float Contact=>HitboxRadius+(Detection switch { Sense.Sight=>0.3f, Sense.SleepingDragon=>3f, _=>1.5f });
 }
 
 internal readonly record struct NorthDanger(ulong Id, Vector3 Position, float Radius, int Segment, float Along);
@@ -20,7 +20,7 @@ internal readonly record struct NorthDanger(ulong Id, Vector3 Position, float Ra
 internal sealed class NorthAvoidance
 {
     public const float DefaultPadding = 8f;
-    public const float DefaultDetourMargin = 2f;
+    public const float DefaultDetourMargin = 0.5f;
     public float Padding { get; }
     public float DetourMargin { get; }
 
@@ -35,11 +35,11 @@ internal sealed class NorthAvoidance
     public bool CanWalk {get;set;}
     public float DangerRadius(NorthThreat threat) =>
         threat.Hearing ? (CanWalk && !threat.Pursuing ? threat.Contact : threat.HearingRange) :
-        MathF.Max(0, threat.HitboxRadius) + (threat.Detection==Sense.Sight ? 10 : Padding);
+        MathF.Max(0, threat.HitboxRadius) + (threat.Detection==Sense.Sight ? 9.5f : Padding);
 
     // A retreat path is not a normal destination route: it must move away from
     // anything already targeting the player while also staying outside every
-    // other monster's safety circle (using 120-degree sight cones for non-pursuing
+    // other monster's safety circle (using 95-degree sight cones for non-pursuing
     // sight mobs so their backs do not wall off the whole canyon).
     public bool EvacuationClear(Vector3 player, IReadOnlyList<Vector3> path,
         IReadOnlyList<NorthThreat> threats, float minimumGain = 1.5f)
@@ -357,7 +357,7 @@ internal sealed class NorthAvoidance
     private static float RouteLength(Vector3 a, Vector3 b, Vector3 c) =>
         Vector3.Distance(a, b) + Vector3.Distance(b, c);
 
-    private static (float Distance, float Along) Distance(Vector3 a, Vector3 b, Vector3 center)
+    internal static (float Distance, float Along) Distance(Vector3 a, Vector3 b, Vector3 center)
     {
         var ab = new Vector3(b.X - a.X, 0, b.Z - a.Z);
         var ac = new Vector3(center.X - a.X, 0, center.Z - a.Z);

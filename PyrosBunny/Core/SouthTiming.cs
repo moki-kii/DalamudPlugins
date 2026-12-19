@@ -19,8 +19,11 @@ internal readonly record struct ReturnLeadRange
 }
 
 // Use one clock for all deadlines. Only consult server time when translating the FATE start.
-internal sealed class SouthTiming(Random? random=null,Func<ReturnLeadRange>? returnRange=null,Func<bool>? useWestTransit=null)
+internal sealed class SouthTiming(Random? random=null,Func<ReturnLeadRange>? returnRange=null,Func<bool>? useWestTransit=null,bool north=false)
 {
+    // Shortest observed start-to-start intervals, not server guarantees.
+    public const int SouthSeconds=638, NorthSeconds=636;
+    private readonly int cycleSeconds=north ? NorthSeconds : SouthSeconds;
     private int? leadSeconds;
     // One draw per FATE, shared by previews, repairs and replans.
     public int LeadSeconds=>leadSeconds??=(returnRange?.Invoke() ??
@@ -72,12 +75,12 @@ internal sealed class SouthTiming(Random? random=null,Func<ReturnLeadRange>? ret
         }
         lastObserved=now;
         observedStart=now-elapsed*1000;
-        if (elapsed>=600) { nextSpawn=null; return; }
-        var predicted=now+(600-elapsed)*1000;
+        if (elapsed>=cycleSeconds) { nextSpawn=null; return; }
+        var predicted=now+(cycleSeconds-elapsed)*1000;
         if (nextSpawn==null || Math.Abs(nextSpawn.Value-predicted)>3000) nextSpawn=predicted;
     }
 
-    // A later spawn cannot postpone an old chest's departure by another ten minutes.
+    // A later spawn cannot postpone an old chest's departure by another cycle.
     public void GotBunny(long now)
     {
         var due=nextSpawn>now ? nextSpawn : null;

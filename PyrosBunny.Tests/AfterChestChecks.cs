@@ -97,18 +97,18 @@ internal static class AfterChestChecks
         var from=Hunt.ReturnCenter+100*Vector3.UnitX;
         foreach (var (round,lead) in new[]{(0,17),(1,241),(2,75),(3,0),(4,600)})
         {
-            var start=round*600000L;
-            clock.Observe(start,2000+round*600,2000+round*600,900,900);
+            var start=round*638000L;
+            clock.Observe(start,2000+round*638,2000+round*638,900,900);
             clock.GotBunny(start+60000);
             if (round>=2) range=new ReturnLeadRange(lead,lead);
             var map=new Fake(100,"clock");
-            var plan=new ReturnPlan(map,clock,from,Hunt.ReturnCenter,start+600000,start+80000);
+            var plan=new ReturnPlan(map,clock,from,Hunt.ReturnCenter,start+638000,start+80000);
             check(plan.LeadSeconds==lead,"Custom lead chosen before preview");
             if (round==1) range=new ReturnLeadRange(75,75);
             check(clock.LeadSeconds==lead,"Changing a setting cannot move a scheduled departure");
             var waiting=plan.Wait(from,start+81000);
             if (lead==600) check(!waiting && map.Queries==0,"Immediate departure if target already passed");
-            else check(waiting && plan.Depart==start+600000-(lead+15)*1000L,"Custom lead applied to departure");
+            else check(waiting && plan.Depart==start+638000-(lead+15)*1000L,"Custom lead applied to departure");
             plan.Cancel();
         }
         check(rng.Calls==2,"Equal endpoints need no random draw");
@@ -121,21 +121,21 @@ internal static class AfterChestChecks
         var clock=new SouthTiming(sequence);
         clock.Observe(120000,2120,2000,900,780);
         clock.GotBunny(160000);
-        check(clock.Due==600000,"Join two minutes late, still schedule from FATE start");
+        check(clock.Due==638000,"Join two minutes late, still schedule from FATE start");
         check(clock.LeadSeconds==30,"Earliest draw includes 30");
         clock.Observe(120500,2120,2000,900,780);
         clock.GotBunny(161000);
         check(clock.LeadSeconds==30 && sequence.Draws==1,"Same FATE never redraws");
         var preview=new Fake(100,"clock");
         var from=Hunt.ReturnCenter+Vector3.UnitX*100;
-        foreach (var t in new[]{550000,550500})
+        foreach (var t in new[]{588000,588500})
         {
-            var plan=new ReturnPlan(preview,clock,from,Hunt.ReturnCenter,600000,t);
-            check(plan.Wait(from,t) && plan.Depart==555000 && plan.Wait(from,554999) && !plan.Wait(from,555000)
+            var plan=new ReturnPlan(preview,clock,from,Hunt.ReturnCenter,638000,t);
+            check(plan.Wait(from,t) && plan.Depart==593000 && plan.Wait(from,592999) && !plan.Wait(from,593000)
                 && plan.LeadSeconds==30 && sequence.Draws==1,"Wait inside the old 45-second cutoff and keep the same target");
             plan.Cancel();
         }
-        check(clock.Due==600000,"Ignore clock rounding");
+        check(clock.Due==638000,"Ignore clock rounding");
         clock.Observe(585000,2585,2585,900,900);
         check(clock.Due==null,"Early new FATE cannot postpone return");
         clock.GotBunny(586000);
@@ -145,7 +145,7 @@ internal static class AfterChestChecks
         check(clock.Due==null,"No carryover after zoning");
         clock.Observe(120000,2120,0,900,780);
         clock.GotBunny(180000);
-        check(clock.Due==600000,"Use FATE elapsed time when epoch missing");
+        check(clock.Due==638000,"Use FATE elapsed time when epoch missing");
         check(clock.LeadSeconds==93 && sequence.Draws==3,"Fresh draw after zoning");
         foreach (var lead in new[]{30,93,180})
         foreach (var speed in new[]{9f,12f})
@@ -168,13 +168,13 @@ internal static class AfterChestChecks
             f.Found.Add(new(1,2009530,p,true));
             int now=180000;
             bool planned=false;
-            for (;now<610000 && loot.Active;now+=100)
+            for (;now<648000 && loot.Active;now+=100)
             {
                 nav.Tick(p,false,now);
                 loot.Tick(p,false,now);
                 if (!planned && loot.Plan is { Depart:long when } plan)
                 {
-                    check(when==600000-(plan.TravelSeconds+lead)*1000L && plan.LeadSeconds==lead &&
+                    check(when==638000-(plan.TravelSeconds+lead)*1000L && plan.LeadSeconds==lead &&
                         loot.Status.Contains($"提前 {lead} 秒"),"Deadline and displayed target agree");
                     planned=true;
                 }
@@ -183,7 +183,7 @@ internal static class AfterChestChecks
                 if (delta.Length()<=speed/10) {p=f.Path[0]; f.Path.RemoveAt(0);}
                 else p+=Vector3.Normalize(delta)*(speed/10);
             }
-            check(planned && draws.Draws==1 && loot.Returned && Math.Abs(now-(600000-lead*1000))<=13000,
+            check(planned && draws.Draws==1 && loot.Returned && Math.Abs(now-(638000-lead*1000))<=13000,
                 $"Arrival near selected lead {lead}s before next FATE #{point.Number} at {speed}, t={now}, {loot.Status}");
         }
         foreach (var test in new[]{"unknown","late","renewSoon","combat","off","stop","timeout","reset","detour","repair"})
@@ -204,7 +204,7 @@ internal static class AfterChestChecks
             loot.Begin(true,20000);
             f.Found.Add(new(1,2009530,p,true));
             long start=0;
-            for (int t=20000;t<600000 && loot.Active;t+=100)
+            for (int t=20000;t<638000 && loot.Active;t+=100)
             {
                 if (t==30000)
                 {
@@ -220,8 +220,8 @@ internal static class AfterChestChecks
                 f.Stop();
             }
             if (test=="stop") check(start==0 && !nav.Active && loot.Plan==null,"Cancel pending wait");
-            else if (test=="repair") check(f.Repairs==2 && draws.Draws==1 && start is >350000 and <420000 && loot.Returned,"Repair first then recalculate");
-            else if (test=="detour") check(start is >=483000 and <485000,"Use full navmesh path, not straight-line distance");
+            else if (test=="repair") check(f.Repairs==2 && draws.Draws==1 && start is >388000 and <458000 && loot.Returned,"Repair first then recalculate");
+            else if (test=="detour") check(start is >=521000 and <523000,"Use full navmesh path, not straight-line distance");
             else check(loot.Returned && start is >0 and <32000,"Skip wait "+test);
             if (test=="timeout") check(f.PreviewToken.IsCancellationRequested,"Cancel timed-out preview");
         }
@@ -241,7 +241,7 @@ internal static class AfterChestChecks
             var n=new Navigation(h,f);
             int rolls=0;
             var timing=new SouthTiming(new Leads(30));
-            timing.Observe(0,1000,540,900,440);
+            timing.Observe(0,1000,502,900,402);
             timing.GotBunny(100);
             var loot=new LootRun(h,n,f,f,new RepairTrip(f,f),()=>scenario=="pause",()=>true,()=>scenario!="off",
                 dismountAtHome:()=>{ rolls++; return number==9; },timing:timing);

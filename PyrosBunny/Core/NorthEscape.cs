@@ -7,9 +7,14 @@ internal sealed partial class Survey
     private readonly Dictionary<ulong,Vector3> origins=new();
     private long escapeAt,calmSince=-1,nextEscape,scanEscape;
     private int legs;
+    public Action<string>? ChaseLog {get;set;}
+    private Vector3 lastScanPlayer;
+    private long lastScanTime;
+    private float scanSpeed;
     private void ResetEscape()
     {
         origins.Clear();
+        nav.ResetRunout();
         legs=0;
         escapeAt=nextEscape=scanEscape=0;
         calmSince=-1;
@@ -21,6 +26,13 @@ internal sealed partial class Survey
         if (nav.Threats==null || fightingGuard!=0) return false;
         if (!combat && phase!=Phase.Retreat && now<scanEscape) return false;
         scanEscape=now+150;
+        var elapsed=now-lastScanTime;
+        if (elapsed>=80)
+        {
+            scanSpeed=lastScanTime>0 && elapsed<=1000 ? Locator.Horizontal(player-lastScanPlayer)*1000/elapsed : -1;
+            lastScanPlayer=player;
+            lastScanTime=now;
+        }
         var mobs=nav.Threats();
         var chasing=mobs.Where(t=>t.Pursuing).ToArray();
         if (phase!=Phase.Retreat)
@@ -32,7 +44,14 @@ internal sealed partial class Survey
             alternate=false;
             phase=Phase.Retreat;
         }
-        foreach (var t in chasing) origins.TryAdd(t.Id,t.Position);
+        foreach (var t in chasing)
+            if (origins.TryAdd(t.Id,t.Position))
+            {
+                var offset=player-t.Position;
+                var angle=MathF.Atan2(offset.X,offset.Z)-t.Yaw;
+                var degrees=MathF.Acos(Math.Clamp(MathF.Cos(angle),-1,1))*180/MathF.PI;
+                ChaseLog?.Invoke($"新增追兵 {t.NameId} {t.Detection} · 玩家 {player} · 怪物 {t.Position} · 边缘距离 {Locator.Horizontal(offset)-t.HitboxRadius:F1} · 朝向 {t.Yaw:F2} rad · 偏角 {degrees:F1}° · 静步 {nav.Quiet.Mode?.Walking} · 速度 {(scanSpeed<0 ? "未知" : $"{scanSpeed:F1} 码/秒")}");
+            }
         if (!combat && chasing.Length==0)
         {
             if (calmSince<0) calmSince=now;
@@ -45,22 +64,18 @@ internal sealed partial class Survey
             return true;
         }
         calmSince=-1;
-        if (now-escapeAt>=120000 && loot!=null)
+        if (now-escapeAt>=120000 && !nav.ExtendingWest && loot!=null)
         { SkipChest("持续追击超过 2 分钟，放弃本箱",now); return true; }
-        if (chasing.Length==0)
-        {
-            Status="仍在战斗，等待确认追兵或脱战。";
-            return true;
-        }
-        var origin=origins[chasing.MinBy(t=>Locator.Horizontal(t.Position-player)).Id];
+        var origin=chasing.Length==0 ? origins.Values.FirstOrDefault(player) :
+            origins[chasing.MinBy(t=>Locator.Horizontal(t.Position-player)).Id];
         if (nav.Active && !nav.Escaping)
         {
-            if (!nav.KeepEscape(player,mobs)) nav.Stop("");
+            if (nav.HeadingToShard || !nav.KeepEscape(player,mobs)) nav.Stop("");
             else legs=1;
         }
         if (!nav.Active && now>=nextEscape)
         {
-            if (nav.TryRetreat(player,now,mobs,origin))
+            if (nav.PlanRunout(player,now,mobs,origin))
             {
                 legs++;
                 nextEscape=now+250;
@@ -70,7 +85,7 @@ internal sealed partial class Survey
         else if (nav.Active && nav.Escaping && nav.IsMoving)
             nextEscape=0;
         var cast=chasing.FirstOrDefault(t=>t.Cast!=0).Cast;
-        Status=$"北兔撤离 · 追兵 {chasing.Length} · 距引怪点 {MathF.Floor(Locator.Horizontal(player-origin)/10)*10:F0}+ 码 · 第 {legs} 段" +
+        Status=$"北兔撤离 · 追兵 {chasing.Length} · 距引怪点 {MathF.Floor(Locator.Horizontal(player-origin)/10)*10:F0}+ 码 · 第 {legs} 段 · {nav.EscapeLeg}" +
             (cast!=0 ? $" · 读条 {cast}" : "") + (nav.Active ? "" : " · 正在寻找安全路线");
         return true;
     }
@@ -87,13 +102,14 @@ internal sealed partial class Navigation
     private readonly List<Vector3> retreatFailed=[];
     private bool emergencyRetreat;
 
-    private bool AcceptPartialRetreat(Vector3 player, List<Vector3>? path, Vector3 requested)
+    private bool AcceptPartialRetreat(Vector3 player, List<Vector3>? path, Vector3 requested,long now)
     {
         if (!retreat || !North || path is not { Count: >0 } || Arrived(path[^1], requested)) return false;
+        if (shortExit || RepeatedEnd(path[^1],now)) return false;
         if (Math.Abs(path[^1].Y-requested.Y)>4f || Locator.Horizontal(path[^1]-player)<4f) return false;
         if (Threats!=null)
         {
-            var threats=Threats();
+            var threats=RunoutThreats(Threats());
             avoidance.CanWalk=false;
             if (!EscapePath(player, path, threats)) return false;
         }
@@ -169,10 +185,14 @@ internal sealed partial class Navigation
     {
         if (!IsMoving || !Active) return false;
         var path=mesh.Waypoints();
+        // Only carry a short, already safe leg into a chase. Long treasure
+        // routes are replaced immediately with a dedicated escape destination.
+        if (path.Count==0 || Locator.Horizontal(path[^1]-player)>40) return false;
         avoidance.CanWalk=false;
         emergencyRetreat=false;
-        if (!Owns(path) || !EscapePath(player,path,threats)) return false;
+        if (!Owns(path) || !EscapePath(player,path,RunoutThreats(threats))) return false;
         Quiet.Release();
+        EscapeLeg="沿当前短路线拉开距离";
         retreat=true;
         var step=path[^1]-player;
         step.Y=0;
@@ -183,7 +203,7 @@ internal sealed partial class Navigation
     public bool TryRetreat(Vector3 player,long now,IReadOnlyList<NorthThreat>? snapshot=null,Vector3? origin=null)
     {
         if (!North || Threats==null || !hunt.Guided || Active || !CanAutoStart) return false;
-        var threats=snapshot??Threats();
+        var threats=RunoutThreats(snapshot??Threats());
         var bunny=Bunny?.Invoke();
         avoidance.CanWalk=false;
         if (now-lastEscapePlan>5000 || Locator.Horizontal(player-retreatFailedAt)>=4f)
@@ -206,7 +226,8 @@ internal sealed partial class Navigation
                 var p=option.p;
                 if (mesh.Project(p) is not { } g || g.Z>=0 || Vector3.DistanceSquared(p,g)>36 ||
                     !EscapePath(player,[g],threats)) continue;
-                if (retreatFailed.Any(f=>Vector3.DistanceSquared(f,g)<4) ||
+                if (rejectedExits.Any(f=>f.Until>now && Vector3.DistanceSquared(f.Point,g)<16) ||
+                    retreatFailed.Any(f=>Vector3.DistanceSquared(f,g)<4) ||
                     candidates.Any(c=>Vector3.DistanceSquared(c.Point,g)<4)) continue;
                 candidates.Add((g,false));
             }
@@ -224,7 +245,8 @@ internal sealed partial class Navigation
                 {
                     var p=option.p;
                     if (mesh.Project(p) is not { } g || g.Z>=0 || Vector3.DistanceSquared(p,g)>36) continue;
-                    if (retreatFailed.Any(f=>Vector3.DistanceSquared(f,g)<4) ||
+                    if (rejectedExits.Any(f=>f.Until>now && Vector3.DistanceSquared(f.Point,g)<16) ||
+                        retreatFailed.Any(f=>Vector3.DistanceSquared(f,g)<4) ||
                         candidates.Any(c=>Vector3.DistanceSquared(c.Point,g)<4)) continue;
                     candidates.Add((g,true));
                 }

@@ -1,7 +1,7 @@
 using System.Numerics;
 using PyrosBunny.Core;
 
-internal static class DualChecks
+internal static partial class DualChecks
 {
     private sealed class MockGate : IWestGate
     {
@@ -13,12 +13,168 @@ internal static class DualChecks
         public bool Confirm(PyrosShard dest) { Log.Add(("confirm", dest)); return true; }
     }
 
+    private static void CheckRedirection(Action<bool,string> check)
+    {
+        foreach (var lost in new[]{false,true})
+        foreach (var scenario in new[]{"ground","shard","arrival","combat","transient","committed","pursuit","gateChase","respawn","pastHome"})
+        {
+            bool via=scenario is "shard" or "committed" or "gateChase";
+            var h=new Hunt();h.Select(true);
+            var p=Location.Load(true)[via ? 0 : 25].World;
+            h.Update(795,true,p);
+            var g=new RoundChecks.Game{Mounted=false};
+            var nav=new Navigation(h,g);
+            var gate=new MockGate();
+            var d=new DualScheduler();
+            d.ObserveFate(true,true,0,1000,723,900,623);
+            d.ObserveFate(true,false,100,1000,0,0,0);
+            d.ObserveFate(false,true,0,1000,941,900,841);
+            var loot=new LootRun(h,nav,g,g,dismountAtHome:()=>true)
+            {
+                Scheduler=d,Gate=gate,UseWest=()=>via,
+                PrepareNextRegion=now=>{
+                    var next=d.ChooseNext(now);
+                    if (next==h.North) return false;
+                    h.Select(next);nav.ChooseHome(false);d.MarkSwitched(now);return true;
+                }
+            };
+            loot.Snapshot(p);if(!lost) g.Chests.Add(new Coffer(7,2009530,p,true));
+            if (lost)
+            {
+                h.Update(795,false,p);
+                g.Mounted=true;
+                loot.LostBunny(0);
+                nav.Threats=()=>throw new Exception("Lost bunny southbound scan");
+            }
+            else { loot.Begin(true,0);h.Update(795,false,p); }
+            long t=0;
+            void Step(bool combat=false)
+            {
+                t+=100;g.Update(t);nav.Tick(p,false,t);loot.Tick(p,false,t,combat);
+                if(g.Opens>0 && g.Chests.Count!=0){g.Chests.Clear();g.Gil+=10000;}
+            }
+            while(!g.Busy && t<20000) Step(lost && scenario is "pursuit" or "gateChase");
+            nav.Threats=null;
+            check(!h.North && g.Busy && g.Mounted && nav.HeadingToShard==via,"Southbound "+scenario);
+            if (scenario=="committed")
+            {
+                p=NorthRoutePlan.Northwest;g.Stop();
+                while(!loot.Warping(t) && t<30000) Step();
+                check(loot.Warping(t),"Warp submitted");
+            }
+            if (lost) for(int i=0;i<21;i++) Step(scenario is "pursuit" or "gateChase");
+            if (scenario=="arrival") {p=Hunt.ReturnCenter;g.Stop();}
+            d.ObserveFate(false,false,t,1010,0,0,0);Step();
+            check(!h.North && loot.Active,"One FATE miss does not redirect "+scenario);
+            for(int i=0;i<9;i++) Step();
+            var chase=scenario is "pursuit" or "gateChase" or "respawn" or "pastHome";
+            var route=g.Route;
+            d.ObserveFate(false,scenario=="transient",t,1011,941,900,830);Step(chase);
+            if (chase)
+            {
+                check(!h.North && g.Busy && route==g.Route && g.Mounted,"Continue original route in combat "+scenario);
+                if (scenario is "gateChase" or "pastHome")
+                {
+                    p=scenario=="gateChase" ? NorthRoutePlan.Northwest : Hunt.ReturnCenter;
+                    var pursuer=p+Vector3.UnitZ*5;
+                    nav.Threats=()=>[new NorthThreat(91,pursuer,1,true)];
+                    g.Stop();Step(true);Step(true);
+                    check(g.Busy && g.Route[^1].Z<p.Z,"Exit points away from pursuer "+scenario);
+                    check(g.Busy && !nav.HeadingToShard && gate.Log.Count==0 && g.Mounted,"No waiting under attack "+scenario);
+                }
+                if (scenario=="respawn")
+                {
+                    d.ObserveFate(false,true,t,1013,1013,900,900);
+                    for(int i=0;i<25;i++) Step();
+                    check(!h.North && g.Busy && g.Route==route,"New South event cancels turn");
+                    continue;
+                }
+                for(int i=0;i<18;i++) Step();
+                Step(true);
+                for(int i=0;i<20;i++) Step();
+                check(!h.North && loot.Active && g.Mounted,"Require continuous two-second calm "+scenario);
+                Step();
+                check(h.North && !nav.Active && g.Mounted,"Reverse after stable calm "+scenario);
+                continue;
+            }
+            if (scenario=="transient")
+            {
+                check(!h.North && nav.Active && g.Busy,"Transient miss stays south");continue;
+            }
+            if (scenario=="committed")
+            {
+                check(!h.North && loot.Warping(t),"Do not interrupt pending transfer");
+                p=NorthRoutePlan.Camp;Step();Step();
+            }
+            check(h.North && loot.Active && !nav.Active && !g.Busy,"Redirect without completing old trip "+scenario);
+            if (scenario!="committed") check(g.Dismounts==0 && g.Mounted,"Keep existing mount "+scenario);
+            if (scenario=="combat")
+            {
+                g.Dismount();
+                for(int i=0;i<9;i++) Step(true);
+                check(g.Busy && !g.Mounted,"Move through combat");
+                Step();
+            }
+            if (scenario=="committed")
+            {
+                var deadline=t+8000;
+                while(!loot.Warping(t) && t<deadline) Step();
+                check(loot.Warping(t) && gate.Log.Contains(("select",PyrosShard.Central)),
+                    "Already at Camp, transfer to Central before riding");
+                p=NorthRoutePlan.Central;Step();
+            }
+            var until=t+8000;
+            while(!g.Busy && t<until) Step();
+            check(g.Busy && g.Mounted && (scenario=="shard" ? nav.HeadingToShard : g.Route[^1]==Hunt.NorthSpawn),
+                "Mounted new north leg "+scenario+" "+loot.Status);
+            if (!via)
+            {
+                p=Hunt.NorthSpawn;g.Stop();Step();
+                check(loot.Returned && !loot.Active,"Complete north trip "+scenario);
+            }
+        }
+
+        foreach (var warp in new[]{false,true})
+        {
+            var h=new Hunt();h.Select(true);var p=Hunt.ReturnCenter;h.Update(795,false,p);
+            var g=new RoundChecks.Game();
+            var nav=new Navigation(h,g);
+            var loop=new FateLoop(h,nav,g,new FateChecks.World()){Gate=new MockGate(),UseWarp=()=>warp,WarpMesh=g};
+            loop.Start(p);
+            for(long t=100;t<=4000;t+=100)
+            {
+                if(t==300) g.Dismount(); // asynchronous flag after the first route started
+                g.Update(t);nav.Tick(p,false,t);loop.Tick(p,false,false,false,t);
+            }
+            check(g.MountCalls==1 && g.Mounted && g.Busy && nav.HeadingToShard==warp,
+                "Recheck stale mounted flag on north approach "+warp);
+        }
+        Console.WriteLine("North redirect: opened and lost, pursuit through shard/home, stable calm, combat reset, respawn, ground, shard, arrival, combat, transient miss, pending warp and delayed dismount (warp/ground) passed.");
+    }
+
     public static void Run(Action<bool, string> check)
     {
+        CheckPlateau(check);
+        CheckRedirection(check);
         // 1. Scheduler priority rules (South priority).
         var dual = new DualScheduler();
         check(!dual.ChooseNext(10_000), "Both unknown -> South");
 
+        foreach (var north in new[]{false,true})
+        {
+            long period=north ? 636 : 638;
+            var timer=dual.Clock(north);
+            timer.Observe(120000,2120,2000,900,780);
+            timer.GotBunny(150000);
+            check(timer.Due==period*1000,"Regional period even on late entry");
+            timer.Reset();
+            timer.Observe(610000,2610,0,900,290);
+            check(timer.PredictedNext==period*1000,"Countdown survives 600s using remaining time");
+            timer.Observe(period*1000,2000+period,2000,900,900-period);
+            check(timer.PredictedNext==null,"Expired regional prediction");
+        }
+        dual.Reset();
+        Console.WriteLine("Spawn predictions: south 638s, north 636s, late entry, duration fallback, expiry passed.");
         // Live FATE priority: South beats North on ties; North wins when alone.
         dual.ObserveFate(true, true, 10_000, 1000, 990, 900, 890);
         check(dual.ChooseNext(10_000), "Only North running -> North");
@@ -30,24 +186,24 @@ internal static class DualChecks
 
         // Both timers known: North must lead South by >= 45s.
         dual.Reset();
-        dual.ObserveFate(false, true, 10_000, 2000, 1990, 900, 890); // South next ~ 10_000 + 590s
-        dual.ObserveFate(true, true, 10_000, 2000, 1960, 900, 860);  // North next ~ 10_000 + 560s (only 30s earlier)
+        dual.ObserveFate(false, true, 10_000, 2000, 1990, 900, 890); // South next ~ 10_000 + 628s
+        dual.ObserveFate(true, true, 10_000, 2000, 1960, 900, 860);  // North next ~ 10_000 + 596s (only 32s earlier)
         dual.ObserveFate(false, false, 20_000, 2010, 0, 0, 0);
         dual.ObserveFate(true, false, 20_000, 2010, 0, 0, 0);
-        check(!dual.ChooseNext(20_000), "North only 30s earlier -> South wins");
+        check(!dual.ChooseNext(20_000), "North only 32s earlier -> South wins");
 
         dual.Reset();
-        dual.ObserveFate(false, true, 10_000, 2000, 1990, 900, 890); // South next +590s
-        dual.ObserveFate(true, true, 10_000, 2000, 1900, 900, 800);  // North next +500s (90s earlier)
+        dual.ObserveFate(false, true, 10_000, 2000, 1990, 900, 890); // South next +628s
+        dual.ObserveFate(true, true, 10_000, 2000, 1900, 900, 800);  // North next +536s (92s earlier)
         dual.ObserveFate(false, false, 20_000, 2010, 0, 0, 0);
         dual.ObserveFate(true, false, 20_000, 2010, 0, 0, 0);
-        check(dual.ChooseNext(20_000), "North 90s earlier -> North wins");
+        check(dual.ChooseNext(20_000), "North 92s earlier -> North wins");
 
         foreach (var seconds in new[] { 44, 45, 46 })
         {
             var boundary = new DualScheduler();
             boundary.ObserveFate(false, true, 10000, 2000, 1990, 900, 890);
-            boundary.ObserveFate(true, true, 10000, 2000, 1990 - seconds, 900, 890 - seconds);
+            boundary.ObserveFate(true, true, 10000, 2000, 1992 - seconds, 900, 892 - seconds);
             boundary.ObserveFate(false, false, 20000, 2010, 0, 0, 0);
             boundary.ObserveFate(true, false, 20000, 2010, 0, 0, 0);
             check(boundary.ChooseNext(20000) == (seconds >= 45), $"North lead {seconds}s");
@@ -55,10 +211,10 @@ internal static class DualChecks
 
         // Only South timer known: > 3 min away goes North, <= 3 min stays South.
         dual.Reset();
-        dual.ObserveFate(false, true, 10_000, 3000, 2990, 900, 890); // South next at 10_000 + 590_000 = 600_000
+        dual.ObserveFate(false, true, 10_000, 3000, 2990, 900, 890); // South next at 638_000
         dual.ObserveFate(false, false, 20_000, 3010, 0, 0, 0);
         check(dual.ChooseNext(20_000), "South > 3 min away and North unknown -> North");
-        check(!dual.ChooseNext(450_000), "South <= 3 min away -> stay South");
+        check(!dual.ChooseNext(458_000), "South <= 3 min away -> stay South");
 
         // Switch cooldown prevents thrashing.
         dual.MarkSwitched(20_000);
@@ -153,6 +309,7 @@ internal static class DualChecks
                 UseWest = () => true,
                 PrepareNextRegion = _ => { h.Select(false); return true; }
             };
+            nav.Threats=()=>throw new Exception("Post-chest rush must not scan threats on the shard leg");
             loot.Snapshot(n01);
             g.Chests.Add(new Coffer(7, 2009530, n01, true));
             loot.Begin(true, 0);

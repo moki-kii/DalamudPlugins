@@ -6,6 +6,9 @@ internal static class FateChecks
     internal sealed class World : IFateBattle, ICoffers, INavmesh
     {
         public bool Running { get; set; }
+        public NorthCasts Signals;
+        public NorthCasts ReadNorthCasts()=>Signals;
+        public bool Casting {get;set;}
         public SyncState Sync { get; set; }=SyncState.Ready;
         public int SyncCalls;
         public void RequestSync()=>SyncCalls++;

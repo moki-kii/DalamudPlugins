@@ -27,6 +27,7 @@ internal sealed partial class LootRun(Hunt hunt, Navigation nav, INavmesh mesh, 
     public ReturnPlan? Plan { get; private set; }
     private bool timedReturn;
     private bool switchingRegion;
+    private bool rushSouth;
 
     // A cross-region transfer belongs to the loop. Ordinary treasure runs survive /tz off.
     public void CancelRegionTransfer()
@@ -88,7 +89,7 @@ internal sealed partial class LootRun(Hunt hunt, Navigation nav, INavmesh mesh, 
     public void ResumeRepair(Vector3 player,long now)
     {
         if (Active || hunt.State!=HuntState.Waiting || repair==null || !repair.Needed) return;
-        lost=timedReturn=triedReturnWarp=false;
+        rushSouth=lost=timedReturn=triedReturnWarp=false;
         interactionPaused=null;
         repair.Reset();
         shop=true;
@@ -109,7 +110,7 @@ internal sealed partial class LootRun(Hunt hunt, Navigation nav, INavmesh mesh, 
     private void Complete(bool inCombat)
     {
         Returned=true;
-        Stop(lost ? "南兔已消失，已回到刷新点等待下一轮。" : "已开箱并回到南兔刷新点。");
+        Stop(lost ? "幸福兔已消失，已回到刷新点等待下一轮。" : "已开箱并回到南兔刷新点。");
         if (!inCombat) MountRequest.ArriveHome(game,dismountAtHome);
     }
     public string Status { get; private set; } = "";
@@ -125,7 +126,7 @@ internal sealed partial class LootRun(Hunt hunt, Navigation nav, INavmesh mesh, 
     {
         if (Active) { if (phase==Phase.Spawn) confirmed |= discoveryMessage; return; }
         Renewing=false;
-        Returned=lost=timedReturn=triedReturnWarp=false;
+        rushSouth=Returned=lost=timedReturn=triedReturnWarp=false;
         interactionPaused=null;
         nav.Stop("");
         beforeOpen=null;
@@ -145,20 +146,21 @@ internal sealed partial class LootRun(Hunt hunt, Navigation nav, INavmesh mesh, 
     {
         if (nav.Active) nav.Stop("");
         ClearPlan();
+        rushSouth=switchingRegion=false;
         lost=true;
         Returned=shop=triedReturnWarp=false;
         reroutes=0;
         interactionPaused=null;
         phase=Phase.Lost;
         next=now;
-        Status="南兔已消失，准备返回刷新点。";
+        Status="幸福兔已消失，准备返回刷新点。";
     }
 
     public void Stop(string reason)
     {
         if (nav.Active) nav.Stop("");
         ClearPlan();
-        switchingRegion=false;
+        rushSouth=switchingRegion=false;
         ResetWarpState();
         phase=Phase.Idle;
         Status=reason;
@@ -177,6 +179,7 @@ internal sealed partial class LootRun(Hunt hunt, Navigation nav, INavmesh mesh, 
         if (blocked || hunt.State==HuntState.Outside || hunt.WrongRegion ||
             (!Skipping && phase != Phase.Spawn && hunt.State != HuntState.Waiting))
         { Stop("角色或区域状态变化，已停止开箱和返回。"); return; }
+        if (UpdateCrossReturn(player,now,inCombat)) return;
         if (phase==Phase.Warp) { WarpTick(player,now,inCombat); return; }
         if (Skipping) { SkipTick(player,now,inCombat); return; }
         if (now < next) return;
@@ -194,7 +197,10 @@ internal sealed partial class LootRun(Hunt hunt, Navigation nav, INavmesh mesh, 
         }
         if (phase==Phase.Lost)
         {
+            var lostNorth=hunt.North;
             switchingRegion=PrepareNextRegion?.Invoke(now)==true;
+            rushSouth=lostNorth && switchingRegion && !hunt.North;
+            ResetSouthChase(player);
             nav.ChooseHome(scatter?.Invoke()==true);
             PrepareMount(now);
         }
@@ -263,7 +269,11 @@ internal sealed partial class LootRun(Hunt hunt, Navigation nav, INavmesh mesh, 
                         Stop("已确认开箱，准备换岛。");
                         return;
                     }
+                    var openedNorth=hunt.North;
                     switchingRegion=!shop && PrepareNextRegion?.Invoke(now)==true;
+                    rushSouth=openedNorth && switchingRegion && !hunt.North;
+                    ResetSouthChase(player);
+                    if (!inCombat) southClearAfter=now;
                     nav.ChooseHome(scatter?.Invoke()==true);
                     timedReturn=!switchingRegion && pause?.Invoke()==true && !inCombat;
                     Status=shop ? "开箱完成，装备耐久低于 20%，准备前往修理工。"
@@ -352,7 +362,7 @@ internal sealed partial class LootRun(Hunt hunt, Navigation nav, INavmesh mesh, 
             if (now-mountStarted>25000) { Stop("返程前角色或寻路仍忙碌，请手动返回。"); return; }
             if (mesh.Busy) return;
             if (!mount!.Ready(now,inCombat)) { Status=mount.Status; return; }
-            Status=lost ? "南兔已消失，准备返回刷新点。" : shop ? "准备前往调查队的修理工。" : mount.Walking ? "无法召唤坐骑，准备步行返回。" : "已骑上坐骑，准备返回南兔刷新点。";
+            Status=lost ? "幸福兔已消失，准备返回刷新点。" : shop ? "准备前往调查队的修理工。" : mount.Walking ? "无法召唤坐骑，准备步行返回。" : "已骑上坐骑，准备返回南兔刷新点。";
             phase=Phase.Home;
             next=now+400;
             return;
@@ -364,9 +374,9 @@ internal sealed partial class LootRun(Hunt hunt, Navigation nav, INavmesh mesh, 
             if (!shop && AtHome(player)) { Complete(inCombat); return; }
             if (!inCombat && !mount!.Walking && !game.Mounted) { phase=Phase.Mount; return; }
             if (TryStartReturnWarp(player,now,shop,false)) return;
-            if (shop) nav.ToRepair(player,now); else nav.ReturnHome(player,now);
+            if (shop) nav.ToRepair(player,now); else nav.ReturnHome(player,now,rushSouth);
             if (!nav.Active) { Stop("无法开始返回。"+nav.Status); return; }
-            Status=lost ? "南兔已消失，正在返回刷新点。" : shop ? "正在前往调查队的修理工。" : game.Mounted ? "已开箱，正在骑乘返回南兔刷新点。" : "坐骑不可用，正在步行返回南兔刷新点。";
+            Status=lost ? "幸福兔已消失，正在返回刷新点。" : shop ? "正在前往调查队的修理工。" : game.Mounted ? "已开箱，正在骑乘返回南兔刷新点。" : "坐骑不可用，正在步行返回南兔刷新点。";
             phase=Phase.Return;
             return;
         }
@@ -382,7 +392,7 @@ internal sealed partial class LootRun(Hunt hunt, Navigation nav, INavmesh mesh, 
             if ((nav.Stalled || nav.NoRoute) && !mesh.Busy && reroutes++==0)
             {
                 if (!shop) nav.ChooseHome(false);
-                if (shop) nav.ToRepair(player,now); else nav.ReturnHome(player,now);
+                if (shop) nav.ToRepair(player,now); else nav.ReturnHome(player,now,rushSouth);
                 if (nav.Active) return;
             }
             Stop($"{(shop?"前往修理工":"返回")}途中停止。{nav.Status}");

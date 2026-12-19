@@ -126,8 +126,8 @@ internal static class NorthChecks
         // Held bunny must be dug first: do NOT abort survey travel just because predicted next FATE spawn arrives.
         h.Update(795,true,p);
         h.Observe(new(p,new(Bearing.E,RangeBand.Near),15700));
-        var clock=new SouthTiming();
-        clock.Observe(0,1000,1000,900,900); // next spawn at 600_000 ms
+        var clock=new SouthTiming(north:true);
+        clock.Observe(0,1000,1000,900,900); // next spawn at 636_000 ms
         clock.GotBunny(15700);
         var waitMesh=new FateChecks.World();
         var waitNav=new Navigation(h,waitMesh){Timing=clock};
