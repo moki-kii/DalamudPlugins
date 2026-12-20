@@ -28,6 +28,12 @@ internal sealed unsafe class SiteSearchBoundary
     private readonly HashSet<int> _quotaSearchedRooms = new();
     private readonly HashSet<int> _quotaFailedRooms = new();
 
+    internal void RestartPatrol()
+    {
+        _quotaSearchedRooms.Clear();
+        _quotaFailedRooms.Clear();
+    }
+
     public QuotaSearchResult NextQuotaSearchRoom(Vector3 playerPosition)
     {
         var dd = _dd();

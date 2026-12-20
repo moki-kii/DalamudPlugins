@@ -262,6 +262,8 @@ internal partial class FsdEngine
             }
             _configuration.Save();
         }
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("挖宝新建存档时，确认超时或攻略失败后会校验并删除本轮新建的存档，重新入场，失败不计完成次数。");
         if (changed)
         {
             cycles = Math.Max(1, cycles);

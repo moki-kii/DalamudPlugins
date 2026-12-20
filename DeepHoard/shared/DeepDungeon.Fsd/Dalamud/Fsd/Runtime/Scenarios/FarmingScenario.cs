@@ -20,6 +20,8 @@ internal sealed class FarmingScenario(FarmingSession session) : IScenario
     private bool _creatingSave, _entered, _restDone, _complete, _recoverFailure, _aborted;
     private int _entryFloor;
     private FarmingSessionDecision? _exitDecision;
+    private readonly DutyTimeoutEvidence _timer = new();
+    private bool _exitChecked;
     internal bool CanStopAfterSet => _entered && !_complete && _exitDecision == null && session.Plan.Mode == FarmingMode.DeepProgression &&
         session.Plan.SaveUse != SaveUse.Attached && _context is { DutyFailureObserved: false, AttemptAborted: false };
     internal bool StopAfterSet { get; set; } = session.Plan.SaveUse == SaveUse.Attached;
@@ -66,6 +68,7 @@ internal sealed class FarmingScenario(FarmingSession session) : IScenario
         if (ctx == null || _complete) return;
         if (ctx.StatusIsError) { _complete = true; return; }
         if (!_entered && !TryEnterDuty(ctx)) return;
+        ObserveTimeout(ctx);
         if (ctx.Duty.StateReadFailed || ctx.Duty.IsTransitioning || DutyState.IsClientTransitioning) return;
         ObserveDutyCompletion(ctx);
         if (ctx.Duty.IsInDuty)
@@ -250,6 +253,33 @@ internal sealed class FarmingScenario(FarmingSession session) : IScenario
         // signal alone cannot authorize leaving this set.
         ctx.TerminalRewardsRequired = entryFloor + 9 == session.Plan.MaxFloor;
         ctx.EntryReadyForDuty = true;
+    }
+
+    private void ObserveTimeout(RunContext ctx)
+    {
+        if (_exitChecked || ctx.DutyCompletionObserved || ctx.DutyFailureObserved ||
+            ctx.AttemptAborted || StopAfterSet || !_creatingSave || session.SourceSlot < 0 ||
+            session.Plan is not { Mode: FarmingMode.Hoard, SaveUse: SaveUse.Create }) return;
+
+        long now = Environment.TickCount64;
+        if (ctx.Duty.StateReadFailed || ctx.Duty.IsTransitioning || DutyState.IsClientTransitioning)
+        {
+            _timer.BeginExit(now);
+            return;
+        }
+        if (ctx.Duty.IsInDuty)
+        {
+            if (ctx.Duty.DungeonId == _dungeon.DutyDungeonId &&
+                ctx.Duty.Floor >= _entryFloor && ctx.Duty.Floor <= SetEnd)
+                _timer.Observe(now, ctx.Duty.RemainingSeconds);
+            return;
+        }
+
+        _exitChecked = true;
+        _timer.BeginExit(now);
+        if (!_timer.ExpiredAtExit(now)) return;
+        ctx.MarkDutyFailed();
+        Service.Log.Info($"[Farming] Duty timeout after exit: entry={_entryFloor}, slot={session.SourceSlot + 1}, retry={session.Plan.ContinueOnFailure}");
     }
 
     private void ObserveDutyCompletion(RunContext ctx)
