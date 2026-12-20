@@ -145,8 +145,8 @@
     "Author": "moki-kii",
     "Name": "SpeedUp",
     "InternalName": "SpeedUp",
-    "AssemblyVersion": "0.3.0.0",
-    "Description": "玩家移动速度插件（Hook 版）：Hook 游戏内的移速倍率计算函数，在游戏自身的移速倍率上再乘配置倍率，不写入游戏内存，坐骑、冲刺等其他倍率会保留；支持按住自定义热键加速，也可开启“不按键也加速”常驻加速，两种方式共用同一套附近玩家检测与倍率设置；松开按键或附近出现其他玩家时自动恢复正常速度，自己的小队队员不计入附近玩家。Hook 签名随游戏版本变化，更新后需重新校准。",
+    "AssemblyVersion": "0.4.0.0",
+    "Description": "玩家移动速度插件（Hook 版）：Hook 游戏内的移速倍率计算函数，在游戏自身的移速倍率上再乘配置倍率，不写入游戏内存，坐骑、冲刺等其他倍率会保留；支持按住自定义热键加速，也可开启“不按键也加速”常驻加速；松开按键或附近出现其他玩家时自动恢复正常速度。新增玩家白名单：名单里的玩家靠近不算“其他玩家”，可在窗口的“自身周围的人”列表一键加入，名单保存在本机配置中，重启游戏仍然保留；小队队员默认按普通玩家处理，同时保留“忽略小队队员”开关供自行开启。Hook 签名随游戏版本变化，更新后需重新校准。",
     "ApplicableVersion": "any",
     "Tags": [
       "speed",
@@ -158,13 +158,13 @@
     "LoadSync": false,
     "CanUnloadAsync": false,
     "LoadPriority": 0,
-    "Punchline": "加快玩家移动速度（Hook 版）",
+    "Punchline": "加快玩家移动速度（Hook 版，支持玩家白名单）",
     "AcceptsFeedback": true,
     "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/SpeedUp",
-    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50042616519.1/SpeedUp-0.3.0.0.zip",
-    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50042616519.1/SpeedUp-0.3.0.0.zip",
-    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50042616519.1/SpeedUp-0.3.0.0.zip",
-    "LastUpdate": "1797507091"
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50600948788.1/SpeedUp-0.4.0.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50600948788.1/SpeedUp-0.4.0.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50600948788.1/SpeedUp-0.4.0.0.zip",
+    "LastUpdate": "1797754689"
   },
   {
     "Author": "moki-kii",
