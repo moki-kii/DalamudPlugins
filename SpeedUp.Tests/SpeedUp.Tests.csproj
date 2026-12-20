@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <NoWarn>CS8632;CS0618</NoWarn>
+    <DalamudLibPath Condition="'$(DalamudLibPath)' == ''">$(APPDATA)\XIVLauncherCN\addon\Hooks\dev</DalamudLibPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\SpeedUp\Configuration.cs" Link="Configuration.cs" />
+    <Compile Include="..\SpeedUp\WhitelistEntry.cs" Link="WhitelistEntry.cs" />
+    <Compile Include="..\SpeedUp\ConfigUpgrade.cs" Link="ConfigUpgrade.cs" />
+    <Reference Include="Dalamud"><HintPath>$(DalamudLibPath)\Dalamud.dll</HintPath></Reference>
+    <Reference Include="Newtonsoft.Json"><HintPath>$(DalamudLibPath)\Newtonsoft.Json.dll</HintPath></Reference>
+  </ItemGroup>
+</Project>

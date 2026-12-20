@@ -1,5 +1,6 @@
 using Dalamud.Game.ClientState.Keys;
 using Dalamud.Game.ClientState.Objects.SubKinds;
+using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Game.ClientState.Party;
 using Dalamud.Plugin.Services;
 using System;
@@ -13,6 +14,7 @@ namespace SpeedUp;
 /// 通过 Hook 游戏内的“状态移速倍率”计算函数来加速玩家移动，不写入游戏内存。
 /// 平时不加速（Hook 系数为 1）；只有按住热键（或开启“不按键也加速”）、且附近没有其他玩家时才把系数设为配置倍率，
 /// 松开热键（或取消常驻加速）或检测到附近有其他玩家时立即把系数归 1。
+/// “其他玩家”默认包含所有玩家（包括小队队员），只有白名单里的角色不算；开启“忽略小队队员”后小队成员也不算。
 /// 基础速度字段只用于界面读取显示（如坐骑会更高），不再被写入，因此坐骑、状态等其他倍率自然保留。
 /// Hook 签名与游戏版本相关：AFTER GAME PATCHES THE SIGNATURE MUST BE UPDATED.
 /// </summary>
@@ -35,6 +37,7 @@ public sealed unsafe class SpeedManager : IDisposable
     private bool warnedInvalid;
     private bool warnedNearbyCheck;
     private bool warnedPartyCheck;
+    private IReadOnlyList<NearbyPlayerInfo> nearbyPlayers = Array.Empty<NearbyPlayerInfo>();
 
     public SpeedManager(Configuration config, IGameInteropProvider gameInteropProvider, IClientState clientState, IObjectTable objectTable, IPartyList partyList, IKeyState keyState, IPluginLog log)
     {
@@ -67,6 +70,12 @@ public sealed unsafe class SpeedManager : IDisposable
 
     /// <summary>最近的其他玩家距离（米）；-1 表示没有检测到其他玩家或未登录。</summary>
     public float NearestPlayerDistance { get; private set; } = -1f;
+
+    /// <summary>
+    /// 检测半径内除自己以外的所有玩家快照（按距离由近到远排序，包含白名单里的玩家和
+    /// 已忽略的小队队员），供白名单界面选择。每次 Update 刷新；未登录时为空。
+    /// </summary>
+    public IReadOnlyList<NearbyPlayerInfo> NearbyPlayers => this.nearbyPlayers;
 
     /// <summary>
     /// 游戏当前基础速度（只读，仅用于界面显示）；读不到有效值时回退显示 6.0。
@@ -125,17 +134,17 @@ public sealed unsafe class SpeedManager : IDisposable
 
         if (localPlayer != null)
         {
-            this.NearbyPlayerDetected = this.HasNearbyPlayer(localPlayer, out var nearest);
-            this.NearestPlayerDistance = nearest;
+            this.RefreshNearbyPlayers(localPlayer);
         }
         else
         {
+            this.nearbyPlayers = Array.Empty<NearbyPlayerInfo>();
             this.NearbyPlayerDetected = false;
             this.NearestPlayerDistance = -1f;
         }
 
         // 两种触发方式：按住热键，或开启“不按键也加速”（常驻加速）。
-        // 之后的附近玩家检测、检测半径、忽略小队队员、倍率等逻辑完全共用。
+        // 之后的附近玩家检测、检测半径、白名单/小队忽略、倍率等逻辑完全共用。
         var boostRequested = this.config.BoostWithoutKey || hotkeyHeld;
 
         var shouldBoost = this.config.Enabled &&
@@ -179,10 +188,13 @@ public sealed unsafe class SpeedManager : IDisposable
         }
     }
 
-    private bool HasNearbyPlayer(IPlayerCharacter localPlayer, out float nearest)
+    /// <summary>
+    /// 扫描检测半径内的玩家：刷新界面用的 NearbyPlayers 快照，并计算
+    /// NearbyPlayerDetected / NearestPlayerDistance（只统计未被忽略的“其他玩家”）。
+    /// 白名单里的玩家不算其他玩家；只有 config.IgnorePartyMembers 开启时小队队员才不算。
+    /// </summary>
+    private void RefreshNearbyPlayers(IPlayerCharacter localPlayer)
     {
-        nearest = -1f;
-
         try
         {
             var origin = localPlayer.Position;
@@ -190,31 +202,56 @@ public sealed unsafe class SpeedManager : IDisposable
             var radiusSq = radius * radius;
             var localId = localPlayer.GameObjectId;
             var localEntityId = localPlayer.EntityId;
+            var ignoreParty = this.config.IgnorePartyMembers;
             var partyEntityIds = this.GetPartyEntityIds();
+            var nearby = new List<NearbyPlayerInfo>();
             var minSq = float.MaxValue;
             var found = false;
 
             foreach (var player in this.objectTable.PlayerObjects)
             {
-                if (player == null)
+                // PlayerObjects 的元素是玩家角色；HomeWorld 只在 IPlayerCharacter 上公开。
+                if (player is not IPlayerCharacter character)
                 {
                     continue;
                 }
 
                 try
                 {
-                    if (player.GameObjectId == localId || player.EntityId == localEntityId)
+                    if (character.GameObjectId == localId || character.EntityId == localEntityId)
                     {
                         continue;
                     }
 
-                    // 自己的小队队员不算“其他玩家”：跳过，不触发恢复速度。
-                    if (partyEntityIds != null && partyEntityIds.Contains(player.EntityId))
+                    var contentId = ReadContentId(character);
+                    var name = ReadPlayerName(character);
+                    ReadHomeWorld(character, out var homeWorldId, out var homeWorldName);
+                    var isPartyMember = partyEntityIds.Contains(character.EntityId);
+                    var isWhitelisted = this.IsWhitelisted(contentId, name, homeWorldId);
+
+                    var distSq = Vector3.DistanceSquared(character.Position, origin);
+
+                    // 自身周围的人：半径内的全部其他玩家（包括白名单和小队队员），供白名单界面选择。
+                    if (distSq <= radiusSq)
+                    {
+                        nearby.Add(new NearbyPlayerInfo
+                        {
+                            Name = name,
+                            HomeWorldId = homeWorldId,
+                            HomeWorldName = homeWorldName,
+                            ContentId = contentId,
+                            Distance = MathF.Sqrt(distSq),
+                            IsPartyMember = isPartyMember,
+                            IsWhitelisted = isWhitelisted,
+                        });
+                    }
+
+                    // 白名单里的玩家不算“其他玩家”；小队队员只有在开启“忽略小队队员”时才算被忽略。
+                    if (isWhitelisted || (ignoreParty && isPartyMember))
                     {
                         continue;
                     }
 
-                    var distSq = Vector3.DistanceSquared(player.Position, origin);
                     if (distSq < minSq)
                     {
                         minSq = distSq;
@@ -231,37 +268,183 @@ public sealed unsafe class SpeedManager : IDisposable
                 }
             }
 
-            if (minSq < float.MaxValue)
-            {
-                nearest = MathF.Sqrt(minSq);
-            }
-
-            return found;
+            nearby.Sort(static (a, b) => a.Distance.CompareTo(b.Distance));
+            this.nearbyPlayers = nearby;
+            this.NearbyPlayerDetected = found;
+            this.NearestPlayerDistance = minSq < float.MaxValue ? MathF.Sqrt(minSq) : -1f;
         }
         catch (Exception ex)
         {
+            this.nearbyPlayers = Array.Empty<NearbyPlayerInfo>();
+            this.NearbyPlayerDetected = true;
+            this.NearestPlayerDistance = -1f;
+
             if (!this.warnedNearbyCheck)
             {
                 this.warnedNearbyCheck = true;
                 this.log.Warning(ex, "[SpeedUp] 扫描附近玩家失败，加速期间将保守地按“附近有玩家”处理");
             }
-
-            // 扫描失败时保守处理：不加速，避免在有玩家时被看到。
-            return true;
         }
     }
 
+    private static ulong ReadContentId(IPlayerCharacter player)
+    {
+        try
+        {
+            var address = player.Address;
+            if (address == IntPtr.Zero)
+            {
+                return 0;
+            }
+
+            // Dalamud 的 IPlayerCharacter 没有公开 ContentId；角色结构中它是全局唯一的角色编号。
+            return ((FFXIVClientStructs.FFXIV.Client.Game.Character.Character*)address)->ContentId;
+        }
+        catch
+        {
+            return 0;
+        }
+    }
+
+    private static string ReadPlayerName(IPlayerCharacter player)
+    {
+        try
+        {
+            return player.Name?.TextValue ?? string.Empty;
+        }
+        catch
+        {
+            return string.Empty;
+        }
+    }
+
+    private static void ReadHomeWorld(IPlayerCharacter player, out uint homeWorldId, out string homeWorldName)
+    {
+        homeWorldId = 0;
+        homeWorldName = string.Empty;
+
+        try
+        {
+            var homeWorld = player.HomeWorld;
+            if (!homeWorld.IsValid)
+            {
+                return;
+            }
+
+            homeWorldId = homeWorld.RowId;
+            if (homeWorld.IsValid)
+            {
+                homeWorldName = homeWorld.Value.Name.ToString() ?? string.Empty;
+            }
+        }
+        catch
+        {
+            // 玩家对象失效或 Excel 数据尚未就绪时忽略服务器信息。
+        }
+    }
+
+    /// <summary>该玩家是否在白名单中（按 ContentId 匹配，缺失时回退名字 + 服务器）。</summary>
+    public bool IsWhitelisted(ulong contentId, string name, uint homeWorldId)
+    {
+        var list = this.config.Whitelist;
+        if (list == null || list.Count == 0)
+        {
+            return false;
+        }
+
+        foreach (var entry in list)
+        {
+            if (entry != null && entry.Matches(contentId, name, homeWorldId))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>在配置的白名单中查找与给定玩家对应的条目；找不到返回 null。</summary>
+    public WhitelistEntry? FindWhitelistEntry(NearbyPlayerInfo player)
+    {
+        if (player == null)
+        {
+            return null;
+        }
+
+        var list = this.config.Whitelist;
+        if (list == null)
+        {
+            return null;
+        }
+
+        foreach (var entry in list)
+        {
+            if (entry != null && entry.Matches(player.ContentId, player.Name, player.HomeWorldId))
+            {
+                return entry;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>
-    /// 返回自己小队所有成员的 EntityId 集合（与 IGameObject.EntityId 对应）；
-    /// 未开启忽略小队或未在队伍中时返回空集合。获取失败时返回空集合（保守地按普通“其他玩家”处理）。
+    /// 把附近的玩家加入白名单（只修改内存中的配置；调用方负责保存配置）。
+    /// 已经在名单中时不重复添加，返回 false；添加成功返回 true。
+    /// </summary>
+    public bool AddToWhitelist(NearbyPlayerInfo player)
+    {
+        if (player == null || string.IsNullOrEmpty(player.Name))
+        {
+            return false;
+        }
+
+        this.config.Whitelist ??= new List<WhitelistEntry>();
+
+        foreach (var existing in this.config.Whitelist)
+        {
+            if (existing == null)
+            {
+                continue;
+            }
+
+            if (existing.Matches(player.ContentId, player.Name, player.HomeWorldId))
+            {
+                // 之前添加时没读到 ContentId，这次读到了就补全，下次保存配置时写入。
+                if (existing.ContentId == 0 && player.ContentId != 0)
+                {
+                    existing.ContentId = player.ContentId;
+                }
+
+                return false;
+            }
+        }
+
+        this.config.Whitelist.Add(new WhitelistEntry
+        {
+            ContentId = player.ContentId,
+            Name = player.Name,
+            HomeWorldId = player.HomeWorldId,
+            HomeWorldName = player.HomeWorldName,
+        });
+        return true;
+    }
+
+    /// <summary>从白名单中移除指定条目（只修改内存中的配置；调用方负责保存配置）。</summary>
+    public bool RemoveFromWhitelist(WhitelistEntry entry)
+    {
+        return entry != null &&
+               this.config.Whitelist != null &&
+               this.config.Whitelist.Remove(entry);
+    }
+
+    /// <summary>
+    /// 返回自己小队所有成员的 EntityId 集合（与 IGameObject.EntityId 对应），用于判断小队成员
+    /// 以及是否忽略他们；未在队伍中时返回空集合。获取失败时返回空集合（保守地按普通“其他玩家”处理）。
     /// </summary>
     private HashSet<uint> GetPartyEntityIds()
     {
         var ids = new HashSet<uint>();
-        if (!this.config.IgnorePartyMembers)
-        {
-            return ids;
-        }
 
         try
         {

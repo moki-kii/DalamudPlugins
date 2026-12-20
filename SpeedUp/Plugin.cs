@@ -31,19 +31,8 @@ public sealed class Plugin : IDalamudPlugin
     public Plugin()
     {
         this.configuration = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
-        Sanitize(this.configuration);
-
-        // 旧国服 6.4 默认偏移迁移到国服 7.x (2026.11.25) 的新偏移。
-        if (this.configuration.Offset == 0x214A218)
+        if (ConfigUpgrade.Upgrade(this.configuration))
         {
-            this.configuration.Offset = 0x2AA7B98;
-            PluginInterface.SavePluginConfig(this.configuration);
-        }
-
-        // 旧版检测半径上限是 50 米，已调到上限的配置升级到新默认值 100 米。
-        if (this.configuration.PlayerCheckRadius == 50f)
-        {
-            this.configuration.PlayerCheckRadius = 100f;
             PluginInterface.SavePluginConfig(this.configuration);
         }
 
@@ -63,25 +52,7 @@ public sealed class Plugin : IDalamudPlugin
 
         Framework.Update += this.OnFrameworkUpdate;
 
-        Log.Information($"[SpeedUp] 已加载（Hook 方式），移速 Hook {(this.speedManager.HookAvailable ? $"已安装于 0x{this.speedManager.HookAddress.ToInt64():X}" : "未安装")}，按住加速倍率 {this.configuration.Multiplier:0.00}x，附近玩家检测半径 {this.configuration.PlayerCheckRadius:0} 米，忽略小队队员 {this.configuration.IgnorePartyMembers}。");
-    }
-
-    private static void Sanitize(Configuration config)
-    {
-        if (config.Multiplier < 0.1f || config.Multiplier > 10f)
-        {
-            config.Multiplier = 2.0f;
-        }
-
-        if (config.PlayerCheckRadius < 1f || config.PlayerCheckRadius > 200f)
-        {
-            config.PlayerCheckRadius = 100f;
-        }
-
-        if (config.HotkeyKey < 0 || config.HotkeyKey > 254)
-        {
-            config.HotkeyKey = 16;
-        }
+        Log.Information($"[SpeedUp] 已加载（Hook 方式），移速 Hook {(this.speedManager.HookAvailable ? $"已安装于 0x{this.speedManager.HookAddress.ToInt64():X}" : "未安装")}，按住加速倍率 {this.configuration.Multiplier:0.00}x，附近玩家检测半径 {this.configuration.PlayerCheckRadius:0} 米，忽略小队队员 {this.configuration.IgnorePartyMembers}，白名单 {this.configuration.Whitelist.Count} 人。");
     }
 
     private void OnCommand(string command, string args)

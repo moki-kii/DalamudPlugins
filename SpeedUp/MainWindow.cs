@@ -16,6 +16,7 @@ public sealed class MainWindow : Window
     private readonly Action saveConfig;
 
     private bool awaitingKey;
+    private bool confirmClearWhitelist;
 
     public MainWindow(Configuration config, SpeedManager speedManager, IClientState clientState, IKeyState keyState, Action saveConfig)
         : base("移速插件 SpeedUp###SpeedUpMain")
@@ -31,7 +32,7 @@ public sealed class MainWindow : Window
             MinimumSize = new Vector2(380, 260),
             MaximumSize = new Vector2(1600, 1200),
         };
-        this.Size = new Vector2(440, 360);
+        this.Size = new Vector2(480, 640);
 
         // FirstUseEver：只在首次使用时套用上面的初始尺寸，之后用户拖动调整的尺寸会被保留；
         // 默认的 ImGuiCond.None 会被 ImGui 当成 Always，导致每帧强制改回初始尺寸。
@@ -55,7 +56,7 @@ public sealed class MainWindow : Window
         ImGui.SameLine();
         ImGui.TextDisabled($"状态: {this.GetStateText()}");
 
-        ImGui.TextWrapped("通过 Hook 游戏内的移速倍率计算函数实现加速（不写入游戏内存）：平时保持正常移速；按住加速键时加速，松开按键立即恢复。加速途中附近出现其他玩家也会恢复正常速度，玩家离开且仍按住按键时再次加速。也可以开启下方「不按键也加速」：不用按键就持续加速，附近玩家检测与按住加速完全相同，按住加速键的功能仍然保留。");
+        ImGui.TextWrapped("通过 Hook 游戏内的移速倍率计算函数实现加速（不写入游戏内存）：平时保持正常移速；按住加速键时加速，松开按键立即恢复。加速途中附近出现其他玩家也会恢复正常速度，玩家离开且仍按住按键时再次加速。也可以开启下方「不按键也加速」：不用按键就持续加速，附近玩家检测与按住加速完全相同，按住加速键的功能仍然保留。附近检测默认只忽略白名单里的玩家，小队队员默认也按“其他玩家”处理；白名单可在窗口下方从「自身周围的人」中添加，并保存在本机配置中，重启游戏后仍然保留。");
 
         ImGui.Separator();
 
@@ -146,11 +147,13 @@ public sealed class MainWindow : Window
             }
 
             var ignoreParty = this.config.IgnorePartyMembers;
-            if (ImGui.Checkbox("自己的小队队员不算其他玩家（可继续加速）", ref ignoreParty))
+            if (ImGui.Checkbox("同时忽略自己的小队队员（旧版行为）", ref ignoreParty))
             {
                 this.config.IgnorePartyMembers = ignoreParty;
                 this.saveConfig();
             }
+
+            ImGui.TextDisabled("默认关闭：小队队员也算“其他玩家”，靠近时会恢复正常速度。开启后小队队员才和白名单里的玩家一样不算“其他玩家”（可继续加速），请自行评估风险。");
         }
 
         if (this.clientState.IsLoggedIn)
@@ -165,7 +168,9 @@ public sealed class MainWindow : Window
             }
         }
 
-        ImGui.TextDisabled("只能检测游戏已加载的其他玩家；游戏未加载的远处玩家无法检测。上方显示的“最近的其他玩家”不包含自己的小队队员。");
+        ImGui.TextDisabled("只能检测游戏已加载的其他玩家；游戏未加载的远处玩家无法检测。上方显示的“最近的其他玩家”不包含白名单里的玩家；开启“同时忽略自己的小队队员”后也不包含小队队员。");
+
+        this.DrawWhitelistSection();
 
         ImGui.Separator();
         ImGui.Text($"基础速度字段: {this.speedManager.LastKnownValue:0.00} {(this.speedManager.Applied ? "(Hook 加速中)" : "(正常)")}");
@@ -207,6 +212,143 @@ public sealed class MainWindow : Window
 
         ImGui.Spacing();
         ImGui.TextWrapped("注意：加速通过 Hook 游戏内的移速倍率计算函数（国服 7.x / 2026.11.25，RVA 0x8D5060）实现，Hook 签名与游戏版本相关，更新后若窗口显示“Hook 未安装”或移速不生效，需要重新校准签名（见 SpeedHook.cs 的 Signature）。基础速度偏移（默认 0x2AA7B98）仅用于窗口中的基础速度显示，不影响加速功能。使用 Hook 存在封号风险，请自行评估。");
+    }
+
+    private void DrawWhitelistSection()
+    {
+        ImGui.Separator();
+        ImGui.Text("玩家白名单（只忽略名单里的玩家）");
+        ImGui.TextWrapped("白名单里的玩家不算“其他玩家”：附近出现他们时会继续加速；其他任何人（包括未列入白名单的小队队员）靠近都会恢复正常速度。白名单只保存在本机配置中，重启游戏后仍然保留。仅在上方“附近有其他玩家时恢复正常速度”开启时生效。");
+
+        this.DrawWhitelistEntries();
+
+        ImGui.Spacing();
+        this.DrawNearbyPlayers();
+    }
+
+    private void DrawWhitelistEntries()
+    {
+        var entries = this.config.Whitelist;
+        var count = entries?.Count ?? 0;
+
+        ImGui.Text($"白名单（{count} 人）");
+        if (count > 0)
+        {
+            ImGui.SameLine();
+            if (this.confirmClearWhitelist)
+            {
+                if (ImGui.Button("确认清空##wlClearConfirm"))
+                {
+                    entries!.Clear();
+                    this.confirmClearWhitelist = false;
+                    this.saveConfig();
+                }
+
+                ImGui.SameLine();
+                if (ImGui.Button("取消##wlClearCancel"))
+                {
+                    this.confirmClearWhitelist = false;
+                }
+            }
+            else if (ImGui.Button("清空白名单##wlClear"))
+            {
+                this.confirmClearWhitelist = true;
+            }
+        }
+        else
+        {
+            this.confirmClearWhitelist = false;
+        }
+
+        if (entries == null || count == 0)
+        {
+            ImGui.TextDisabled("白名单为空：附近出现任何其他玩家（已勾选忽略的小队队员除外）都会恢复正常速度。");
+            return;
+        }
+
+        WhitelistEntry? toRemove = null;
+        for (var i = 0; i < entries.Count; i++)
+        {
+            var entry = entries[i];
+            if (entry == null)
+            {
+                continue;
+            }
+
+            ImGui.PushID(i);
+            ImGui.BulletText(entry.DisplayName);
+            ImGui.SameLine();
+            if (ImGui.Button("移出白名单##wlRemove"))
+            {
+                toRemove = entry;
+            }
+
+            ImGui.PopID();
+        }
+
+        if (toRemove != null && this.speedManager.RemoveFromWhitelist(toRemove))
+        {
+            this.saveConfig();
+        }
+    }
+
+    private void DrawNearbyPlayers()
+    {
+        var radius = Math.Clamp(this.config.PlayerCheckRadius, 0.5f, 200f);
+
+        if (!this.clientState.IsLoggedIn)
+        {
+            ImGui.TextDisabled($"自身周围的人：登录游戏后在这里显示检测半径（{radius:0} 米）内的玩家，可从列表中加入白名单。");
+            return;
+        }
+
+        var nearby = this.speedManager.NearbyPlayers;
+        ImGui.Text($"自身周围的人（{nearby.Count} 人，检测半径 {radius:0} 米内）");
+
+        if (nearby.Count == 0)
+        {
+            ImGui.TextDisabled("检测半径内没有其他玩家。");
+            return;
+        }
+
+        ImGui.TextDisabled("按距离由近到远排列；点击「加入白名单」即可添加，小队队员带有 [小队] 标记。");
+
+        for (var i = 0; i < nearby.Count; i++)
+        {
+            var player = nearby[i];
+            var tags = (player.IsPartyMember ? " [小队]" : string.Empty) + (player.IsWhitelisted ? " [白名单]" : string.Empty);
+            var displayName = string.IsNullOrEmpty(player.Name) ? "(名字未加载)" : player.DisplayName;
+            var canWhitelist = !string.IsNullOrEmpty(player.Name) && player.HomeWorldId != 0;
+
+            ImGui.PushID(i);
+            ImGui.BulletText($"{displayName}  {player.Distance:0.0} 米{tags}");
+            ImGui.SameLine();
+
+            if (!canWhitelist)
+            {
+                ImGui.TextDisabled("角色信息尚未加载，暂不能加入");
+            }
+            else if (player.IsWhitelisted)
+            {
+                if (ImGui.Button("移出白名单##nearbyRemove"))
+                {
+                    var entry = this.speedManager.FindWhitelistEntry(player);
+                    if (entry != null && this.speedManager.RemoveFromWhitelist(entry))
+                    {
+                        this.saveConfig();
+                    }
+                }
+            }
+            else if (ImGui.Button("加入白名单##nearbyAdd"))
+            {
+                if (this.speedManager.AddToWhitelist(player))
+                {
+                    this.saveConfig();
+                }
+            }
+
+            ImGui.PopID();
+        }
     }
 
     private string GetStateText()

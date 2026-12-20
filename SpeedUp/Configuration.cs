@@ -1,12 +1,13 @@
 using Dalamud.Configuration;
 using System;
+using System.Collections.Generic;
 
 namespace SpeedUp;
 
 [Serializable]
 public sealed class Configuration : IPluginConfiguration
 {
-    public int Version { get; set; } = 0;
+    public int Version { get; set; } = 1;
 
     /// <summary>是否启用移速修改。</summary>
     public bool Enabled { get; set; } = true;
@@ -40,9 +41,16 @@ public sealed class Configuration : IPluginConfiguration
     public float PlayerCheckRadius { get; set; } = 100.0f;
 
     /// <summary>
-    /// 附近玩家检测是否忽略自己的小队队员（小队成员不算“其他玩家”，可以继续加速）。
+    /// 是否忽略自己的小队队员（旧版行为，默认关闭）。
+    /// 新版默认只忽略白名单里的玩家，小队队员仍算“其他玩家”；需要旧行为时可手动开启此开关。
     /// </summary>
-    public bool IgnorePartyMembers { get; set; } = true;
+    public bool IgnorePartyMembers { get; set; } = false;
+
+    /// <summary>
+    /// 玩家白名单：加速时只忽略名单里的玩家（他们靠近不算“其他玩家”，可以继续加速）。
+    /// 保存在插件配置文件中，重启游戏后仍然保留。
+    /// </summary>
+    public List<WhitelistEntry> Whitelist { get; set; } = new();
 
     /// <summary>插件卸载时停止加速（Hook 系数归 1）。</summary>
     public bool RestoreOnDispose { get; set; } = true;
