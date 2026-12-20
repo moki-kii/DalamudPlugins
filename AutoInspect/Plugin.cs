@@ -311,7 +311,7 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
                 ImGui.TextUnformatted(batch.Status);
                 if (batch.Done > 0)
                 {
-                    var unit = Batch.Box(batch.Target) ? "箱" : "枚";
+                    var unit = Batch.Box(batch.Target) ? "箱" : Batch.Record(batch.Target) ? "份" : "枚";
                     ImGui.TextUnformatted($"平均 {batch.Rate:F2} {unit}/秒    首次之后 {batch.SteadyRate:F2} {unit}/秒");
                     ImGui.TextUnformatted($"剩余 {batch.Remaining} {unit}    连续提交 {timing.Repeats} 次    返回列表 {timing.Fallbacks} 次");
                     ImGui.TextDisabled(timing.Summary);
@@ -326,12 +326,13 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
                 return;
             }
             if (rows.Count == 0) ImGui.TextUnformatted("当前列表没有可逐件鉴定的物品。");
+            else if (rows.Exists(r => Batch.Record(r.Id))) ImGui.TextDisabled("古代记录只鉴定所选种类，普通背包满时停止。");
             else ImGui.TextDisabled("点击后仅连续处理所选物品");
             ImGui.BeginChild("items", new(420, Math.Clamp(rows.Count, 1, 9) * ImGui.GetFrameHeightWithSpacing()));
             foreach (var row in rows)
             {
                 bool box = Batch.Box(row.Id);
-                ImGui.BeginDisabled(!row.Available || free < 0 || (box || !Batch.Supported(row.Id)) && free == 0);
+                ImGui.BeginDisabled(!row.Available || free < 0 || Batch.RequiresSpace(row.Id) && free == 0);
                 if (ImGui.Button($"{(box ? "连续开箱" : "连续鉴定")}##{row.Id}"))
                 {
                     next = 0;

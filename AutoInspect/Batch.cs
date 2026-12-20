@@ -8,7 +8,9 @@ internal sealed class Batch
 {
     public static bool Box(uint id) => id is 22508 or 23142 or 23379 or 24141 or 24142
         or 24848 or 24849 or 31357 or 33797;
-    public static bool Supported(uint id) => Box(id) || id is >= 24007 and <= 24014 or 24809
+    public static bool Record(uint id) => id is >= 50411 and <= 50413 or >= 52093 and <= 52095;
+    public static bool RequiresSpace(uint id) => Box(id) || Record(id) || !Supported(id);
+    public static bool Supported(uint id) => Box(id) || Record(id) || id is >= 24007 and <= 24014 or 24809
         or >= 30884 and <= 30899 or >= 32162 and <= 32165 or >= 32831 and <= 32834
         or >= 33768 and <= 33779;
 
@@ -25,7 +27,7 @@ internal sealed class Batch
     private long first;
     public double Rate { get; private set; }
 
-    public bool NeedsSpace => !Supported(Target) || Box(Target);
+    public bool NeedsSpace => RequiresSpace(Target);
     public void Start(uint id, long now, bool singleItemRow = false)
     {
         if (id == 0 || (!Supported(id) && !singleItemRow) || Running) return;
@@ -86,8 +88,8 @@ internal sealed class Batch
             if (lastResult == f.Generation) return Step.Wait;
             // When only one slot remains, let the reward inventory update land
             // and re-read all four bags on the next framework frame.
-            bool box = NeedsSpace;
-            if (box && f.Free == 1 && f.Stock > 0 && f.CanRepeat)
+            bool needsSpace = NeedsSpace;
+            if (needsSpace && f.Free == 1 && f.Stock > 0 && f.CanRepeat)
             {
                 if (checkFrame < 0) checkFrame = f.FrameNumber;
                 if (checkFrame == f.FrameNumber) return Step.Wait;
@@ -98,16 +100,16 @@ internal sealed class Batch
             Rate = 1000.0 * Done / Math.Max(1, now - started);
             if (Done == 1) first = now;
             else SteadyRate = 1000.0 * (Done - 1) / Math.Max(1, now - first);
-            if ((!box || f.Free > 0) && f.Stock > 0 && f.CanRepeat)
+            if ((!needsSpace || f.Free > 0) && f.Stock > 0 && f.CanRepeat)
             {
                 before = f.Stock;
-                return Send(Phase.Confirmed, Step.Repeat, box ? "连续开箱中" : "连续鉴定中", now);
+                return Send(Phase.Confirmed, Step.Repeat, Box(Target) ? "连续开箱中" : "连续鉴定中", now);
             }
             return Send(Phase.Closing, Step.CloseResult, "已结算，等待列表刷新", now);
         }
         if (State == Phase.Requested && f.Prompt && !f.Result && f.Stock == before)
         {
-            if (NeedsSpace && f.Free == 0) return Stop("普通背包已满，未确认开箱");
+            if (NeedsSpace && f.Free == 0) return Stop(Box(Target) ? "普通背包已满，未确认开箱" : "普通背包已满，未确认鉴定");
             if (!f.PromptReady) return Step.Wait;
             return Send(Phase.Confirmed, Step.Confirm, "等待结算", now);
         }

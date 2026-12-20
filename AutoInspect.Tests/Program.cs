@@ -7,7 +7,23 @@ void Check(bool condition)
     if (!condition) throw new Exception($"Failed assertion {checks}");
 }
 var ids = Enumerable.Range(1, 60000).Select(x => (uint)x).Where(Batch.Supported).ToArray();
-Check(ids.Length == 54 && ids.Count(Batch.Box) == 9);
+Check(ids.Length == 60 && ids.Count(Batch.Box) == 9);
+uint[] records = [50411, 50412, 50413, 52093, 52094, 52095];
+Check(ids.Where(Batch.Record).SequenceEqual(records));
+Check(!Batch.Supported(50414) && !Batch.Supported(50415));
+foreach (var record in records)
+{
+    var test = new Batch();
+    Check(!Batch.Box(record) && Batch.RequiresSpace(record));
+    test.Start(record, 0);
+    Frame ready = new(2, 2, true, false, false);
+    Check(test.Tick(ready, 1) == Step.Select);
+    Check(test.Tick(ready with { Prompt = true }, 2) == Step.Confirm);
+    Check(test.Tick(ready with { Result = true, CanRepeat = true, Stock = 1, Generation = 1 }, 3) == Step.Repeat);
+    Check(test.Status == "连续鉴定中" && test.Target == record);
+    Check(test.Tick(ready with { Result = true, CanRepeat = true, Stock = 0, Generation = 2 }, 4) == Step.CloseResult);
+    Check(test.Tick(ready with { Stock = 0 }, 5) == Step.Wait && !test.Running && test.Done == 2);
+}
 var b = new Batch();
 b.Start(17341, 0);
 Check(!b.Running);
@@ -28,8 +44,8 @@ foreach (var id in ids)
     frame = frame with { Stock = 2 };
     Check(b.Tick(frame, 2500) == Step.Select);
     Check(b.Tick(result with { Free = 0, Stock = 1 }, 3200) == Step.CloseResult);
-    Check(b.Tick(frame with { Free = 0, Stock = 1 }, 3900) == (Batch.Box(id) ? Step.Wait : Step.Select));
-    Check(b.Running != Batch.Box(id));
+    Check(b.Tick(frame with { Free = 0, Stock = 1 }, 3900) == (Batch.RequiresSpace(id) ? Step.Wait : Step.Select));
+    Check(b.Running != Batch.RequiresSpace(id));
     b.Stop("取消");
     Check(b.Tick(prompt, 4600) == Step.Wait);
 }
@@ -56,7 +72,7 @@ foreach (uint id in ids)
     Check(b.Tick(current, 0) == Step.Select);
     current = current with { Prompt = true };
     Check(b.Tick(current with { PromptReady = false }, 8) == Step.Wait);
-    if (Batch.Box(id))
+    if (Batch.RequiresSpace(id))
     {
         Check(b.Tick(current, 16) == Step.Confirm);
         Check(b.Tick(current, 17) == Step.Wait);
