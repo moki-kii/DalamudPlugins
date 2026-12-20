@@ -1,48 +1,56 @@
-using System.Numerics;
-using Dalamud.Bindings.ImGui;
-using Dalamud.Configuration;
+using Dalamud.Game.ClientState.Keys;
 using Dalamud.Game.Command;
-using Dalamud.Hooking;
+using Dalamud.Interface.Windowing;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
-using FFXIVClientStructs.FFXIV.Client.Game.Character;
-using FFXIVClientStructs.FFXIV.Client.Game.Object;
-using static FFXIVClientStructs.FFXIV.Client.Game.Character.ActionEffectHandler;
+using System;
+using System.Collections.Generic;
 
 namespace KnockbackGuard;
 
-[Serializable]
-public sealed class Configuration : IPluginConfiguration
+/// <summary>
+/// 不动如山：把防击退、防吸引、防强制行走与防小手指合为一个插件，共用总开关与临时放行。
+/// </summary>
+public sealed class Plugin : IDalamudPlugin
 {
-    public int Version { get; set; } = 1;
-    public bool Enabled { get; set; } = true;
-    public bool Knockback { get; set; } = true;
-    public bool DrawIn { get; set; } = true;
-}
+    public const string DisplayName = "不动如山";
+    public const string PrimaryCommand = "/kbguard";
+    internal static readonly string[] LegacyCommands = { "/unshaken", "/fmg" };
 
-public sealed unsafe class Plugin : IDalamudPlugin
-{
-    private const string Command = "/kbguard";
-    private const string GameVersion = "2026.11.25.0000.0000";
     private readonly IDalamudPluginInterface plugin;
     private readonly ICommandManager commands;
     private readonly IChatGui chat;
     private readonly IClientState client;
     private readonly IObjectTable objects;
+    private readonly ICondition condition;
+    private readonly IKeyState keyState;
     private readonly IFramework framework;
     private readonly IPluginLog log;
     private readonly Configuration config;
-    private readonly bool registered;
-    private Hook<Delegates.Receive>? hook;
-    private volatile string? error;
-    private bool visible;
-    private long resumeAt;
-    private int pushes, pulls;
-    // Publish the player ID and settings as a single snapshot for the native callback.
-    private long snapshot;
+    private readonly GuardState state = new(ClientCompatibility.Check(Environment.ProcessPath));
+    private readonly ActionEffectHook actionEffects;
+    private readonly ForceMoveHook forcedMovement;
+    private readonly MisdirectionGuard misdirection;
+    private readonly WindowSystem windowSystem = new("Unshaken");
+    private readonly MainWindow mainWindow;
+    private readonly List<string> registeredCommands = new();
+    private readonly List<Action> ipcUnregister = new();
 
-    public Plugin(IDalamudPluginInterface plugin, ICommandManager commands, IChatGui chat,
-        IClientState client, IObjectTable objects, IFramework framework, IPluginLog log,
+    private bool manuallySuspended;
+    private long resumeAt;
+    private bool wasHotkeyDown;
+    private bool disposed;
+
+    public Plugin(
+        IDalamudPluginInterface plugin,
+        ICommandManager commands,
+        IChatGui chat,
+        IClientState client,
+        IObjectTable objects,
+        ICondition condition,
+        IKeyState keyState,
+        IFramework framework,
+        IPluginLog log,
         IGameInteropProvider interop)
     {
         this.plugin = plugin;
@@ -50,110 +58,214 @@ public sealed unsafe class Plugin : IDalamudPlugin
         this.chat = chat;
         this.client = client;
         this.objects = objects;
+        this.condition = condition;
+        this.keyState = keyState;
         this.framework = framework;
         this.log = log;
-        config = plugin.GetPluginConfig() as Configuration ?? new();
-        registered = commands.AddHandler(Command, new CommandInfo(OnCommand)
+        this.config = plugin.GetPluginConfig() as Configuration ?? new Configuration();
+
+        if (this.state.CompatibilityError is { } problem) log.Warning($"[{DisplayName}] {problem}");
+
+        // 各组件只遵循共享的生效防护掩码；配置与暂停统一由本类在框架线程发布。
+        this.actionEffects = new ActionEffectHook(interop, objects, log, this.state);
+        this.forcedMovement = new ForceMoveHook(interop, objects, condition, log, this.state);
+        this.misdirection = new MisdirectionGuard(interop, objects, log, this.state);
+        this.misdirection.UpdateLocalPlayer();
+        this.PublishRuntime();
+
+        this.mainWindow = new MainWindow(this, keyState);
+        this.windowSystem.AddWindow(this.mainWindow);
+
+        this.RegisterCommands();
+        this.RegisterIpc();
+        plugin.UiBuilder.Draw += this.windowSystem.Draw;
+        plugin.UiBuilder.OpenConfigUi += this.OpenConfigUi;
+        plugin.UiBuilder.OpenMainUi += this.OpenConfigUi;
+        framework.Update += this.OnFrameworkUpdate;
+
+        log.Information(
+            $"[{DisplayName}] 已加载：动作效果 {(this.actionEffects.Available ? $"已安装于 0x{this.actionEffects.Address.ToInt64():X}" : this.actionEffects.Error ?? "未安装")}；" +
+            $"强制行走 {(this.forcedMovement.Available ? $"已安装于 0x{this.forcedMovement.Address.ToInt64():X}" : "未安装")}；" +
+            $"小手指 {(this.misdirection.Available ? "已安装" : "未安装")}；总开关 {(this.config.Enabled ? "开" : "关")}。");
+    }
+
+    internal Configuration Config => this.config;
+
+    internal GuardState State => this.state;
+
+    internal ActionEffectHook ActionEffects => this.actionEffects;
+
+    internal ForceMoveHook ForcedMovement => this.forcedMovement;
+
+    internal MisdirectionGuard Misdirection => this.misdirection;
+
+    internal bool ManuallySuspended => this.manuallySuspended;
+
+    internal bool IsPausedNow => GuardPolicy.IsSuspended(this.manuallySuspended, Environment.TickCount64, this.resumeAt);
+
+    internal long RemainingSeconds => GuardPolicy.RemainingSeconds(Environment.TickCount64, this.resumeAt);
+
+    internal GuardFeature SelectedFeatures() => GuardPolicy.Selected(
+        this.config.Knockback, this.config.DrawIn, this.config.ForcedMovement, this.config.Misdirection);
+
+    private GuardFeature AvailableFeatures() => GuardPolicy.Selected(
+        this.actionEffects.Available, this.actionEffects.Available,
+        this.forcedMovement.Available, this.misdirection.Available);
+
+    private void PublishRuntime()
+    {
+        if (this.disposed)
         {
-            HelpMessage = "稳如磐石设置。on / off 开关，pause 10 暂停十秒，status 查看状态。"
-        });
-        if (!registered) log.Warning("命令 /kbguard 已被占用，请从插件设置打开面板。");
-        plugin.UiBuilder.OpenConfigUi += Open;
-        plugin.UiBuilder.Draw += Draw;
-        framework.Update += Update;
-        try
+            return;
+        }
+
+        if (this.state.CompatibilityError != null) return;
+        var active = GuardPolicy.Resolve(
+            this.config.Enabled,
+            this.SelectedFeatures(),
+            this.client.IsLoggedIn,
+            this.client.IsPvP,
+            this.manuallySuspended,
+            Environment.TickCount64,
+            this.resumeAt);
+        var player = active == GuardFeature.None ? null : this.objects.LocalPlayer;
+        var ready = player != null && player.Address != 0 && player.EntityId is not (0 or 0xE0000000);
+        this.state.Publish(GuardPolicy.Ready(active, this.AvailableFeatures(), ready,
+            this.misdirection.PlayerReady, ready && this.forcedMovement.Available && this.forcedMovement.IsInCutscene));
+        this.actionEffects.Refresh();
+    }
+
+    /// <summary>修改持久化总开关并立即作用于四项防护；同时取消任何临时放行或限时暂停。</summary>
+    internal void SetEnabled(bool enabled)
+    {
+        this.config.Enabled = enabled;
+        this.manuallySuspended = false;
+        this.resumeAt = 0;
+        if (enabled && this.SelectedFeatures() == GuardFeature.None)
         {
-            if (Environment.ProcessPath is not { } path || new FileInfo(path).Length != 51916032 ||
-                File.ReadAllText(Path.Combine(Path.GetDirectoryName(path)!, "ffxivgame.ver")).Trim() != GameVersion)
-            {
-                error = $"版本不匹配，已停用。仅支持国服 {GameVersion}";
-                log.Warning(error);
+            this.config.Knockback = this.config.DrawIn = this.config.ForcedMovement = this.config.Misdirection = true;
+        }
+
+        this.SaveConfig();
+        this.log.Information($"[{DisplayName}] 总开关 = {enabled}。");
+    }
+
+    /// <summary>单独开关一项防护并持久化；总开关仍须打开，且不改变当前暂停状态。</summary>
+    internal void SetFeatureEnabled(GuardFeature feature, bool enabled)
+    {
+        switch (feature)
+        {
+            case GuardFeature.Knockback:
+                this.config.Knockback = enabled;
+                break;
+            case GuardFeature.DrawIn:
+                this.config.DrawIn = enabled;
+                break;
+            case GuardFeature.ForcedMovement:
+                this.config.ForcedMovement = enabled;
+                break;
+            case GuardFeature.Misdirection:
+                this.config.Misdirection = enabled;
+                break;
+            default:
                 return;
-            }
-            var address = (nint)MemberFunctionPointers.Receive;
-            if (address == 0) throw new InvalidOperationException("未找到动作效果处理函数。");
-            hook = interop.HookFromAddress<Delegates.Receive>(address, ReceiveEffects);
-            hook.Enable();
         }
-        catch (Exception ex)
+
+        this.SaveConfig();
+        this.log.Information($"[{DisplayName}] {feature} = {enabled}。");
+    }
+
+    /// <summary>限时暂停四项防护；不修改常驻配置。seconds 为 0 时立即恢复。</summary>
+    internal void Pause(int seconds)
+    {
+        this.manuallySuspended = false;
+        this.resumeAt = GuardPolicy.Deadline(Environment.TickCount64, seconds);
+        this.PublishRuntime();
+        this.log.Information($"[{DisplayName}] 限时暂停 {seconds} 秒。");
+    }
+
+    /// <summary>手动放行直到明确恢复（命令 / 热键 / IPC），不写配置。</summary>
+    internal void SuspendIndefinitely()
+    {
+        this.manuallySuspended = true;
+        this.resumeAt = 0;
+        this.PublishRuntime();
+        this.log.Information($"[{DisplayName}] 手动临时放行。");
+    }
+
+    internal void Resume()
+    {
+        this.manuallySuspended = false;
+        this.resumeAt = 0;
+        this.PublishRuntime();
+        this.log.Information($"[{DisplayName}] 已恢复拦截。");
+    }
+
+    internal void SetTemporarilySuspended(bool suspended)
+    {
+        if (suspended)
         {
-            error = "初始化失败，已停用。请查看卫月日志。";
-            log.Error(ex, error);
+            this.SuspendIndefinitely();
+        }
+        else
+        {
+            this.Resume();
         }
     }
 
-    private void Update(IFramework _)
+    internal void SetPauseHotkey(int virtualKey)
     {
-        var selected = (config.Knockback ? Protection.Knockback : 0) |
-                       (config.DrawIn ? Protection.DrawIn : 0);
-        var mode = MovementFilter.Active(selected, config.Enabled && error == null,
-            client.IsLoggedIn, client.IsPvP, Environment.TickCount64, resumeAt);
-        uint id = mode == Protection.None ? 0 : objects.LocalPlayer?.EntityId ?? 0;
-        Volatile.Write(ref snapshot, id == 0 ? 0 : ((long)mode << 32) | id);
+        // The key just recorded can still be held on the next framework tick.
+        this.wasHotkeyDown = virtualKey != 0;
+        this.config.PauseHotkey = virtualKey;
+        this.SaveConfig();
     }
 
-    private void ReceiveEffects(uint casterId, Character* caster, Vector3* position, Header* header,
-        TargetEffects* effects, GameObjectId* ids)
+    internal void ResetCounters()
     {
-        var original = hook!.OriginalDisposeSafe;
-        var state = Volatile.Read(ref snapshot);
-        var player = (uint)state;
-        var forwarded = effects;
+        this.actionEffects.ResetCounters();
+        this.forcedMovement.ResetCounter();
+        this.misdirection.ResetCounter();
+    }
+
+    internal void SaveConfig()
+    {
+        this.PublishRuntime();
         try
         {
-            if (state != 0 && caster != null && header != null && effects != null && ids != null &&
-                MovementFilter.Applies(player, casterId, caster->ObjectKind, header->NumTargets))
+            this.plugin.SavePluginConfig(this.config);
+        }
+        catch (Exception ex)
+        {
+            this.log.Error(ex, $"[{DisplayName}] 无法保存设置。");
+            this.chat.PrintError("设置仅本次生效，无法保存。", DisplayName);
+        }
+    }
+
+    private void RegisterCommands()
+    {
+        const string help = "不动如山设置。用法：/unshaken [on|off|toggle|status|pause [1-300]|resume]，不加参数打开窗口。";
+        if (this.commands.AddHandler(PrimaryCommand, new CommandInfo(this.OnCommand) { HelpMessage = help }))
+        {
+            this.registeredCommands.Add(PrimaryCommand);
+        }
+        else
+        {
+            this.log.Warning($"[{DisplayName}] 命令 {PrimaryCommand} 已被占用，请从插件设置打开面板。");
+        }
+
+        // 迁移旧快捷键：稳如磐石的 /kbguard 与 ForceMoveGuard 的 /fmg 都指向同一套新命令。
+        foreach (var legacy in LegacyCommands)
+        {
+            if (this.commands.AddHandler(legacy, new CommandInfo(this.OnCommand) { HelpMessage = help }))
             {
-                int count = header->NumTargets;
-                var copy = stackalloc TargetEffects[count];
-                var removed = MovementFilter.CopyFiltered(player, (Protection)(state >> 32),
-                    new(ids, count), new(effects, count), new(copy, count));
-                if (removed != Protection.None)
-                {
-                    if ((removed & Protection.Knockback) != 0) Interlocked.Increment(ref pushes);
-                    if ((removed & Protection.DrawIn) != 0) Interlocked.Increment(ref pulls);
-                    forwarded = copy;
-                }
+                this.registeredCommands.Add(legacy);
+            }
+            else
+            {
+                this.log.Information($"[{DisplayName}] 旧命令别名 {legacy} 已被占用，未注册；主命令仍可用。");
             }
         }
-        catch (Exception ex)
-        {
-            error = "过滤异常，已停用。请查看卫月日志。";
-            Volatile.Write(ref snapshot, 0);
-            log.Error(ex, error);
-        }
-        original(casterId, caster, position, header, forwarded, ids);
-    }
-
-    private void Open() => visible = true;
-    private long Remaining => Math.Max(0, (resumeAt - Environment.TickCount64 + 999) / 1000);
-    private string Status()
-    {
-        if (error is { } message) return message;
-        if (!config.Enabled) return "已关闭";
-        if (!config.Knockback && !config.DrawIn) return "未选择过滤类型";
-        if (client.IsPvP) return "PvP 区域自动停用";
-        if (Remaining > 0) return $"已暂停，{Remaining} 秒后恢复";
-        if (Volatile.Read(ref snapshot) == 0) return "等待角色就绪";
-        return config.Knockback && config.DrawIn ? "防击退和吸引已开启" :
-            config.Knockback ? "仅防击退" : "仅防吸引";
-    }
-
-    private void Save()
-    {
-        Update(framework);
-        try { plugin.SavePluginConfig(config); }
-        catch (Exception ex)
-        {
-            log.Error(ex, "无法保存稳如磐石设置");
-            chat.PrintError("设置仅本次生效，无法保存。", "稳如磐石");
-        }
-    }
-
-    private void Pause(int seconds)
-    {
-        resumeAt = seconds == 0 ? 0 : Environment.TickCount64 + seconds * 1000L;
-        Update(framework);
     }
 
     private void OnCommand(string command, string args)
@@ -161,68 +273,197 @@ public sealed unsafe class Plugin : IDalamudPlugin
         var parts = args.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
         switch (parts)
         {
-            case []: Open(); return;
+            case []:
+                this.OpenConfigUi();
+                return;
             case ["on"]:
+                this.SetEnabled(true);
+                break;
             case ["off"]:
-                config.Enabled = parts[0] == "on";
-                if (config.Enabled && !config.Knockback && !config.DrawIn)
-                    config.Knockback = config.DrawIn = true;
-                resumeAt = 0;
-                Save();
+                this.SetEnabled(false);
                 break;
-            case ["pause"]: Pause(10); break;
+            case ["toggle"]:
+                this.SetEnabled(!this.config.Enabled);
+                break;
+            case ["pause"]:
+                this.Pause(10);
+                break;
             case ["pause", var time] when int.TryParse(time, out int seconds) && seconds is >= 1 and <= 300:
-                Pause(seconds);
+                this.Pause(seconds);
                 break;
-            case ["status"]: break;
+            case ["resume"]:
+                this.Resume();
+                break;
+            case ["status"]:
+                break;
             default:
-                chat.Print("/kbguard [on | off | status | pause 1-300]，不加参数打开设置。", "稳如磐石");
+                this.chat.Print($"{PrimaryCommand} [on | off | toggle | status | pause 1-300 | resume]，不加参数打开设置。", DisplayName);
                 return;
         }
-        chat.Print($"{Status()}。本次加载已过滤击退 {pushes} 次、吸引 {pulls} 次。", "稳如磐石");
+
+        this.chat.Print($"{this.GetStatusText()}。本次已拦截：击退 {this.actionEffects.KnockbackCount}、吸引 {this.actionEffects.DrawInCount}、强制行走 {this.forcedMovement.InterceptedCount}、小手指 {this.misdirection.InterceptedCount}。", DisplayName);
     }
 
-    private void Draw()
+    internal string GetStatusText()
     {
-        if (!visible) return;
-        ImGui.SetNextWindowSize(new Vector2(23 * ImGui.GetFontSize(), 0), ImGuiCond.Always);
-        var expanded = ImGui.Begin("稳如磐石###KnockbackGuard", ref visible,
-            ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse);
-        try
+        if (this.state.CompatibilityError is { } problem) return problem;
+        if (!this.config.Enabled)
         {
-            if (!expanded) return;
-            ImGui.TextWrapped(Status());
-            ImGui.Separator();
-            bool enabled = config.Enabled, push = config.Knockback, pull = config.DrawIn;
-            if (ImGui.Checkbox("常驻开启", ref enabled))
-            {
-                config.Enabled = enabled;
-                resumeAt = 0;
-                Save();
-            }
-            ImGui.SameLine();
-            if (ImGui.Checkbox("防击退", ref push)) { config.Knockback = push; Save(); }
-            ImGui.SameLine();
-            if (ImGui.Checkbox("防吸引", ref pull)) { config.DrawIn = pull; Save(); }
-            ImGui.BeginDisabled(!enabled || error != null || (!push && !pull));
-            var paused = Remaining > 0;
-            if (ImGui.Button(paused ? "立即恢复" : "暂停 10 秒")) Pause(paused ? 0 : 10);
-            ImGui.EndDisabled();
-            ImGui.SameLine();
-            ImGui.TextDisabled($"本次过滤  击退 {pushes}  吸引 {pulls}");
-            ImGui.Separator();
-            ImGui.TextWrapped("保留营救。必须靠位移过机制时请先暂停。仅在本机过滤，使用有封号风险。");
+            return "总开关已关闭，四项防护均不生效";
         }
-        finally { ImGui.End(); }
+
+        if (this.manuallySuspended)
+        {
+            return "已临时放行；再按一次热键、点「立即恢复」或输入 /unshaken resume 恢复";
+        }
+
+        var now = Environment.TickCount64;
+        var remaining = GuardPolicy.RemainingSeconds(now, this.resumeAt);
+        if (remaining > 0)
+        {
+            return $"已暂停，{remaining} 秒后恢复";
+        }
+
+        if (this.client.IsPvP)
+        {
+            return "PvP 区域自动停用全部防护";
+        }
+
+        if (!this.client.IsLoggedIn)
+        {
+            return "未登录，等待角色就绪";
+        }
+
+        return GuardPolicy.Describe(this.SelectedFeatures(), this.AvailableFeatures(), this.state.Active,
+            this.forcedMovement.Available && this.forcedMovement.IsInCutscene);
+    }
+
+    private void RegisterBoolGetter(string name, Func<bool> getter)
+    {
+        this.plugin.GetIpcProvider<bool>(name).RegisterFunc(getter);
+        this.ipcUnregister.Add(() => this.plugin.GetIpcProvider<bool>(name).UnregisterFunc());
+    }
+
+    private void RegisterBoolSetter(string name, Action<bool> setter)
+    {
+        this.plugin.GetIpcProvider<bool, object>(name).RegisterAction(setter);
+        this.ipcUnregister.Add(() => this.plugin.GetIpcProvider<bool, object>(name).UnregisterAction());
+    }
+
+    private void RegisterIpc()
+    {
+        // 新主命名空间：供自动深读等进程内插件读取状态、单独开关，或在过场/机制期间整体放行。
+        this.RegisterBoolGetter("Unshaken.IsEnabled", () => this.config.Enabled);
+        this.RegisterBoolGetter("Unshaken.IsPaused", () => this.IsPausedNow);
+        this.RegisterBoolGetter("Unshaken.IsTemporarilySuspended", () => this.IsPausedNow);
+        this.RegisterBoolSetter("Unshaken.SetEnabled", this.SetEnabled);
+        this.RegisterBoolSetter("Unshaken.SetTemporarilySuspended", this.SetTemporarilySuspended);
+        this.RegisterBoolGetter("Unshaken.IsKnockbackEnabled", () => this.config.Knockback);
+        this.RegisterBoolGetter("Unshaken.IsDrawInEnabled", () => this.config.DrawIn);
+        this.RegisterBoolGetter("Unshaken.IsForcedMovementEnabled", () => this.config.ForcedMovement);
+        this.RegisterBoolGetter("Unshaken.IsMisdirectionEnabled", () => this.config.Misdirection);
+        this.RegisterBoolGetter("Unshaken.IsKnockbackBlocking", () => this.actionEffects.IsKnockbackActive);
+        this.RegisterBoolGetter("Unshaken.IsDrawInBlocking", () => this.actionEffects.IsDrawInActive);
+        this.RegisterBoolGetter("Unshaken.IsForcedMovementBlocking", () => this.forcedMovement.IsBlockingActive);
+        this.RegisterBoolGetter("Unshaken.IsMisdirectionBlocking", () => this.misdirection.IsBlockingActive);
+        this.RegisterBoolGetter("Unshaken.IsActionEffectsAvailable", () => this.actionEffects.Available);
+        this.RegisterBoolGetter("Unshaken.IsForcedMovementAvailable", () => this.forcedMovement.Available);
+        this.RegisterBoolGetter("Unshaken.IsMisdirectionAvailable", () => this.misdirection.Available);
+        this.RegisterBoolSetter("Unshaken.SetKnockbackEnabled", value => this.SetFeatureEnabled(GuardFeature.Knockback, value));
+        this.RegisterBoolSetter("Unshaken.SetDrawInEnabled", value => this.SetFeatureEnabled(GuardFeature.DrawIn, value));
+        this.RegisterBoolSetter("Unshaken.SetForcedMovementEnabled", value => this.SetFeatureEnabled(GuardFeature.ForcedMovement, value));
+        this.RegisterBoolSetter("Unshaken.SetMisdirectionEnabled", value => this.SetFeatureEnabled(GuardFeature.Misdirection, value));
+
+        // 原 ForceMoveGuard 0.x 的 IPC 名称保留为兼容层；旧调用方无需改动即可控制合并后的总开关与临时放行。
+        this.RegisterBoolGetter("ForceMoveGuard.IsBlocking", () => this.forcedMovement.IsBlockingActive);
+        this.RegisterBoolGetter("ForceMoveGuard.IsEnabled", () => this.config.Enabled);
+        this.RegisterBoolGetter("ForceMoveGuard.IsTemporarilySuspended", () => this.IsPausedNow);
+        this.RegisterBoolSetter("ForceMoveGuard.SetEnabled", this.SetEnabled);
+        this.RegisterBoolSetter("ForceMoveGuard.SetTemporarilySuspended", this.SetTemporarilySuspended);
+        this.RegisterBoolGetter("ForceMoveGuard.IsMisdirectionBlocking", () => this.misdirection.IsBlockingActive);
+        this.RegisterBoolGetter("ForceMoveGuard.IsMisdirectionAvailable", () => this.misdirection.Available);
+        this.RegisterBoolGetter("ForceMoveGuard.IsMisdirectionEnabled", () => this.config.Misdirection);
+        this.RegisterBoolSetter("ForceMoveGuard.SetMisdirectionEnabled", value => this.SetFeatureEnabled(GuardFeature.Misdirection, value));
+    }
+
+    private void UnregisterIpc()
+    {
+        foreach (var unregister in this.ipcUnregister)
+        {
+            try
+            {
+                unregister();
+            }
+            catch (Exception ex)
+            {
+                this.log.Warning(ex, $"[{DisplayName}] 注销 IPC 失败。");
+            }
+        }
+
+        this.ipcUnregister.Clear();
+    }
+
+    internal void OpenConfigUi()
+    {
+        this.mainWindow.IsOpen = true;
+    }
+
+    private void OnFrameworkUpdate(IFramework _)
+    {
+        if (this.disposed)
+        {
+            return;
+        }
+
+        if (this.state.CompatibilityError != null) return;
+
+        // 先刷新本地玩家地址并发布统一状态，原生 Hook 只会看到当前生效的防护。
+        this.misdirection.UpdateLocalPlayer();
+        this.PublishRuntime();
+
+        var hotkey = (VirtualKey)this.config.PauseHotkey;
+        var usable = hotkey != VirtualKey.NO_KEY && this.config.PauseHotkey != 0 && Enum.IsDefined(hotkey);
+        var down = usable && this.keyState[hotkey];
+        if (down && !this.wasHotkeyDown && this.config.Enabled && !this.mainWindow.AwaitingHotkey)
+        {
+            if (this.IsPausedNow)
+            {
+                this.Resume();
+                this.chat.Print(this.GetStatusText(), DisplayName);
+            }
+            else
+            {
+                this.SuspendIndefinitely();
+                this.chat.Print("已临时放行四项防护；再按一次热键或输入 /unshaken resume 恢复。", DisplayName);
+            }
+        }
+
+        this.wasHotkeyDown = down;
     }
 
     public void Dispose()
     {
-        framework.Update -= Update;
-        Volatile.Write(ref snapshot, 0);
-        hook?.Dispose();
-        plugin.UiBuilder.Draw -= Draw;
-        plugin.UiBuilder.OpenConfigUi -= Open;
-        if (registered) commands.RemoveHandler(Command);
+        if (this.disposed)
+        {
+            return;
+        }
+
+        this.disposed = true;
+        this.framework.Update -= this.OnFrameworkUpdate;
+        this.plugin.UiBuilder.Draw -= this.windowSystem.Draw;
+        this.plugin.UiBuilder.OpenConfigUi -= this.OpenConfigUi;
+        this.plugin.UiBuilder.OpenMainUi -= this.OpenConfigUi;
+        foreach (var command in this.registeredCommands)
+        {
+            this.commands.RemoveHandler(command);
+        }
+
+        this.registeredCommands.Clear();
+        this.state.Publish(GuardFeature.None);
+        this.UnregisterIpc();
+        this.actionEffects.Dispose();
+        this.forcedMovement.Dispose();
+        this.misdirection.Dispose();
+        this.log.Information($"[{DisplayName}] 已卸载。");
     }
 }

@@ -74,4 +74,5 @@ Check(CopyFiltered(player, Both, [new GameObjectId { Id = (1UL << 32) | player }
       == None, "same low bits, different ID type");
 Check(CopyFiltered(player, Both, [], [row], dest) == None, "mismatched rows");
 Check(CopyFiltered(player, Both, [local], [row], []) == None, "short destination");
+checks += PolicyChecks.Run();
 Console.WriteLine($"KnockbackGuard: {checks} checks passed.");

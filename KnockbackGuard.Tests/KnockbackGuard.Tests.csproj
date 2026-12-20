@@ -8,6 +8,7 @@
     <DalamudLibPath Condition="'$(DalamudLibPath)' == ''">$(APPDATA)\XIVLauncherCN\addon\Hooks\dev</DalamudLibPath>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../KnockbackGuard/GuardPolicy.cs" />
     <Compile Include="../KnockbackGuard/MovementFilter.cs" />
     <Reference Include="$(DalamudLibPath)\FFXIVClientStructs.dll;$(DalamudLibPath)\InteropGenerator.Runtime.dll" />
   </ItemGroup>

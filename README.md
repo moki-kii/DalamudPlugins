@@ -29,7 +29,7 @@ https://raw.githubusercontent.com/moki-kii/DalamudPlugins/main/pluginmaster.json
 | [涌火南兔寻宝](PyrosBunny/) | `/tz` | 定位涌火南部宝箱。自动移动需要 vnavmesh，`/tz stop` 停止循环。 |
 | [AutoErrand](AutoErrand/) | `/autoerrand` | 自动收派雇员、交付装备及兑换军票。**默认允许交付 HQ 装备**，打开交付窗口前请先检查筛选。 |
 | [SpeedUp](SpeedUp/) | `/speedup` | 按热键调整移动速度，可开启常驻加速。修改游戏行为存在封号风险。 |
-| [稳如磐石](KnockbackGuard/) | `/kbguard` | **首次启用即生效**，过滤击退与吸引，可能干扰副本机制并带来封号风险。 |
+| [不动如山（原稳如磐石）](KnockbackGuard/) | `/kbguard` | 防击退、吸引、强制行走和临时误导，支持热键暂停。升级后新增两项默认勾选，请勿与 Unshaken 或 ForceMoveGuard 同时启用。使用有封号风险。 |
 
 第三方插件存在账号风险。离线测试不涵盖游戏内行为，客户端更新后请先确认兼容性。反馈问题时请附插件版本、卫月版本和复现步骤，隐去角色名、账号及本机路径。
 

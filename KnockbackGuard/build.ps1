@@ -20,7 +20,7 @@ if ($assembly.Name -ne $manifest.InternalName -or $assembly.Version.ToString() -
     throw 'Manifest and DLL do not match'
 }
 New-Item -ItemType Directory -Path $plugin -Force | Out-Null
-$files = 'KnockbackGuard.dll', 'KnockbackGuard.json', 'README.md' | ForEach-Object {
+$files = 'KnockbackGuard.dll', 'KnockbackGuard.json', 'KnockbackGuard.deps.json', 'README.md' | ForEach-Object {
     $folder = if ($_ -eq 'README.md') { $PSScriptRoot } else { $source }
     $target = Join-Path $plugin $_
     Copy-Item -LiteralPath (Join-Path $folder $_) -Destination $target -Force
