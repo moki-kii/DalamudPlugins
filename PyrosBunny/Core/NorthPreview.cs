@@ -43,15 +43,15 @@ internal sealed partial class Navigation
         started=now;
         cancel=new();
         pending=mesh.Find(from,to,cancel.Token);
-        Status=DragonPass ? "预检 #25 睡龙西侧通道。" : "预检近身换位后的路线。";
+        Status="预检 #25 睡龙西侧通道。";
     }
 
-    private bool StartPreview(List<Vector3> path,Location target,long now)
+    private bool StartPreview(List<Vector3> path,long now)
     {
-        if (!DragonPass && (!MakingSpace || stepBlocker==null)) return false;
+        if (!DragonPass) return false;
         previewFirst=new(path);
-        previewBend=DragonPass;
-        PreviewFrom(path[^1],previewBend ? DragonSouth : NorthGoal(target),now);
+        previewBend=true;
+        PreviewFrom(path[^1],DragonSouth,now);
         return true;
     }
 
@@ -67,43 +67,25 @@ internal sealed partial class Navigation
 
         var mobs=Threats?.Invoke() ?? [];
         avoidance.CanWalk=Quiet.Prepare(player,mobs);
-        if (DragonPass)
-        {
-            // Some mesh providers repeat the previous endpoint as vertex zero.
-            if (Vector3.DistanceSquared(first[^1],tail[0])<0.01f) first.AddRange(tail.Skip(1));
-            else first.AddRange(tail);
-            float length=0;
-            var prev=player;
-            foreach (var v in first) { length+=Vector3.Distance(prev,v); prev=v; }
-            if (!avoidance.CanWalk || length>Vector3.Distance(player,target.World)+22 ||
-                !avoidance.IsClear(player,first,mobs))
-            { FailBypass(player,target,now); return null; }
-            if (previewBend)
-            {
-                previewBend=false;
-                previewFirst=first;
-                PreviewFrom(first[^1],target.World,now);
-                return null;
-            }
-            bypass=null;
-            bypassQueue.Clear();
-            spaceSteps.Clear();
-            return first;
-        }
-
-        // Other obstacles farther along the route get their own bypass later.
-        var blockers=mobs.Where(t=>stepBlocker is { } b && Vector3.DistanceSquared(t.Position,b)<9).ToArray();
-        var previous=first[^1];
-        var backtrack=false;
-        foreach (var v in tail)
-        {
-            if (NorthAvoidance.Distance(previous,v,stepOrigin).Distance<1.75f)
-            { backtrack=true; break; }
-            previous=v;
-            if (Locator.Horizontal(v-stepOrigin)>16) break;
-        }
-        if (backtrack || !avoidance.IsClear(first[^1],tail,blockers))
+        // Some mesh providers repeat the previous endpoint as vertex zero.
+        if (Vector3.DistanceSquared(first[^1],tail[0])<0.01f) first.AddRange(tail.Skip(1));
+        else first.AddRange(tail);
+        float length=0;
+        var prev=player;
+        foreach (var v in first) { length+=Vector3.Distance(prev,v); prev=v; }
+        if (!avoidance.CanWalk || length>Vector3.Distance(player,target.World)+22 ||
+            !avoidance.IsClear(player,first,mobs))
         { FailBypass(player,target,now); return null; }
+        if (previewBend)
+        {
+            previewBend=false;
+            previewFirst=first;
+            PreviewFrom(first[^1],target.World,now);
+            return null;
+        }
+        bypass=null;
+        bypassQueue.Clear();
+        spaceSteps.Clear();
         return first;
     }
 }

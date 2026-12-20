@@ -75,6 +75,47 @@ internal static class NorthCastChecks
     internal static void Run(Action<bool,string> check)
     {
         ReplaySilica(check);
+        foreach (var delegated in new[]{false,true})
+        {
+            var p=Hunt.NorthSpawn;
+            var h=new Hunt();h.Select(true);h.Update(795,false,p);
+            var w=new FateChecks.World{Job=31,Mounted=true,Delegated=delegated};
+            var bee=new FateUnit(71,0,7833,p+Vector3.UnitX*7,0.6f,TargetId:FateChecks.World.Self,North:true);
+            w.Mobs=[bee with {Id=72,TargetId=12,Position=p},bee with {Id=73,Name=7834,Position=p},bee];
+            var nav=new Navigation(h,w);
+            var loop=new FateLoop(h,nav,w,w);
+            loop.Start(p);
+            loop.Tick(p,false,true,false,100);
+            check(!w.Mounted && w.Hits.Count==0,"Dismount for own hawk");
+            loop.Tick(p,false,true,false,1300);
+            check(w.Hits.SequenceEqual(new ulong[]{71}),"Waiting only clears own hawk");
+            w.Running=true;
+            w.Mobs.Add(new(81,h.EventId,7840,p+Vector3.UnitZ*2,1,North:true));
+            loop.Tick(p,false,true,false,1600);
+            check(w.Hits.Count==2 && w.Hits[^1]==71,"Hawk before FATE target");
+            w.Signals=new(p,null,1);
+            loop.Tick(p,false,true,false,1900);
+            check(nav.Fighting && loop.Status.Contains("硅化"),"Silica before hawk");
+            w.Signals=default;
+            w.Mobs.Remove(bee);
+            loop.Tick(p,false,true,false,2500);
+            check(w.Hits[^1]==81 && loop.Enabled,"Resume FATE when hawk leaves");
+            loop.Stop();
+        }
+        {
+            var p=Hunt.NorthSpawn;
+            var h=new Hunt();h.Select(true);h.Update(795,false,p);
+            var w=new FateChecks.World{Job=19,Mounted=false};
+            var bee=new FateUnit(91,0,7833,p+Vector3.UnitX*10,0.6f,TargetId:FateChecks.World.Self,North:true);
+            w.Mobs=[bee];
+            var nav=new Navigation(h,w);
+            var loop=new FateLoop(h,nav,w,w);loop.Start(p);
+            loop.Tick(p,false,true,false,0);
+            check(nav.Fighting && nav.Target?.World==bee.Position,"Melee approaches attacking hawk in bounds");
+            loop.Tick(p+Vector3.UnitX*8,false,true,false,600);
+            check(!nav.Active && w.Hits.LastOrDefault()==91,"Melee attacks in reach");
+            loop.Stop();
+        }
         var centre=Hunt.NorthSpawn;
         foreach(var test in new[]{"dodge","buff","both","melee","far","casting","edge","delegated","inside","south"})
         {

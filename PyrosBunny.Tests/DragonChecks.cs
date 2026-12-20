@@ -19,11 +19,11 @@ internal static partial class SenseChecks
         var avoidance=new NorthAvoidance();
         check(avoidance.DangerRadius(dragon)==16,"N25 running distance");
         avoidance.CanWalk=true;
-        check(avoidance.DangerRadius(dragon)==6.5f,"N25 walk distance");
+        check(avoidance.DangerRadius(dragon)==6.75f,"N25 walk distance");
         var target=Location.Load(true)[24];
         var blocked=avoidance.FirstBlocked(starts[0],tail,[dragon])!.Value;
         var bypasses=avoidance.BypassPoints(starts[0],target.World,blocked,[dragon]);
-        check(bypasses.Count>0 && bypasses.All(v=>Math.Abs(Locator.Horizontal(v-dragon.Position)-6.8f)<0.001f),"Dragon margin");
+        check(bypasses.Count>0 && bypasses.All(v=>Math.Abs(Locator.Horizontal(v-dragon.Position)-7.05f)<0.001f),"Dragon margin");
         foreach (var scenario in new[]{"clear","noWalk","partial","newMob","cancel"})
         for(int i=0;i<starts.Length;i++)
         {

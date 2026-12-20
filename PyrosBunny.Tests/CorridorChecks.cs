@@ -12,9 +12,9 @@ internal static partial class SenseChecks
             new(171.000f,676.750f,-374.500f), new(164.250f,664.250f,-326.500f), new(128.390f,660.250f,-197.340f)],
         "AF_West"=>[
             new(172.410f,679.750f,-514.830f), new(166.750f,679.750f,-480.000f), new(165.250f,679.750f,-472.250f),
-            new(152.000f,679.970f,-424.000f)],
+            new(149.000f,679.870f,-424.000f)],
         "West_AC"=>[
-            new(152.000f,679.970f,-424.000f), new(156.500f,670.250f,-340.250f), new(163.000f,666.250f,-332.000f),
+            new(149.000f,679.870f,-424.000f), new(156.500f,670.250f,-340.250f), new(163.000f,666.250f,-332.000f),
             new(164.250f,665.250f,-329.500f), new(164.250f,664.250f,-326.500f), new(128.390f,660.250f,-197.340f)],
         "AC_AF"=>[
             new(128.390f,660.250f,-197.340f), new(164.250f,664.250f,-326.500f), new(165.750f,669.750f,-346.250f),
@@ -22,9 +22,9 @@ internal static partial class SenseChecks
         "AB_AF"=>[
             new(165.940f,673.710f,-362.000f), new(167.000f,679.750f,-448.000f), new(172.410f,679.750f,-514.830f)],
         "AB_West"=>[
-            new(165.940f,673.710f,-362.000f), new(152.000f,679.970f,-424.000f)],
+            new(165.940f,673.710f,-362.000f), new(149.000f,679.870f,-424.000f)],
         "West_AF"=>[
-            new(152.000f,679.970f,-424.000f), new(165.250f,679.750f,-472.250f), new(166.750f,679.750f,-480.000f),
+            new(149.000f,679.870f,-424.000f), new(165.250f,679.750f,-472.250f), new(166.750f,679.750f,-480.000f),
             new(172.410f,679.750f,-514.830f)],
         "AS_AT"=>[
             new(233.170f,679.620f,-490.640f), new(234.500f,680.750f,-496.750f), new(236.250f,680.750f,-499.250f),
@@ -162,7 +162,18 @@ internal static partial class SenseChecks
                 Console.WriteLine($"Ridge {scenario} z3fc: closest {distance:F2}, bend {via}");
             }
             else if (scenario is "out" or "back")
-                Console.WriteLine($"Hive 13:42:{second} {scenario}: {Navigation.TravelSeconds(player,direct,mobs,false):F2} -> {Navigation.TravelSeconds(player,m.Path,mobs,false):F2}s");
+            {
+                var previous=player;
+                var clearance=float.MaxValue;
+                foreach (var vertex in m.Path)
+                {
+                    foreach (var bee in mobs)
+                        clearance=Math.Min(clearance,NorthAvoidance.Distance(previous,vertex,bee.Position).Distance-bee.HitboxRadius);
+                    previous=vertex;
+                }
+                check(clearance>=2.6f,"Stay clear of bees "+scenario+" "+second);
+                Console.WriteLine($"Hive 13:42:{second} {scenario}: {Navigation.TravelSeconds(player,direct,mobs,false):F2} -> {Navigation.TravelSeconds(player,m.Path,mobs,false):F2}s, edge {clearance:F2}y");
+            }
             nav.Stop();
         }
     }

@@ -97,7 +97,7 @@ internal sealed partial class Survey
             return false;
         if (now<nextGuard && phase==Phase.Guard) return true;
         nextGuard=now+250;
-        var mobs=nav.Threats?.Invoke() ?? [];
+        var mobs=nav.ApplyTurns(player,nav.Threats?.Invoke() ?? [],now);
         cover.CanWalk=nav.Quiet.Mode?.Walking!=null;
         var blockers=mobs.Where(t=>!t.Returning && Covers(chest,t)).ToArray();
         if (fightingGuard!=0)

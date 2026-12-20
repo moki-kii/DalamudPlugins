@@ -31,8 +31,20 @@ internal static class NorthSenses
         return mobLevel > 0 && playerLevel > 0 && mobLevel <= playerLevel - 2;
     }
 
+    // Routing estimates, not server thresholds. See SenseCalibrationChecks for
+    // recorded angle/distance pairs. Uncertain species keep the old defaults.
+    internal static (int Degrees,float Edge) SightProfile(uint name) => name switch
+    {
+        7829 or 7830 => (90,9f),
+        7832 or 7837 => (90,9.25f),
+        7840 => (95,10f),
+        7843 => (96,9.5f),
+        7844 or 7847 => (95,9f),
+        _ => (95,9.5f)
+    };
     private static readonly float HalfConeSlope=MathF.Tan(47.5f*MathF.PI/180f);
-    // Clip the segment to both half planes of a 95 degree cone. FFXIV yaw 0 faces +Z.
+    private static readonly float BullSlope=MathF.Tan(48f*MathF.PI/180f);
+    // Clip the segment to both half planes of the sight cone. FFXIV yaw 0 faces +Z.
     // Return the closest point in the clipped interval, including narrow crossings.
     public static float? InCone(Vector3 a,Vector3 b,NorthThreat mob)
     {
@@ -50,7 +62,11 @@ internal static class NorthSenses
             else hi=Math.Min(hi,-offset/slope);
             return lo<=hi;
         }
-        if (!Clip(forward*HalfConeSlope+side) || !Clip(forward*HalfConeSlope-side)) return null;
+        var coneSlope=SightProfile(mob.NameId).Degrees switch
+        {
+            90=>1f, 96=>BullSlope, _=>HalfConeSlope
+        };
+        if (!Clip(forward*coneSlope+side) || !Clip(forward*coneSlope-side)) return null;
         return Math.Clamp(-Vector3.Dot(start,delta)/Math.Max(0.000001f,delta.LengthSquared()),lo,hi);
     }
 }

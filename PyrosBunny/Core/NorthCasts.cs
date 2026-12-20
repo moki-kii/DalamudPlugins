@@ -38,6 +38,7 @@ internal sealed partial class FateLoop
         // A distant circle must not freeze combat or suppress a reachable rabbit.
         // Re-evaluate each tick as we approach its outer buffer.
         var dodge=dangerCentre is { } hazard && Locator.Horizontal(player-hazard)<10f;
+        if (!dodge && ClearHawk(player,now)) return true;
         var own=nav.Fighting && approachKind==ApproachKind.Mechanic;
         if (!dodge && (boostCentre==null || now<engageAt || battle.HoldingTenChiJin))
         {

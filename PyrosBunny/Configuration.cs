@@ -44,6 +44,10 @@ public sealed class Configuration : IPluginConfiguration
     public bool RepairAfterChest { get; set; }=true;
     public bool WestTransit { get; set; } = true;
     public bool ClearNorthGuard { get; set; } = false;
+    public bool NorthYOffset { get; set; } = false;
+    public float NorthYOffsetMeters { get; set; } = Core.YAxisOffset.DefaultMeters;
+    public float YAxisNearbyRadius { get; set; } = Core.YAxisNearbyRules.DefaultRadiusMeters;
+    public System.Collections.Generic.List<Core.NearbyWhitelistEntry> YAxisNearbyWhitelist { get; set; } = new();
     public bool North { get; set; }
     public bool DualRegion { get; set; }
     public Core.LootStats NorthTotals { get; set; }=new();

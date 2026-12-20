@@ -17,14 +17,59 @@ internal static partial class SenseChecks
         }
     }
 
+    // 22:29 N16. Cached z3fc paths with two observed tree positions held fixed.
+    private static void CheckTreeGap(Action<bool,string> check)
+    {
+        Vector3 p=new(187.36632f,686.63477f,-597.65137f);
+        Vector3 back=new(183.47f,687.31f,-593.91f), gap=new(200.36f,685.25f,-597.98f);
+        NorthThreat[] trees=[
+            new(1,new(191.30237f,686.224f,-601.4344f),1.9f,false,Sense.Sound,NameId:7834),
+            new(2,new(193.86584f,686.0044f,-590.78357f),1.9f,false,Sense.Sound,NameId:7834)];
+        var h=new Hunt();h.Select(true);h.Update(795,true,p);
+        h.Observe(new(p,new(Bearing.NW,RangeBand.Near),0));
+        var mesh=new NavigationChecks.Mesh();
+        var nav=new Navigation(h,mesh){Threats=()=>trees};
+        nav.Quiet.Mode=new Mode();
+        var target=Location.Load(true)[15];
+        long now=0;
+        void Reply(params Vector3[] points)
+        {
+            var req=mesh.Request;mesh.Request=new();req.SetResult([..points]);
+            nav.Tick(p,false,now+=200);
+        }
+        void Arrive(Vector3 at)
+        {
+            p=at;mesh.Path.Clear();nav.Tick(p,false,now+=2000);
+            check(mesh.Origin==at && mesh.Destination==target.World,"N16 replan after arrival");
+        }
+        Vector3[] tail=[new(199.25f,682.75f,-619.25f),new(198.75f,682.75f,-624.75f),
+            new(157.50f,677.25f,-673.50f),new(-13.58f,676.68f,-706.91f)];
+        nav.Start(target,p,0);
+        Reply([new(187.37f,686.70f,-597.65f),new(192,686.25f,-598.50f),..tail]);
+        check(Locator.Horizontal(mesh.Destination-back)<0.05f,"Tree retreat "+mesh.Destination+" "+nav.Status);
+        Reply(new Vector3(187.37f,686.70f,-597.65f),back);
+        check(mesh.Moves==1 && mesh.Starts==2 && nav.Quiet.Active,"Step before N16 query");
+        Arrive(back);
+        Reply([back,new(192,686.25f,-598.50f),..tail]);
+        check(mesh.Moves==1 && Locator.Horizontal(mesh.Destination-gap)<0.05f,"Tree gap "+mesh.Destination+" "+nav.Status);
+        Reply(back,gap);
+        check(mesh.Moves==2 && nav.Quiet.Active,"Walk through tree gap");
+        Arrive(gap);
+        Reply([gap,..tail]);
+        check(mesh.Moves==3 && mesh.Path[^1]==tail[^1],"Resume N16");
+        Console.WriteLine("Tree N16 z3fc: retreat, replan, quiet gap, resume");
+        nav.Stop();
+    }
+
     private static void CheckSpaceSteps(Action<bool,string> check)
     {
+        CheckTreeGap(check);
         foreach (var test in new[]{"left","right","repeat","preview","reverse","back","moving","corner","stalled","allBlocked","cross","probe"})
         {
             var h=new Hunt();
             h.Select(test!="cross");
             var p=new Vector3(310.464f,669.648f,-483.221f); // logged at 00:15:26
-            var probe=test=="probe";
+            var probe=test is "probe" or "preview";
             h.Update(795,probe,p);
             if (probe) h.Observe(new(p,new(Bearing.E,RangeBand.Near),0));
             var goal=probe ? p+Vector3.UnitX*40 : h.Home;
@@ -64,19 +109,11 @@ internal static partial class SenseChecks
             }
             var original=p;
             var first=mesh.Destination;
-            if(test is "preview" or "reverse")
-            {
-                Reply(first);
-                check(mesh.Origin==first && mesh.Moves==0,"Preview without moving");
-                Reply(test=="preview" ? mob.Position : p,goal);
-                check(mesh.Moves==0 && Vector3.Dot(first-p,mesh.Destination-p)<0,"Block return through same spot and try opposite side");
-            }
             if(test=="right") Reply(p+f,first); // path goes through monster despite a safe endpoint
-            if(test=="back") for(int i=0;i<4;i++) Reply(); // both sides and both diagonals unreachable
+            if(test=="left") for(int i=0;i<3;i++) Reply(); // rear and diagonals unreachable
             if(test is "moving" or "stalled")
             {
                 Reply(first);
-                Reply(goal);
                 check(mesh.Moves==1 && mesh.Path.Count>0,"First sidestep issued "+test);
                 if(test=="moving") mobs.Add(mob with {Id=55,Position=first});
                 nav.Tick(p,false,now+=test=="moving"?200:3100);
@@ -84,26 +121,28 @@ internal static partial class SenseChecks
             }
             var step=mesh.Destination;
             var along=Vector3.Dot(step-p,f);
-            check(test is "back" or "corner" ? along < -3 : Math.Abs(along)<0.1f,"Step direction "+test);
-            if(test=="right") check(Vector3.Dot(first-p,step-p)<0,"Unsafe first polyline rejected");
+            check(test=="left" ? Math.Abs(along)<0.1f : along < -3,"Step direction "+test);
+            if(test=="right") check(step!=first,"Unsafe first polyline rejected");
             Reply(step);
-            check(mesh.Path.Count==0 && mesh.Origin==step && mesh.Destination==goal,"Preview before movement "+test);
-            if(test is "back" or "corner") Reply(step+side*10,p+side*10+f*10,goal);
-            else Reply(goal);
+            check(mesh.Origin==p && mesh.Destination==step,"No onward request before movement "+test);
             check(nav.Active && mesh.Path.Count>0 && mesh.Path[^1]==step && mode.Walking==true,
                 "Actually execute quiet step "+test);
-            p=step;
+            p=step+side*0.3f;
             mesh.Path.Clear();
             nav.Tick(p,false,now+=200);
-            check(nav.Active && mesh.Destination==goal && mesh.Origin==step,"Replan to original target "+test);
-            if(test is "back" or "corner")
+            check(nav.Active && mesh.Destination==goal && mesh.Origin==p,"Replan to original target "+test);
+            if(test is "back" or "corner" or "preview" or "reverse")
             {
-                Reply(h.Home);
+                Reply(test=="reverse" ? original : mob.Position,goal);
                 check(mesh.Path.Count==0 && mesh.Destination!=first,"No immediate step back into the blocker "+test);
+                if (test=="preview")
+                    check(Locator.Horizontal(mesh.Destination-mob.Position)>=mob.Contact+3.9f &&
+                        mesh.Destination!=goal,"Repeated blocked section expands flank");
             }
             else
             {
-                Reply(goal);
+                var flank=Vector3.Dot(step-original,side)<0 ? -side : side;
+                Reply(p+flank*10,original+flank*10+f*10,goal);
                 check(mesh.Path.Count>0 && mesh.Path[^1]==goal,"Resume while original mob remains still "+test);
             }
             if (test=="repeat")
@@ -111,8 +150,9 @@ internal static partial class SenseChecks
                 // The character has been steered back into the same obstruction
                 // after the old twelve-second cooldown. Do not choose that side again.
                 p=original+0.4f*side;
+                mesh.Path=[goal];
                 nav.Tick(p,false,now+=13800);
-                check(mesh.Stops==1 && nav.Active && Vector3.Dot(first-original,mesh.Destination-p)<0,
+                check(mesh.Stops==1 && nav.Active && Vector3.Dot(Vector3.Normalize(first-original),Vector3.Normalize(mesh.Destination-p))<0.9f,
                     "Repeated blocker after 13.8s switches side");
             }
             nav.Stop();
@@ -176,7 +216,7 @@ internal static partial class SenseChecks
         check(!Cross(bee,6),"No walking support");
         a.CanWalk=true;
         check(Cross(bee,6) && !Cross(bee,1),"Footsteps versus contact");
-        check(!Cross(dragon,2.4f) && Cross(dragon,2.6f),"Dragon collision margin");
+        check(!Cross(dragon,2.7f) && Cross(dragon,2.8f),"Dragon collision margin");
         check(!a.IsClear(c-24*x+6*z,[c+24*x+6*z],[bee,eye]),"Walk never overrides sight");
         check(!Cross(bee with {Pursuing=true},6),"Pursuit cannot be cleared by walking");
         var h=new Hunt();

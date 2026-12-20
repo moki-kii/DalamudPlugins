@@ -5,7 +5,7 @@ namespace PyrosBunny.Core;
 internal sealed partial class Navigation
 {
     // z3fc: west side of the hornets, and the north shoulder of the N25 approach.
-    internal static readonly Vector3 HiveWest=new(152,679.97f,-424);
+    internal static readonly Vector3 HiveWest=new(149,679.87f,-424);
     internal static readonly Vector3 RidgeNorth=new(245,679.92f,-516);
     private static readonly Vector3 Rock=new(247.60512f,681.7572f,-507.4745f);
     private sealed record Corridor(List<Vector3> Direct,Vector3 Via,bool Ridge,long Until)
@@ -68,7 +68,7 @@ internal sealed partial class Navigation
                 player.X is <115 or >220 || goal.X is <60 or >230 ||
                 !(player.Z is >=-555 and <=-463 && goal.Z>=-382 ||
                   player.Z is >=-388 and <=-190 && goal.Z<=-465) || Quiet.Mode?.Walking==null) return false;
-            var mobs=RouteThreats();
+            var mobs=RouteThreats(player,now);
             if (!mobs.Any(t=>t.Detection==Sense.Hawk && !t.Pursuing &&
                 t.Position.X is >115 and <225 && t.Position.Z is >-475 and <-375)) return false;
             if (player.Z>-345 && !mobs.Any(t=>t.Detection==Sense.Hawk && !t.Pursuing &&
@@ -113,7 +113,7 @@ internal sealed partial class Navigation
         }
         var via=new List<Vector3>(plan.First);
         via.AddRange(Vector3.DistanceSquared(via[^1],part[0])<0.01f ? part.Skip(1) : part);
-        var threats=RouteThreats();
+        var threats=RouteThreats(player,now);
         var check=new NorthAvoidance{CanWalk=Quiet.Mode?.Walking!=null};
         var directBlocked=!check.IsClear(player,plan.Direct,threats);
         var clear=check.IsClear(player,via,threats);

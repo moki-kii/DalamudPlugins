@@ -22,12 +22,13 @@ internal interface ICoffers
 
 internal sealed partial class LootRun(Hunt hunt, Navigation nav, INavmesh mesh, ICoffers game, RepairTrip? repair=null, Func<bool>? pause=null, Func<bool>? scatter=null, Func<bool>? repairEnabled=null, Func<bool,long,bool>? renew=null, Func<bool>? dismountAtHome=null, SouthTiming? timing=null, Func<float?>? islandLeft=null, Action<Coffer,Shards?>? opened=null)
 {
-    private enum Phase { Idle, Spawn, Approach, Open, Verify, Mount, Home, Return, Repair, Lost, Schedule, Skip, Warp }
+    private enum Phase { Idle, Spawn, Approach, Open, Verify, Refill, Mount, Home, Return, Repair, Lost, Schedule, Skip, Warp }
     private Phase phase;
     public ReturnPlan? Plan { get; private set; }
     private bool timedReturn;
     private bool switchingRegion;
     private bool rushSouth;
+    private bool approachWasDirect;
 
     // A cross-region transfer belongs to the loop. Ordinary treasure runs survive /tz off.
     public void CancelRegionTransfer()
@@ -129,6 +130,7 @@ internal sealed partial class LootRun(Hunt hunt, Navigation nav, INavmesh mesh, 
         rushSouth=Returned=lost=timedReturn=triedReturnWarp=false;
         interactionPaused=null;
         nav.Stop("");
+        approachWasDirect=false;
         beforeOpen=null;
         recorded=false;
         confirmed = discoveryMessage;
@@ -156,11 +158,36 @@ internal sealed partial class LootRun(Hunt hunt, Navigation nav, INavmesh mesh, 
         Status="幸福兔已消失，准备返回刷新点。";
     }
 
+    internal MagiaTrip? Magia {get;init;}
+
+    private void AfterReward(Vector3 player,long now,bool inCombat)
+    {
+        if (phase==Phase.Refill && Magia?.Tick(player,hunt.North,now,inCombat,false,Gate,mesh,UseWest?.Invoke()==true,afterChest:true)==true)
+        {
+            Status=Magia.Status;
+            return;
+        }
+        var openedNorth=hunt.North;
+        switchingRegion=!shop && PrepareNextRegion?.Invoke(now)==true;
+        rushSouth=openedNorth && switchingRegion && !hunt.North;
+        ResetSouthChase(player);
+        if (!inCombat) southClearAfter=now;
+        nav.ChooseHome(scatter?.Invoke()==true);
+        timedReturn=!switchingRegion && pause?.Invoke()==true && !inCombat;
+        Status=shop ? "开箱完成，装备耐久低于 20%，准备前往修理工。"
+            : switchingRegion ? $"{chest.Name}财宝箱已开启，切换前往{(hunt.North ? "北兔" : "南兔")}刷新点。"
+            : $"{chest.Name}财宝箱已开启，准备召唤坐骑。";
+        if (shop) PrepareMount(now+600);
+        else GoHome(player,now);
+    }
+
     public void Stop(string reason)
     {
+        if (phase==Phase.Refill && Magia?.Active==true) Magia.Cancel();
         if (nav.Active) nav.Stop("");
         ClearPlan();
         rushSouth=switchingRegion=false;
+        approachWasDirect=false;
         ResetWarpState();
         phase=Phase.Idle;
         Status=reason;
@@ -179,6 +206,7 @@ internal sealed partial class LootRun(Hunt hunt, Navigation nav, INavmesh mesh, 
         if (blocked || hunt.State==HuntState.Outside || hunt.WrongRegion ||
             (!Skipping && phase != Phase.Spawn && hunt.State != HuntState.Waiting))
         { Stop("角色或区域状态变化，已停止开箱和返回。"); return; }
+        if (phase==Phase.Refill) { AfterReward(player,now,inCombat); return; }
         if (UpdateCrossReturn(player,now,inCombat)) return;
         if (phase==Phase.Warp) { WarpTick(player,now,inCombat); return; }
         if (Skipping) { SkipTick(player,now,inCombat); return; }
@@ -220,6 +248,9 @@ internal sealed partial class LootRun(Hunt hunt, Navigation nav, INavmesh mesh, 
             chest=found[0];
             phase=Phase.Open;
             Status=$"已找到{chest.Name}财宝箱。";
+            // Let the next framework tick sync the chest offset before interacting.
+            next=now+160;
+            return;
         }
         if (phase is Phase.Open or Phase.Verify or Phase.Approach)
         {
@@ -269,18 +300,8 @@ internal sealed partial class LootRun(Hunt hunt, Navigation nav, INavmesh mesh, 
                         Stop("已确认开箱，准备换岛。");
                         return;
                     }
-                    var openedNorth=hunt.North;
-                    switchingRegion=!shop && PrepareNextRegion?.Invoke(now)==true;
-                    rushSouth=openedNorth && switchingRegion && !hunt.North;
-                    ResetSouthChase(player);
-                    if (!inCombat) southClearAfter=now;
-                    nav.ChooseHome(scatter?.Invoke()==true);
-                    timedReturn=!switchingRegion && pause?.Invoke()==true && !inCombat;
-                    Status=shop ? "开箱完成，装备耐久低于 20%，准备前往修理工。"
-                        : switchingRegion ? $"{chest.Name}财宝箱已开启，切换前往{(hunt.North ? "北兔" : "南兔")}刷新点。"
-                        : $"{chest.Name}财宝箱已开启，准备召唤坐骑。";
-                    if (shop) PrepareMount(now+600);
-                    else GoHome(player,now);
+                    if (paid) phase=Phase.Refill;
+                    AfterReward(player,now,inCombat);
                     return;
                 }
                 missing=0;
@@ -292,7 +313,23 @@ internal sealed partial class LootRun(Hunt hunt, Navigation nav, INavmesh mesh, 
             if (phase==Phase.Approach)
             {
                 if(nav.Active) return;
-                if(distance>3.8f) { Stop("无法走到宝箱附近，已停止。"); return; }
+                var replanned = nav.ConsumeYAxisReplan();
+                if(distance>3.8f)
+                {
+                    // The offset toggled mid-route, so Navigation stopped the old
+                    // strategy. Replan once with the current strategy (direct or normal).
+                    // `replanned` also covers two quick toggles that return to the
+                    // original mode before this tick runs.
+                    if(distance<=25f && (replanned || approachWasDirect!=nav.YAxisTravel))
+                    {
+                        nav.ApproachChest(chest.Position,player,now);
+                        if (!nav.Active) { Stop("无法走到宝箱附近，已停止。"); return; }
+                        approachWasDirect=nav.YAxisTravel;
+                        Status="Y 轴偏移已切换，正在重新接近财宝箱。";
+                        return;
+                    }
+                    Stop("无法走到宝箱附近，已停止。"); return;
+                }
                 phase=Phase.Open;
                 next=now+400;
                 return;
@@ -304,6 +341,7 @@ internal sealed partial class LootRun(Hunt hunt, Navigation nav, INavmesh mesh, 
                 nav.ApproachChest(chest.Position,player,now);
                 if (!nav.Active) { Stop("无法接近宝箱，请手动开箱。"); return; }
                 phase=Phase.Approach;
+                approachWasDirect=nav.YAxisTravel;
                 return;
             }
             if (game.Mounted)

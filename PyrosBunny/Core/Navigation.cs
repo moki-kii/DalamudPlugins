@@ -139,6 +139,38 @@ internal sealed partial class Navigation(Hunt hunt, INavmesh mesh, Func<bool>? j
 
     public Vector3 Home { get; private set; }=hunt.Home;
     public bool North=>hunt.North;
+    private bool yAxisTravel;
+    public bool YAxisReplanPending { get; private set; }
+    public bool ConsumeYAxisReplan()
+    {
+        var pending = YAxisReplanPending;
+        YAxisReplanPending=false;
+        return pending;
+    }
+    public bool YAxisTravel
+    {
+        get => yAxisTravel;
+        set
+        {
+            if (yAxisTravel == value) return;
+            if (!value && Active && yAxisDirect)
+            {
+                Stop("附近有玩家，已回到地面并恢复原有寻路。");
+                YAxisReplanPending=true;
+            }
+            else if (value && Active && !yAxisDirect)
+            {
+                Stop("附近已无其他玩家，已启用 Y 轴偏移并切换为直线寻路。");
+            }
+            yAxisTravel = value;
+            // Also flag a change while vnavmesh is between legs or momentarily
+            // idle; the survey/loot state machine must replan from the current
+            // position rather than finish the old strategy.
+            YAxisReplanPending=true;
+        }
+    }
+    private bool yAxisDirect;
+    public bool YAxisDirectActive => yAxisDirect;
     public bool GroundReady => mesh.Available && mesh.Ready && mesh.MovementAllowed;
     public Vector3? CombatGround(Vector3 point)
     {
@@ -197,6 +229,8 @@ internal sealed partial class Navigation(Hunt hunt, INavmesh mesh, Func<bool>? j
         ResetBypass();
         relocation=false;
         BoundaryBlocked = NoRoute = Stalled = bypassed = false;
+        yAxisDirect = false;
+        YAxisReplanPending = false;
         leg = Leg.Direct;
         postLabel = after;
         // The scheduler has already selected the destination region. Keep the
@@ -225,6 +259,17 @@ internal sealed partial class Navigation(Hunt hunt, INavmesh mesh, Func<bool>? j
             Target = point;
             start = player;
             started = now;
+            // With the Y-axis offset active, use only ordinary vnavmesh travel to
+            // the survey point or chest. The server no longer pulls nearby high-level mobs.
+            if (YAxisTravel && hunt.North && ((after == null && hunt.Guided) || after == "本轮宝箱"))
+            {
+                yAxisDirect = true;
+                routeVia = null;
+                cancel = new();
+                pending = mesh.Find(player, point.World, cancel.Token);
+                Status = $"正在规划到{Label(point)}的地面路线…";
+                return;
+            }
             if (campDrop) { StartCampDrop(player,now); return; }
             // The destination region may already have switched while we are still on a southern ledge.
             if (after is ("南兔刷新点" or "调查队修理工" or MelderLabel or ShardLabel or SkipLabel) && BeginDescent(player,now)) return;
@@ -290,6 +335,8 @@ internal sealed partial class Navigation(Hunt hunt, INavmesh mesh, Func<bool>? j
             { Stop("起跳前进战，取消高台下跳。"); return; }
             if (leg!=Leg.Direct && TickLedge(player,now)) return;
             if (AtDestination(player, target.World)) { Stop(postLabel == null ? "已到目标附近，请使用胡萝卜。" : $"已到达{postLabel}。"); return; }
+            if (yAxisDirect && YAxisTravel && hunt.North && ((postLabel == null && hunt.Guided) || postLabel == "本轮宝箱") &&
+                TickYAxisDirect(player, target, now)) return;
             if (endpoint!=null) RememberPosition(player);
             if (NorthStep(player,target,now)) return;
             if (corridor!=null && ContinueCorridor(player,now)) return;
@@ -332,7 +379,7 @@ internal sealed partial class Navigation(Hunt hunt, INavmesh mesh, Func<bool>? j
                 // The IPC also returns paths that end on the last reachable polygon.
                 // A survey stop must satisfy the same tolerance used on arrival.
                 if (RecoverPartial(player,requested,path,target,now)) return;
-                var partialNorth = AcceptPartialBypass(player, path, requested) ||
+                var partialNorth = AcceptPartialBypass(player, path, requested,now) ||
                     AcceptPartialRetreat(player, path, requested,now);
                 if (path is not { Count: >0 } || (preciseDig || mechanic) && bypass==null && !AtDestination(path[^1],requested) ||
                     (player.Z<0 || North || crossReturn || bypass!=null) && !partialNorth && !Arrived(path[^1],requested) || (relocation || MakingSpace) && !ShortRoute(player,path,requested) ||
@@ -379,7 +426,7 @@ internal sealed partial class Navigation(Hunt hunt, INavmesh mesh, Func<bool>? j
                 { Stop("撤离换位路径绕行过远，重新选点。"); return; }
                 if (!compared && !reviewed && ConsiderCorridor(player,path,now,true)) return;
                 if (CheckThreats(player,path,target,now)) return;
-                if (!reviewed && StartPreview(path,target,now)) return;
+                if (!reviewed && StartPreview(path,now)) return;
                 endpoint = path[^1];
                 mesh.Move(path);
                 lastPosition = player;
@@ -448,6 +495,61 @@ internal sealed partial class Navigation(Hunt hunt, INavmesh mesh, Func<bool>? j
         }
     }
 
+    // Straightforward vnavmesh travel used only while the north Y-axis offset is
+    // active. Deliberately omits north detours, probes, threat scans and special legs.
+    private bool TickYAxisDirect(Vector3 player, Location target, long now)
+    {
+        var requested = target.World;
+        if (pending != null)
+        {
+            if (now - started > 20000) { Stop("规划超时，请稍后重试。"); return true; }
+            if (!pending.IsCompleted) return true;
+            if (pending.IsCanceled) { Stop("路线请求已取消。"); return true; }
+            if (pending.IsFaulted) _ = pending.Exception;
+            var path = pending.IsCompletedSuccessfully ? pending.Result : null;
+            pending = null;
+            cancel?.Dispose();
+            cancel = null;
+            if (Vector3.Distance(start, player) > 5f) { Stop("起点已变化，请站定后重试。"); return true; }
+            if (mesh.Busy) { Stop("其他插件正在寻路，本次未出发。"); return true; }
+            if (path != null && path.Any(p => !float.IsFinite(p.LengthSquared())))
+            { Stop("路线含无效坐标，已停止。"); return true; }
+            if (path is not { Count: > 0 } || !Arrived(path[^1], requested))
+            {
+                NoRoute = true;
+                Stop("没有到达目标的完整路线，请手动接近。");
+                return true;
+            }
+            endpoint = path[^1];
+            mesh.Move(path);
+            lastPosition = player;
+            lastMotion = now;
+            Status = $"正在前往{LegName(target)}";
+            return true;
+        }
+        var current = mesh.Waypoints();
+        if (current.Count == 0 || !Owns(current))
+        {
+            // Preserve the short-probe recovery used by the normal survey planner.
+            NoRoute = ProbeRoute && current.Count == 0 && !mesh.Busy && endpoint is { } end &&
+                      Arrived(player, end) && Vector3.Distance(player, requested) <= 5;
+            endpoint = null;
+            Stop(current.Count == 0 ? "路线已结束，请确认距离。" : "路线已由其他任务接管。");
+            return true;
+        }
+        if (Locator.Horizontal(player - lastPosition) >= ProgressDistance)
+        { lastPosition = player; lastMotion = now; }
+        if (now - lastMotion > 10000 || now - started > 300000)
+        {
+            Stalled = now - lastMotion > 10000;
+            Stop("移动停滞或超时，请检查地形后重试。");
+            return true;
+        }
+        var remaining = Locator.Horizontal((endpoint ?? requested) - player);
+        Status = $"前往{LegName(target)}  ·  直线 {remaining:F0} 码";
+        return true;
+    }
+
     private Vector3 LegDestination(Location target) => bypass ?? routeVia ?? leg switch
     {
         Leg.Lip=>Lip, Leg.Takeoff=>Takeoff, Leg.Eight=>EightBase, Leg.Step18=>Step18,
@@ -494,7 +596,7 @@ internal sealed partial class Navigation(Hunt hunt, INavmesh mesh, Func<bool>? j
             if (endpoint != null && Owns(mesh.Waypoints())) mesh.Stop();
         }
         catch (Exception) { Status = "无法确认停止，请在 vnavmesh 中手动停止。"; }
-        finally { endpoint=null; }
+        finally { endpoint=null; yAxisDirect=false; }
     }
 
     private void CancelQuery()

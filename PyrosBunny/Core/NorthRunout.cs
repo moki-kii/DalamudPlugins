@@ -16,6 +16,31 @@ internal sealed partial class Navigation
     private readonly List<(Vector3 Point,long Until)> rejectedExits=[];
     private readonly List<(Vector3 End,long Until)> truncated=[];
     private Vector3? plannedExit;
+    private (Vector3 Goal,string Label,Vector3 Heading)? pausedExit;
+    private Vector3 resumeHeading;
+
+    internal void PauseRunout(Vector3 player)
+    {
+        if (retreat && fixedExit && plannedExit is { } point && !Arrived(player,point))
+            pausedExit=(point,EscapeLeg,TravelDirection(player));
+    }
+
+    // Ignore short bends around rocks. Require sustained travel back against
+    // both the prior heading and the destination before abandoning an exit.
+    private bool Reverses(Vector3 player,IReadOnlyList<Vector3> path)
+    {
+        if (plannedExit is not { } goal) return false;
+        var toward=Heading(goal-player);
+        var forward=resumeHeading==default ? toward : resumeHeading;
+        foreach (var p in path)
+        {
+            var d=p-player;
+            if (Locator.Horizontal(d)<16) continue;
+            var dir=Heading(d);
+            return Vector3.Dot(dir,forward)<-0.75f && Vector3.Dot(dir,toward)<-0.6f;
+        }
+        return false;
+    }
     private bool localExit,westExit,shortExit;
     private bool fixedExit,forceExit;
     private Vector3? sightFallback;
@@ -27,6 +52,8 @@ internal sealed partial class Navigation
 
     internal void ResetRunout()
     {
+        pausedExit=null;
+        resumeHeading=default;
         plannedExit=lastChasePoint=sightFallback=null;
         fixedExit=forceExit=false;
         sightRejections=0;
@@ -80,29 +107,13 @@ internal sealed partial class Navigation
     private bool FixedExitClear(Vector3 player,IReadOnlyList<Vector3> path,IReadOnlyList<NorthThreat> threats,bool moving)
     {
         if (path.Count==0) return false;
-        foreach (var mob in threats)
-        {
-            if (!mob.Pursuing) continue;
-            // A bend around a cliff may initially close the gap. Only reject a
-            // long reversal, a route through the pursuer, or an unsafe endpoint.
-            var start=Locator.Horizontal(player-mob.Position);
-            var end=Locator.Horizontal(path[^1]-mob.Position);
-            if (end<Math.Min(start,18)-1.5f) return false;
-            var limit=Math.Min(start,Math.Max(mob.HitboxRadius+0.5f,Math.Min(start-6,12)));
-            var previous=player;
-            foreach (var point in path)
-            {
-                var (gap,t)=NorthAvoidance.Distance(previous,point,mob.Position);
-                if (gap<limit-0.1f && Math.Abs(Vector3.Lerp(previous,point,t).Y-mob.Position.Y)<9) return false;
-                previous=point;
-            }
-        }
-        var to=path.FirstOrDefault(p=>Locator.Horizontal(p-player)>1,path[^1]);
-        if (Score(player,to,threats,Bunny?.Invoke(),null)<=-100) return false;
+        // Once moving, keep the accepted leg. New chasers can be crossed.
+        // Ground telegraphs are evaluated separately before this check.
+        if (moving) return true;
+        if (Reverses(player,path)) return false;
         if (forceExit) return true;
         var others=threats.Where(t=>!t.Pursuing).ToArray();
-        if (moving ? avoidance.EvacuationSafeToContinue(player,path,others) :
-                     avoidance.EvacuationClear(player,path,others)) return true;
+        if (avoidance.EvacuationClear(player,path,others)) return true;
         if (plannedExit is { } goal && Array.IndexOf(Runouts,goal)>=0)
         {
             sightFallback??=goal;
@@ -125,6 +136,17 @@ internal sealed partial class Navigation
             threats=[..threats,..chasing];
         }
         rejectedExits.RemoveAll(x=>x.Until<=now);
+        resumeHeading=default;
+        if (pausedExit is { } saved)
+        {
+            pausedExit=null;
+            if (!Arrived(player,saved.Goal) && PlanExit(player,saved.Goal,saved.Label,now))
+            {
+                resumeHeading=saved.Heading;
+                forceExit=true;
+                return true;
+            }
+        }
         if (plannedExit is { } prev)
         {
             if (!Arrived(player,prev))

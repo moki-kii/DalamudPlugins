@@ -35,6 +35,9 @@ internal sealed class BunnyRuntime : IDisposable
     private readonly IslandCycle island;
     private readonly LootRun loot;
     private readonly IPlayerState playerState;
+    private readonly YAxisOffsetController yaxis;
+    private readonly YAxisNearbyWatcher nearby;
+    private YAxisDecision yAxisDecision = new(YAxisOffsetReason.Disabled, 0f);
     private string lastIsland="";
     private string lastLoop = "";
     private readonly ICondition conditions;
@@ -50,7 +53,8 @@ internal sealed class BunnyRuntime : IDisposable
         IClientState client, IObjectTable objects, IToastGui toasts, IChatGui chat, IGameGui gui,
         ICondition conditions, IPluginLog log, IFateTable fates, ITargetManager targets, IPlayerState playerState,
         IJobGauges gauges, IDataManager data, Configuration config, Action<Configuration> persist,
-        INavmesh mesh, Action<bool>? onVisibilityChanged=null, IBuddyList? buddies=null)
+        INavmesh mesh, IGameInteropProvider? interop=null, ISigScanner? signatures=null,
+        Action<bool>? onVisibilityChanged=null, IBuddyList? buddies=null)
     {
         this.persist = persist;
         this.commands = commands;
@@ -97,7 +101,7 @@ internal sealed class BunnyRuntime : IDisposable
               Gate=westGate, UseWarp=()=>config.WestTransit, WarpMesh=mesh };
         loot = new LootRun(hunt, navigation, mesh, game, repair, ()=>config.PauseAtChest,
             ()=>config.Scatter, ()=>config.RepairAfterChest, AfterChest, timing:activeClock, islandLeft:()=>door.RemainingSeconds, opened:RecordLoot)
-            { Gate=westGate, UseWest=()=>config.WestTransit, PrepareNextRegion=PrepareDualRegion, Scheduler=dual };
+            { Magia=new(new MagiaUi(objects,targets,gui,log),navigation,game,()=>config.AutoMagia), Gate=westGate, UseWest=()=>config.WestTransit, PrepareNextRegion=PrepareDualRegion, Scheduler=dual };
         loop.RegionTravel=loot;
         survey = new Survey(hunt, navigation, mesh, new Carrot(conditions), loot, game);
         survey.ChaseLog=message=>log.Information("{Chase}",message);
@@ -105,7 +109,11 @@ internal sealed class BunnyRuntime : IDisposable
         survey.UseWest=()=>config.WestTransit;
         survey.ClearGuard=()=>config.ClearNorthGuard;
         survey.GuardBattle=battle;
-        panel = new Panel(hunt, gui, navigation, survey, trigger, SetTrigger, loop, SetLoop, config, SetMode, Save, island, StartRound, SetRegionMode, dual, onVisibilityChanged);
+        if (interop == null || signatures == null)
+            log.Warning("北兔 Y 轴偏移缺少游戏接口注入，将保留原有寻路与规避。");
+        yaxis = new YAxisOffsetController(interop!, signatures!, objects, log);
+        nearby = new YAxisNearbyWatcher(objects, config, log);
+        panel = new Panel(hunt, gui, navigation, survey, trigger, SetTrigger, loop, SetLoop, config, SetMode, Save, island, StartRound, SetRegionMode, dual, nearby, ()=>yAxisDecision, onVisibilityChanged);
         if (!commands.AddHandler(Command, new CommandInfo(OnCommand)
             { HelpMessage = "south / north / both 切换南兔、北兔或南北轮转。mode 1-4 切换模式，loop 本次自动参战寻宝，renew 立即退岛重进并准备文理，on 拿兔自动寻宝，off 关闭自动开始和循环，auto 仅启动本轮，stop 全部停止。go 前往，reset 清空，undo 撤销，map 插旗。" }))
             throw new InvalidOperationException("命令 /tz 已被占用。");
@@ -414,6 +422,8 @@ internal sealed class BunnyRuntime : IDisposable
         var now = Environment.TickCount64;
         if (now < nextUpdate) return;
         nextUpdate = now + (navigation.Active || survey.Active ? 80 : 200);
+        nearby.Refresh(client.IsLoggedIn && client.TerritoryType == Hunt.Pyros ? objects.LocalPlayer : null);
+        SyncYAxis();
         if (island.Active) { AdvanceIsland(now); return; }
         if (ResumeGrace(now) && client.TerritoryType is 0 or Hunt.Pyros && objects.LocalPlayer?.IsDead!=true &&
             (client.TerritoryType==0 || Loading || objects.LocalPlayer==null || !client.IsLoggedIn)) return;
@@ -497,6 +507,7 @@ internal sealed class BunnyRuntime : IDisposable
             loop.Stop("本轮寻宝未启动，南兔循环已停止。");
         var wasActive=survey.Active;
         survey.Tick(panel.Player, locked, now, combat);
+        SyncYAxis();
         if (island.Active) { loop.Stop(); trigger.Cancel(); return; }
         if (loop.Enabled)
         {
@@ -552,6 +563,15 @@ internal sealed class BunnyRuntime : IDisposable
             Receive(message.OriginalMessage.ToString());
     }
 
+    private void SyncYAxis()
+    {
+        var policy = YAxisOffset.Decide(config.NorthYOffset, hunt.North, survey.Active, survey.Finishing, island.Active,
+            loot.ChestPending, loot.ChestEngaged, nearby.Detected, config.NorthYOffsetMeters);
+        yaxis.SetActive(policy.Active, policy.Meters);
+        yAxisDecision = policy.Active && !yaxis.Active ? new(YAxisOffsetReason.Inactive, 0f) : policy;
+        navigation.YAxisTravel = yaxis.Active;
+    }
+
     private void OnToast(ref SeString text, ref ToastOptions options, ref bool handled) => Receive(text.TextValue);
     private void OnQuest(ref SeString text, ref QuestToastOptions options, ref bool handled) => Receive(text.TextValue);
     private void OnError(ref SeString text, ref bool handled) => Receive(text.TextValue);
@@ -592,6 +612,7 @@ internal sealed class BunnyRuntime : IDisposable
         toasts.QuestToast -= OnQuest;
         toasts.ErrorToast -= OnError;
         chat.ChatMessage -= OnChat;
+        yaxis.Dispose();
         panel.StopAll();
     }
 }

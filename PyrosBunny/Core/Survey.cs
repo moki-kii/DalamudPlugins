@@ -70,7 +70,10 @@ internal sealed partial class Survey(Hunt hunt, Navigation nav, INavmesh mesh, I
         nav.SetAuto(false);
         lastExit=null;
         dodgingZone=false;
-        nextDodge=0;
+        nav.ClearTurns();
+        turnStep=false;
+        dodgeHeading=default;
+        nextDodge=turnAfter=0;
         nav.Clear();
         ResetGuard();
         triedWest=false;
@@ -136,7 +139,7 @@ internal sealed partial class Survey(Hunt hunt, Navigation nav, INavmesh mesh, I
                     ResumeGround(reading.Origin, reading.Milliseconds, "沿途复测已排除西北传送区，改走地面路线。");
                 return;
             }
-            if (remaining == 1 || WantsWest(reading.Origin))
+            if (remaining == 1 || (!nav.YAxisTravel && WantsWest(reading.Origin)))
             {
                 nav.Stop("");
                 phase=Phase.Plan;
@@ -198,11 +201,12 @@ internal sealed partial class Survey(Hunt hunt, Navigation nav, INavmesh mesh, I
             if (phase==Phase.Transit && sentWest) { TransitTick(player,now,inCombat); return; }
             if (!mesh.Available || !mesh.Ready || !mesh.MovementAllowed)
             { End("请确认 vnavmesh 就绪并允许移动。"); return; }
-            if (hunt.North && DodgeZone(player,now)) return;
-            if (hunt.North && Escape(player,now,inCombat)) return;
+            ResumeYAxisTravel(player,now);
+            if (!nav.YAxisTravel && hunt.North && DodgeZone(player,now,inCombat)) return;
+            if (!nav.YAxisTravel && hunt.North && Escape(player,now,inCombat)) return;
             if (movingRequest>=0 && now-movingRequest>2200) movingRequest=-1;
             if (phase==Phase.Transit) { TransitTick(player,now,inCombat); return; }
-            if (hunt.North && WatchGuard(player,now,inCombat)) return;
+            if (!nav.YAxisTravel && hunt.North && WatchGuard(player,now,inCombat)) return;
             if (phase is not (Phase.Travel or Phase.Relocating) && mesh.Busy)
             { End("其他任务正在使用 vnavmesh，已停止。"); return; }
             if (inCombat && (phase==Phase.Settle || phase==Phase.AwaitHint && now-changed>=3000))
@@ -262,7 +266,7 @@ internal sealed partial class Survey(Hunt hunt, Navigation nav, INavmesh mesh, I
                         if (!outbound.Ready(now,inCombat)) { Status=outbound.Status; return; }
                         departed=true;
                     }
-                    if (WantsWest(player)) { StartWest(player,now); return; }
+                    if (!nav.YAxisTravel && WantsWest(player)) { StartWest(player,now); return; }
                     if (hunt.Locator.Candidates.Count == 1)
                     {
                         final = true;
@@ -324,7 +328,15 @@ internal sealed partial class Survey(Hunt hunt, Navigation nav, INavmesh mesh, I
                         }
                         return;
                     }
-                    if ((Navigation.Arrived(player,destination) || (final && (Navigation.AtEightBase(player,destination) ||
+                    if (nav.ConsumeYAxisReplan())
+                    {
+                        // The nearby-player state changed mid-route: Navigation stopped the old
+                        // strategy (direct or normal avoidance). Plan again from the current spot.
+                        phase=Phase.Plan;
+                        Status="Y 轴偏移或附近玩家状态变化，正在重新规划路线。";
+                        return;
+                    }
+                    if ((Navigation.Arrived(player,destination) || (!nav.YAxisTravel && final && (Navigation.AtEightBase(player,destination) ||
                         hunt.North && Locator.Horizontal(player-destination)<=3.8f && MathF.Abs(player.Y-destination.Y)<=3f))) && !mesh.Busy)
                     { Settle(player,now); return; }
                     if (!final && nav.NoRoute && !mesh.Busy && Vector3.Distance(player,destination)<=5)

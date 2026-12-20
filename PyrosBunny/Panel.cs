@@ -10,7 +10,8 @@ namespace PyrosBunny;
 internal sealed class Panel(Hunt hunt, IGameGui gui, Navigation navigation, Survey survey,
     BunnyTrigger trigger, Action<bool> setTrigger, FateLoop loop, Action<bool> setLoop,
     Configuration config, Action<PlayMode> setMode, Action save, IslandCycle island, Action startRound,
-    Action<bool,bool> setRegionMode, DualScheduler dual, Action<bool>? onVisibilityChanged=null)
+    Action<bool,bool> setRegionMode, DualScheduler dual, YAxisNearbyWatcher nearby,
+    Func<YAxisDecision> yAxisDecision, Action<bool>? onVisibilityChanged=null)
 {
     private static readonly Vector4 Jade = new(0.42f, 0.92f, 0.78f, 1);
     private static readonly Vector4 Amber = new(1, 0.8f, 0.42f, 1);
@@ -22,6 +23,7 @@ internal sealed class Panel(Hunt hunt, IGameGui gui, Navigation navigation, Surv
     private int band;
     private string? mapError;
     private bool visible;
+    private bool confirmClearNearbyWhitelist;
     public bool Visible
     {
         get => visible;
@@ -103,7 +105,7 @@ internal sealed class Panel(Hunt hunt, IGameGui gui, Navigation navigation, Surv
     private void DrawOptions()
     {
         var magia=config.AutoMagia;
-        if (Checkbox("自动调魔素板（南雷、北水），以太耗尽时回北点补充",ref magia))
+        if (Checkbox("自动调魔素板（南雷、北水），以太耗尽时开箱后补充",ref magia))
         { config.AutoMagia=magia; save(); }
         var delay=config.FightDelaySeconds;
         SetNextItemWidth(GetFontSize()*7);
@@ -135,6 +137,19 @@ internal sealed class Panel(Hunt hunt, IGameGui gui, Navigation navigation, Surv
             if (Checkbox("北兔/双兔 · 利用岛内以太之光传送（西行/返程/跨区/修理）",ref west))
             { config.WestTransit=west; save(); }
             TextDisabled("N01–N09、N11 经耐热/碳酸岩往返，跨区联动北点与龙星观测站。");
+            var yOffset=config.NorthYOffset;
+            if (Checkbox("北兔 · 启用 Y 轴偏移，按附近玩家自动调整",ref yOffset))
+            { config.NorthYOffset=yOffset; save(); }
+            if (yOffset)
+            {
+                var meters=Core.YAxisOffset.Normalize(config.NorthYOffsetMeters);
+                if (ImGui.InputFloat("Y 轴偏移（米）",ref meters,0.5f,1f,"%.1f"))
+                { config.NorthYOffsetMeters=Core.YAxisOffset.Normalize(meters); save(); }
+                TextDisabled($"默认 {Core.YAxisOffset.DefaultMeters:F1} 米，范围 {Core.YAxisOffset.MinMeters:F1} 至 {Core.YAxisOffset.MaxMeters:F1} 米。");
+                TextWrapped("取得北兔并开始自动寻宝后生效；FATE 和拿兔途中保持原样。附近没有其他非白名单玩家、扫描正常时，前往测量点或宝箱途中使用上方偏移，只走普通网格寻路，不再计算北区绕行。出现非白名单玩家、扫描失败或不可用时立即回到地面 0 米并恢复原有北区寻路；对方离开、加入白名单或扫描恢复后自动恢复偏移。");
+                TextWrapped($"没有非白名单玩家靠近时，找到宝箱并接近后自动升到 {Core.YAxisOffset.ChestMeters:F1} 米摸箱；确认开箱获得奖励后自动回到地面 0 米。");
+                DrawYAxisNearby(yAxisDecision());
+            }
             var clear=config.ClearNorthGuard;
             if (Checkbox("北兔 · 等待 30 秒后尝试主动清理单只守箱怪",ref clear))
             { config.ClearNorthGuard=clear; save(); }
@@ -147,6 +162,91 @@ internal sealed class Panel(Hunt hunt, IGameGui gui, Navigation navigation, Surv
         if (pause) DrawReturnRange();
         var scatter=config.Scatter;
         if (Checkbox(hunt.North ? "围绕北兔 FATE 中心分散落点" : "围绕 X24.4 Y25.9 分散落点",ref scatter)) { config.Scatter=scatter; save(); }
+    }
+
+    private void DrawYAxisNearby(YAxisDecision decision)
+    {
+        switch (decision.Reason)
+        {
+            case YAxisOffsetReason.Travel:
+                TextColored(Jade, $"当前：{decision.Meters:F1} 米 · 直达寻路，已暂停北区绕行");
+                break;
+            case YAxisOffsetReason.AtChest:
+                TextColored(Jade, $"当前：{decision.Meters:F1} 米 · 已接近宝箱，正在摸箱");
+                break;
+            case YAxisOffsetReason.NearbyPlayer:
+                if (!nearby.Available)
+                    TextColored(Amber, "当前：0.0 米（地面）· 尚未确认周围无人，保守保持原样");
+                else
+                {
+                    var nearest=nearby.NearestDistance>=0 ? $"，最近 {nearby.NearestDistance:0.0} 米" : "";
+                    TextColored(Amber, $"当前：0.0 米（地面）· 附近有非白名单玩家{nearest}，偏移已暂停");
+                }
+                break;
+            case YAxisOffsetReason.Inactive:
+                TextDisabled("当前：0.0 米（地面）· 未在自动寻宝，或偏移接口不可用");
+                break;
+            default:
+                TextDisabled("当前：0.0 米（地面）· 已停用");
+                break;
+        }
+        var radius=Core.YAxisNearbyRules.NormalizeRadius(config.YAxisNearbyRadius);
+        SetNextItemWidth(GetFontSize()*8);
+        if (ImGui.InputFloat("附近玩家检测半径（米）",ref radius,1f,10f,"%.0f"))
+        { config.YAxisNearbyRadius=Core.YAxisNearbyRules.NormalizeRadius(radius); save(); }
+        TextDisabled($"{Core.YAxisNearbyRules.MinRadiusMeters:0}–{Core.YAxisNearbyRules.MaxRadiusMeters:0} 米 · 默认 {Core.YAxisNearbyRules.DefaultRadiusMeters:0} 米；只扫描其他玩家，白名单玩家不会关闭偏移。");
+        if (nearby.Faulted)
+        {
+            TextColored(Amber,"扫描其他玩家失败，保守保持地面 0 米。");
+            return;
+        }
+        if (!nearby.Available)
+        {
+            TextDisabled("进入涌火之地后自动开始扫描；扫描不可用时保持地面 0 米。");
+            return;
+        }
+        TextWrapped($"检测范围内其他玩家：{nearby.Nearby.Count} 人");
+        if (nearby.Nearby.Count==0) TextDisabled("检测范围内没有其他玩家。");
+        for (var i=0;i<nearby.Nearby.Count;i++)
+        {
+            var player=nearby.Nearby[i];
+            var listed=nearby.IsWhitelisted(player);
+            TextWrapped($"{player.DisplayName} · {player.Distance:0.0} 米 · {(listed ? "白名单" : "非白名单")}");
+            SameLine();
+            if (listed)
+            {
+                if (SmallButton($"移出白名单##nearbyRemove{i}") && nearby.RemoveFromWhitelist(player)) save();
+            }
+            else if (SmallButton($"加入白名单##nearbyAdd{i}") && nearby.AddToWhitelist(player)) save();
+        }
+        var whitelist=config.YAxisNearbyWhitelist;
+        if (whitelist.Count==0) return;
+        Separator();
+        TextWrapped($"已保存的白名单：{whitelist.Count} 人（在附近时不关闭 Y 轴偏移）");
+        for (var i=whitelist.Count-1;i>=0;i--)
+        {
+            var entry=whitelist[i];
+            if (entry==null) continue;
+            TextWrapped(entry.DisplayName);
+            SameLine();
+            if (SmallButton($"移出白名单##savedNearbyRemove{i}") && nearby.RemoveWhitelistEntry(entry)) save();
+        }
+        if (!confirmClearNearbyWhitelist)
+        {
+            if (SmallButton("清空白名单##nearbyClear")) confirmClearNearbyWhitelist=true;
+        }
+        else
+        {
+            TextColored(Amber,"确认清空全部白名单？");
+            if (SmallButton("确认清空##nearbyClearConfirm"))
+            {
+                nearby.ClearWhitelist();
+                confirmClearNearbyWhitelist=false;
+                save();
+            }
+            SameLine();
+            if (SmallButton("取消##nearbyClearCancel")) confirmClearNearbyWhitelist=false;
+        }
     }
 
     private void DrawReturnRange()

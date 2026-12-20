@@ -126,7 +126,7 @@ internal sealed class MagiaTrip(IMagia ui,Navigation nav,ICoffers game,Func<bool
 
     // Only take navigation ownership between hunts. Never interrupt a live
     // fight or a pending transfer to spend a charge.
-    public bool Tick(Vector3 p,bool north,long now,bool combat,bool running,IWestGate? gate,INavmesh? mesh,bool allowWarp)
+    public bool Tick(Vector3 p,bool north,long now,bool combat,bool running,IWestGate? gate,INavmesh? mesh,bool allowWarp,bool afterChest=false)
     {
         if (warp.Active && !warp.Committed && ui.Read() is {Charge: >0})
             return Finish(now,"前往传送点时魔素以太已恢复，恢复兔子路线。",true);
@@ -155,13 +155,13 @@ internal sealed class MagiaTrip(IMagia ui,Navigation nav,ICoffers game,Func<bool
         if (board.Charge>0)
         {
             if (Active) Finish(now,"途中魔素以太已自然恢复，恢复兔子路线。",true);
-            if (!game.Occupied) Adjust(board,north,now);
+            if (!afterChest && !game.Occupied) Adjust(board,north,now);
             return false;
         }
         ResetRotation();
         if (!Active)
         {
-            if (combat || running || now<retry || game.Occupied || !nav.CanAutoStart) return false;
+            if (!afterChest || combat || running || now<retry || game.Occupied || !nav.CanAutoStart) return false;
             Active=true;
             deadline=now+240000;
             next=now;

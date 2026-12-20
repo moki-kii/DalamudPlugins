@@ -22,6 +22,13 @@ internal static class EscapeChecks
         check(nav.Escaping && nav.Active,"Escapes before first hint");
         nav.Tick(p,false,200);
         check(game.Busy && Math.Abs(game.Route[^1].X-p.X)>18,"Dodge salt swallow line");
+        var dir=Vector3.Normalize(game.Route[^1]-p);
+        nav.Zones=()=>[new NorthZone(p+dir*10,2,3,0,0)];
+        nav.Tick(p,false,300);
+        s.Tick(p,false,300,true);
+        check(nav.ExitingZone && nav.Target is { } exit && Vector3.Dot(exit.World-p,dir)>0 &&
+            !NorthZone.Blocked(p,[exit.World],nav.Zones()),"Forward sidestep for blocked escape");
+        nav.Zones=null;
         s.End();
         check(!game.Busy && !s.Active,"Stop cancels escape");
         nav.Bunny=null;
@@ -37,6 +44,13 @@ internal static class EscapeChecks
         mobs.Add(new(6,p-Vector3.UnitX*6,1,true));
         s.Tick(p,false,1600,true);
         check(nav.Escaping && game.Busy && game.Route==route,"Keep outbound path");
+        nav.Zones=()=>[new NorthZone(p,2,4,0,0)];
+        nav.Bunny=()=>p-Vector3.UnitX;
+        nav.Tick(p,false,1700);
+        s.Tick(p,false,1700,true);
+        check(nav.Escaping && game.Busy && game.Route==route,"Do not interrupt safe forward escape through telegraph");
+        nav.Zones=null;
+        nav.Bunny=null;
         for (int i=1;i<=6;i++)
         {
             p=game.Route[^1];

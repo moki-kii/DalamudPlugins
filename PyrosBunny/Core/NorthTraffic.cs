@@ -148,7 +148,7 @@ internal sealed partial class Navigation
     {
         if (!LogDue(reason,t.Id,now)) return;
         var state=t.Pursuing ? "追我" : t.Returning ? "回位预警" : "普通感知";
-        AvoidLog?.Invoke($"北区{reason} · {t.NameId}/{t.Id:X} {t.Detection} {state} · 进战 {t.InCombat} 目标 {t.TargetId:X} · 玩家 {player} 判定点 {t.Position} · 距离 {Locator.Horizontal(player-t.Position):F1} 码");
+        AvoidLog?.Invoke($"北区{reason} · {t.NameId}/{t.Id:X} {t.Detection} {state} · 进战 {t.InCombat} 目标 {t.TargetId:X} · 玩家 {player} 判定点 {t.Position} · 距离 {Locator.Horizontal(player-t.Position):F1} 码 · 朝向 {t.Yaw:F3} rad");
     }
     internal void LogZone(string reason,NorthZone z,Vector3 player,long now)
     {
@@ -156,13 +156,50 @@ internal sealed partial class Navigation
             AvoidLog?.Invoke($"北区{reason} · {z.NameId}/{z.CasterId:X} 技能 {z.ActionId} 目标 {z.TargetId:X} · 玩家 {player} 范围中心 {z.Center}");
     }
     private List<Vector3>? heldPath;
-    private bool exitingZone;
+    private bool exitingZone,precaution;
     internal bool ExitingZone=>Active && exitingZone;
 
-    internal void ExitZone(Vector3 player,Vector3 point,long now)
+    // Survive Stop/Begin between the precautionary step and the following leg.
+    private readonly Dictionary<ulong,(Vector3 At,long Until)> turnMemory=new();
+    internal void RememberTurn(NorthThreat mob,long now) =>
+        turnMemory[mob.Id]=(mob.Position,now+15000);
+    internal void ClearTurns()=>turnMemory.Clear();
+
+    internal IReadOnlyList<NorthThreat> ApplyTurns(Vector3 player,IReadOnlyList<NorthThreat> mobs,long now)
+    {
+        if (turnMemory.Count==0) return mobs;
+        foreach (var (id,entry) in turnMemory.ToArray())
+        {
+            var live=mobs.FirstOrDefault(t=>t.Id==id);
+            if (entry.Until<=now || live.Id!=0 && (live.Pursuing || live.InCombat || live.Returning ||
+                live.Detection!=Sense.Sight || Locator.Horizontal(live.Position-entry.At)>=5 &&
+                Locator.Horizontal(live.Position-player)>live.HitboxRadius+10))
+                turnMemory.Remove(id);
+        }
+        if (turnMemory.Count==0) return mobs;
+        return mobs.Select(t=>turnMemory.ContainsKey(t.Id) ? t with {TurnBuffer=true} : t).ToArray();
+    }
+
+    internal bool HeldForZone=>heldPath!=null;
+    internal NorthZone? HeldZone(Vector3 player,IReadOnlyList<NorthZone> zones) =>
+        retreat && heldPath!=null ? NorthZone.BlockingZone(player,heldPath,zones) : null;
+
+    internal Vector3 TravelDirection(Vector3 player)
+    {
+        if (Active)
+        {
+            var path=heldPath ?? mesh.Waypoints();
+            foreach (var v in path)
+                if (Locator.Horizontal(v-player)>2) return Heading(v-player);
+            if (Target is { } goal) return Heading(goal.World-player);
+        }
+        return default;
+    }
+
+    internal void ExitZone(Vector3 player,Vector3 point,long now,bool cautious=false)
     {
         Begin(new(0,point),player,now,true,zoneExit:true);
-        if (Active) exitingZone=relocation=preciseDig=true;
+        if (Active) { exitingZone=relocation=preciseDig=true; precaution=cautious; }
     }
 }
 
@@ -172,17 +209,64 @@ internal sealed partial class Survey
     private long nextDodge;
     private Vector3? lastExit;
 
-    private bool DodgeZone(Vector3 player,long now)
+    private Vector3 dodgeHeading;
+    private long turnAfter;
+    private bool turnStep;
+    private NorthThreat turningMob;
+    private Vector3 turnStart;
+
+    private bool AvoidTurn(Vector3 player,long now,IReadOnlyList<NorthZone> zones)
     {
-        if (nav.Zones==null) return false;
-        var zones=nav.Zones();
-        if (!zones.Any(z=>z.Contains(player)))
+        if (now<turnAfter || nav.Threats==null || fightingGuard!=0 ||
+            !(nav.WaitingOnThreat || nav.HeldForZone && !nav.Escaping || !nav.Active && (phase==Phase.Guard || !final && phase==Phase.Settle)) || mesh.Busy) return false;
+        var mobs=nav.ApplyTurns(player,nav.Threats(),now);
+        if (mobs.Any(t=>t.Pursuing)) return false;
+        var avoid=new NorthAvoidance();
+        var close=mobs.Where(t=>t.Detection==Sense.Sight && !t.Returning && !t.InCombat &&
+            Math.Abs(player.Y-t.Position.Y)<6 && Locator.Horizontal(player-t.Position)<t.HitboxRadius+5)
+            .OrderBy(t=>Locator.Horizontal(player-t.Position)).FirstOrDefault();
+        if (close.Id==0) return false;
+        turnAfter=now+1200;
+        var away=player-close.Position;
+        var angle=MathF.Atan2(away.Z,away.X);
+        foreach (var i in new[]{0,1,-1,2,-2,3,-3})
         {
-            if (!dodgingZone) return false;
-            if (nav.ExitingZone && zones.Count!=0) return true;
+            var a=angle+i*MathF.PI/8;
+            var raw=player+6*new Vector3(MathF.Cos(a),0,MathF.Sin(a));
+            if (mesh.Project(raw) is not { } floor || !float.IsFinite(floor.LengthSquared()) ||
+                Vector3.DistanceSquared(floor,raw)>4 || floor.Z>=0 ||
+                Locator.Horizontal(floor-close.Position)<Locator.Horizontal(away)+3 ||
+                NorthZone.Blocked(player,[floor],zones) || !avoid.IsClear(player,[floor],mobs)) continue;
+            nav.LogAvoid("等待时远离视觉怪",close,player,now);
+            if (nav.Active) nav.Stop("");
+            nav.ExitZone(player,floor,now,true);
+            turningMob=close;
+            turnStart=player;
+            turnStep=dodgingZone=true;
+            Status="等待时远离近身视觉怪。";
+            return true;
+        }
+        return false;
+    }
+
+    private bool DodgeZone(Vector3 player,long now,bool combat)
+    {
+        if (turnStep && !nav.ExitingZone && Locator.Horizontal(player-turnStart)>=2 &&
+            Locator.Horizontal(player-turningMob.Position)>Locator.Horizontal(turnStart-turningMob.Position))
+            nav.RememberTurn(turningMob,now);
+        var zones=nav.Zones?.Invoke() ?? [];
+        var bunny=zones.Count>0 ? nav.Bunny?.Invoke() : null;
+        var inside=zones.Any(z=>z.Contains(player));
+        var lagging=bunny is { } b && zones.Any(z=>z.Contains(b));
+        var ahead=nav.HeldZone(player,zones);
+        if (!inside && !lagging && ahead==null)
+        {
+            if (!dodgingZone) return !combat && AvoidTurn(player,now,zones);
+            if (nav.ExitingZone && (turnStep || zones.Count!=0 || phase==Phase.Retreat)) return true;
             if (nav.ExitingZone) nav.Stop("");
-            dodgingZone=false;
+            dodgingZone=turnStep=false;
             lastExit=null;
+            dodgeHeading=default;
             if (phase is Phase.Travel or Phase.Relocating or Phase.Select or Phase.Reposition or Phase.Settle)
             {
                 if (hunt.Locator.Samples.Count==0) Settle(player,now);
@@ -190,22 +274,51 @@ internal sealed partial class Survey
             }
             return false;
         }
-        if (nav.ExitingZone) return true;
-        nav.LogZone("圈内闪避",zones.First(z=>z.Contains(player)),player,now);
-        if (nav.Active) nav.Stop("");
+        if (nav.ExitingZone && !turnStep) return true;
+        var escaping=phase==Phase.Retreat || nav.Escaping || combat;
+        var heading=nav.TravelDirection(player);
+        // Keep an already safe moving leg. Navigation checks the live polyline every tick.
+        if (nav.IsMoving && !turnStep && (escaping || lagging) && heading!=default &&
+            !NorthZone.Blocked(player,mesh.Waypoints(),zones) &&
+            (!lagging || inside || Vector3.Dot(heading,player-bunny!.Value)>0))
+        {
+            Status="保持移动，带兔子离开范围攻击。";
+            return true;
+        }
+        if (heading==default || turnStep) heading=dodgeHeading;
+        if (!inside && lagging && (heading==default || Vector3.Dot(heading,player-bunny!.Value)<=0))
+            heading=player-bunny!.Value;
+        heading.Y=0;
+        if (heading.LengthSquared()<0.01f) heading=Vector3.UnitX;
+        heading=Vector3.Normalize(heading);
+        var danger=ahead ?? zones.First(z=>z.Contains(player) || bunny is { } pos && z.Contains(pos));
+        nav.LogZone(lagging ? "带兔离圈" : "圈内闪避",danger,player,now);
+        if (nav.Active)
+        {
+            nav.PauseRunout(player);
+            nav.Stop("");
+        }
         dodgingZone=true;
-        Status="躲避野怪范围攻击…";
+        turnStep=false;
+        dodgeHeading=heading;
+        Status=lagging ? "带幸福兔离开范围攻击…" : "躲避野怪范围攻击…";
         if (mesh.Busy || now<nextDodge) return true;
         nextDodge=now+200;
         var mobs=(nav.Threats?.Invoke() ?? []).Where(t=>!t.Pursuing).ToArray();
         var avoidance=new NorthAvoidance();
         Vector3? fallback=null;
-        // Defer mesh IPC until after inexpensive geometry checks.
         var projections=0;
-        for (int distance=4;distance<=15 && projections<24;distance++)
+        var found=false;
+        var baseAngle=MathF.Atan2(heading.Z,heading.X);
+        // Try the forward half first during escape, then side and rear if necessary.
+        var preferForward=escaping || lagging;
+        for (int pass=0;pass<2 && !found && projections<24;pass++)
+        for (int distance=pass==0 && preferForward ? 7 : 4;distance<=15 && !found && projections<24;distance++)
         for (int i=0;i<16 && projections<24;i++)
         {
-            var angle=i*MathF.PI/8;
+            var offset=(i+1)/2*(i%2==0 ? -1 : 1);
+            if ((pass==0)!=(preferForward && Math.Abs(offset)<=3)) continue;
+            var angle=baseAngle+offset*MathF.PI/8;
             var point=player+distance*new Vector3(MathF.Cos(angle),0,MathF.Sin(angle));
             if (zones.Any(z=>z.Contains(point)) || NorthZone.Blocked(player,[point],zones) ||
                 fallback!=null && !avoidance.IsClear(player,[point],mobs)) continue;
@@ -214,17 +327,17 @@ internal sealed partial class Survey
                 !float.IsFinite(floor.LengthSquared()) || Vector3.DistanceSquared(point,floor)>4 ||
                 floor.Z>=0 || Navigation.Arrived(player,floor) ||
                 lastExit is { } last && Vector3.DistanceSquared(last,floor)<2 ||
-                NorthZone.Blocked(player,[floor],zones)) continue;
+                zones.Any(z=>z.Contains(floor)) || NorthZone.Blocked(player,[floor],zones)) continue;
             fallback??=floor;
             if (!avoidance.IsClear(player,[floor],mobs)) continue;
-            lastExit=floor;
-            nav.ExitZone(player,floor,now);
-            return true;
+            fallback=floor;
+            found=true;
+            break;
         }
-        // If every reachable direction risks aggro, getting out of the telegraph comes first.
         if (fallback is { } exit)
         {
             lastExit=exit;
+            dodgeHeading=exit-player;
             nav.ExitZone(player,exit,now);
         }
         return true;

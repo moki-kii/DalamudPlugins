@@ -413,8 +413,14 @@ internal sealed partial class FateBattle(Hunt hunt,IFateTable fates, IObjectTabl
         if (objects.LocalPlayer is not { } me || me.IsDead || me.IsCasting ||
             objects.SearchById(id) is not IBattleNpc enemy || enemy.NameId!=foe.Name) return false;
         var live=Read(enemy);
-        if (defending ? (guard ? !Eligible(id) : !live.Threatens(me.GameObjectId)) || !me.StatusList.Any(s=>s.StatusId==Hunt.GuidingStatus)
-                      : !live.Enemy) return false;
+        if (defending)
+        {
+            if (guard ? !Eligible(id) : !live.Threatens(me.GameObjectId)) return false;
+            var northHawk=!guard && hunt.North && hunt.State==HuntState.Waiting && live.Name==7833 &&
+                FateLoop.NearEvent(me.Position,true);
+            if (!northHawk && !me.StatusList.Any(s=>s.StatusId==Hunt.GuidingStatus)) return false;
+        }
+        else if (!live.Enemy) return false;
         if (defending) aim=new(live,1);
         if (!Attackable(enemy,me.ClassJob.RowId)) return false;
         var mgr=ActionManager.Instance();

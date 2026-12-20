@@ -20,6 +20,43 @@ internal sealed partial class Survey
         calmSince=-1;
     }
 
+    // The offset can be restored while the ordinary nearby-player avoidance is
+    // retreating, guarding a dig spot, taking cover from a zone, or starting a
+    // west transit. Those strategies are owned by the surface path only. Drop
+    // their transient state and let Plan start straight travel to the target.
+    private void ResumeYAxisTravel(Vector3 player,long now)
+    {
+        if (!nav.YAxisTravel || !hunt.North) return;
+        var retreating=phase==Phase.Retreat;
+        var guarding=phase==Phase.Guard;
+        var transiting=phase==Phase.Transit && !sentWest;
+        var dodging=dodgingZone || turnStep;
+        if (!retreating && !guarding && !transiting && !dodging) return;
+        if (transiting)
+        {
+            triedWest=true;
+            outbound=null;
+            departed=false;
+        }
+        if (nav.Active) nav.Stop("");
+        ResetGuard();
+        ResetEscape();
+        movingRequest=-1;
+        dodgingZone=turnStep=false;
+        turningMob=default;
+        dodgeHeading=default;
+        nextDodge=turnAfter=0;
+        lastExit=null;
+        nav.ClearTurns();
+        nav.ConsumeYAxisReplan();
+        if (hunt.Locator.Samples.Count==0) Settle(player,now);
+        else
+        {
+            phase=Phase.Plan;
+            Status="已切换为 Y 轴偏移，恢复直线寻路。";
+        }
+    }
+
     // Only called in a guided survey. FATE combat and post-discovery loot own their own states.
     private bool Escape(Vector3 player,long now,bool combat)
     {

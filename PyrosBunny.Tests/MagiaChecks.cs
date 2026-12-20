@@ -69,14 +69,15 @@ internal static class MagiaChecks
             enabled=false;
             check(!Tick(2000) && !n.Active,"Opt out");
             enabled=true;
-            check(Tick(3000) && n.ToMelderActive,"Travel to melder");
+            check(!Tick(2500) && !n.Active,"Zero charge at FATE waits for confirmed chest");
+            check(trip.Tick(h.Home,north,3000,false,false,null,null,false,true) && n.ToMelderActive,"Travel to melder");
             b.State=b.State with {Charge=1};
             check(!Tick(3500) && !n.Active && !trip.Active,"Natural recovery");
             b.State=b.State with {Charge=0};
             var loop=new FateLoop(h,n,g,g){Magia=trip};
             var p=MagiaTrip.Approach;
             loop.Start(p);
-            loop.Tick(p,false,false,false,16000);
+            trip.Tick(p,north,16000,false,false,null,null,false,true);
             check(!g.Mounted,"Dismount before melder");
             loop.Tick(p,false,false,false,17100);
             check(b.Opens==1 && trip.Active,"Open only once");
@@ -89,14 +90,14 @@ internal static class MagiaChecks
             loop.Stop();
             b.State=b.State with {Charge=0};
             g.Mounted=false;
-            trip.Tick(p,north,30000,false,false,null,null,false);
+            trip.Tick(p,north,30000,false,false,null,null,false,true);
             check(!trip.Tick(p,north,37000,false,false,null,null,false) && !trip.Active && b.Closes==2,"Melder timeout");
             check(!Tick(38000),"Backoff failed refill");
             if(north)
             {
                 var transfer=new MagiaTrip(b,n,g,()=>true);
                 var gate=new Gate();
-                bool Travel(Vector3 pos,long now)=>transfer.Tick(pos,true,now,false,false,gate,g,true);
+                bool Travel(Vector3 pos,long now)=>transfer.Tick(pos,true,now,false,false,gate,g,true,true);
                 g.Mounted=true;
                 check(Travel(h.Home,40000) && n.HeadingToShard,"Use central shard for empty board");
                 b.State=b.State with {Charge=1};
@@ -132,6 +133,29 @@ internal static class MagiaChecks
                 }
                 check(legs is >=1 and <=3 && world.Path.LastOrDefault()==h.Home,"Resume beyond A8 "+i);
             }
+        }
+        foreach (var north in new[]{false,true})
+        {
+            var h=new Hunt();h.Select(north);
+            var p=MagiaTrip.Approach;
+            h.Update(795,false,p);
+            var game=new RoundChecks.Game{Mounted=false};
+            var nav=new Navigation(h,game);
+            var board=new Board{State=new(5,0,0,0,0,0,0)};
+            var trip=new MagiaTrip(board,nav,game,()=>true);
+            var loot=new LootRun(h,nav,game,game){Magia=trip};
+            loot.Snapshot(p);
+            game.Chests.Add(new(7,2009532,p,true));
+            loot.Begin(true,0);
+            for (int now=200;now<=2000;now+=200) loot.Tick(p,false,now);
+            check(game.Opens>0 && board.Opens==0 && !trip.Active,"No refill before confirmed coffer");
+            game.Chests.Clear(); game.Gil=200;
+            for (int now=2200;now<=3600;now+=200) loot.Tick(p,false,now);
+            check(board.Opens==1 && trip.Active && loot.Active,"Reward starts refill before return "+loot.Status);
+            board.State=board.State with {Charge=5};
+            loot.Tick(p,false,4800);
+            check(!trip.Active && loot.Returning && board.Closes==1,"Refill resumes loot return");
+            loot.Stop("");
         }
         Console.WriteLine("Magia: south/north, attack, spin fallback, live FATE, refill, resume, timeout and 16 camp bearings per region passed.");
     }

@@ -116,6 +116,7 @@ Check(DncRotation.FullFinish(16003,15997)==16192 && DncRotation.FullFinish(16004
 Check(new AreaShape(2,25,5).Defense(default,default).Hits==1 &&
     new AreaShape(2,0,5).Defense(new(10,0,0),default).Hits==0,"defense counts one aggressor in range");
 NavigationChecks.Run(Check);
+        YAxisOffsetChecks.Run(Check, Simulate);
 Navigation.CheckCrossReturn(Check);
 SurveyChecks.Run(Check, Simulate);
 RoundChecks.Run(Check, Simulate);
@@ -167,7 +168,9 @@ NorthChecks.Run(Check);
 EscapeChecks.Run(Check);
 RunoutChecks.Run(Check);
 MagiaChecks.Run(Check);
+SenseChecks.Calibrate(Check);
 SenseChecks.Run(Check);
 SenseChecks.Traffic(Check);
 SenseChecks.Corridors(Check);
+SenseChecks.Grizzly(Check);
 Console.WriteLine($"PASS: {assertions} checks, 32 texts, {unique}/30 scripted targets, 3000 jittered sequences, navigation.");

@@ -8,9 +8,15 @@ namespace PyrosBunny.Core;
 internal readonly record struct NorthThreat(ulong Id, Vector3 Position, float HitboxRadius, bool Pursuing = false,
     Sense Detection=Sense.Unknown, float Yaw=0,uint Cast=0,int Shape=0,float Length=0,float Width=0,uint NameId=0,bool Returning=false,ulong TargetId=0,bool InCombat=false)
 {
+    public bool TurnBuffer {get;init;}
+    public bool Grizzly=>NameId==7829 && Detection==Sense.Sight;
     public bool Hearing=>Detection is Sense.Sound or Sense.Hawk or Sense.SleepingDragon;
     public float HearingRange=>HitboxRadius+(Detection switch { Sense.SleepingDragon=>11f, Sense.Hawk=>8.5f, _=>9f });
-    public float Contact=>HitboxRadius+(Detection switch { Sense.Sight=>0.3f, _=>1.5f });
+    public float Contact=>HitboxRadius+(Detection switch
+    {
+        Sense.Hawk=>2.3f, Sense.Sound=>1.75f, Sense.SleepingDragon=>1.75f,
+        Sense.Sight=>TurnBuffer ? 5f : 0.3f, _=>1.5f
+    });
 }
 
 internal readonly record struct NorthDanger(ulong Id, Vector3 Position, float Radius, int Segment, float Along);
@@ -35,11 +41,11 @@ internal sealed class NorthAvoidance
     internal float Margin(NorthThreat threat)=>threat.Detection==Sense.SleepingDragon ? 0.3f : DetourMargin;
     public float DangerRadius(NorthThreat threat) =>
         threat.Hearing ? (CanWalk && !threat.Pursuing ? threat.Contact : threat.HearingRange) :
-        MathF.Max(0, threat.HitboxRadius) + (threat.Detection==Sense.Sight ? 9.5f : Padding);
+        MathF.Max(0, threat.HitboxRadius) + (threat.Detection==Sense.Sight ? NorthSenses.SightProfile(threat.NameId).Edge : Padding);
 
     // A retreat path is not a normal destination route: it must move away from
     // anything already targeting the player while also staying outside every
-    // other monster's safety circle (using 95-degree sight cones for non-pursuing
+    // other monster's safety circle (using species-specific sight cones for non-pursuing
     // sight mobs so their backs do not wall off the whole canyon).
     public bool EvacuationClear(Vector3 player, IReadOnlyList<Vector3> path,
         IReadOnlyList<NorthThreat> threats, float minimumGain = 1.5f)

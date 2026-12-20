@@ -78,6 +78,43 @@ internal static class RunoutChecks
     internal static void Run(Action<bool,string> check,Func<Vector3,Vector3,List<Vector3>>? cached=null)
     {
         ReplayMinotaur(check);
+        {
+            // 23:05:22.579, z3fc mesh first bend toward exit four.
+            Vector3 pos=new(151.55869f,676.7742f,-370.59714f);
+            Vector3 bend=new(156.5f,670.25f,-340.25f);
+            var hunt=new Hunt();hunt.Select(true);hunt.Update(795,true,pos);
+            var mesh=new NavigationChecks.Mesh();
+            List<NorthThreat> pack=[new(1,pos-Vector3.UnitZ*10,0.6f,true,Sense.Hawk)];
+            List<NorthZone> circles=[];
+            var nav=new Navigation(hunt,mesh){Threats=()=>pack,Zones=()=>circles};
+            var survey=new Survey(hunt,nav,mesh,new RoundChecks.Game());
+            survey.Begin(pos,0);
+            survey.Tick(pos,false,100,true);
+            var goal=Navigation.Runouts[3];
+            check(mesh.Destination==goal,"Select #4 before sleeping dragon");
+            void Reply(long now,params Vector3[] points)
+            {
+                var req=mesh.Request;mesh.Request=new();req.SetResult([..points]);
+                nav.Tick(pos,false,now,true);
+                survey.Tick(pos,false,now,true);
+            }
+            Reply(200,bend,goal);
+            pack.Add(new(2,new(149.6742f,676.3852f,-365.5481f),5,true,Sense.SleepingDragon));
+            nav.Tick(pos,false,400,true);survey.Tick(pos,false,400,true);
+            check(nav.Escaping && mesh.Stops==0 && mesh.Starts==1,"New dragon cannot cancel #4");
+            circles.Add(new(pos+Vector3.UnitZ*10,2,4,0,0));
+            nav.Tick(pos,false,600,true);survey.Tick(pos,false,600,true);
+            check(nav.ExitingZone && mesh.Destination!=goal,"Dodge on the way to #4");
+            var exit=mesh.Destination;
+            Reply(700,exit);
+            circles.Clear();pos=exit;
+            nav.Tick(pos,false,1200,true);survey.Tick(pos,false,1200,true);
+            check(nav.Escaping && mesh.Destination==goal,"Dodge resumes #4");
+            Reply(1300,bend,goal);
+            check(nav.IsMoving && mesh.Path[^1]==goal,"Resume original exit despite chasers");
+            survey.End();
+            Console.WriteLine("Dragon 23:05:22: keep #4 through aggro, dodge, resume #4");
+        }
         Vector3[] samples=[new(694.356f,676.415f,-109.893f),new(-429.546f,675.149f,-559.454f),
             new(699.283f,661.75f,-794.224f),new(124.878f,681.403f,-84.883f),new(-134.834f,666.844f,-219.785f),
             new(192.272f,676.347f,-374.366f),new(196.961f,676.274f,-376.628f)];
@@ -176,7 +213,7 @@ internal static class RunoutChecks
             m.Request.SetResult([m.Destination]);n.Tick(p,false,100);
             mobs.Add(new(2,p-Vector3.UnitX*14-Vector3.UnitZ*5,1,false,Sense.Sight));
             n.Tick(p,false,300);
-            check(!n.Active && m.Moves==1 && m.Stops==1,"Sight turns towards active escape route");
+            check(n.Active && m.Moves==1 && m.Stops==0,"Keep accepted escape when a bystander turns");
         }
         Console.WriteLine($"Runout ({(cached==null?"mock":"z3fc")}): five exits, five westward legs, two 01:32 origins with simulated pursuit, repeated edge, stall and sight recheck passed.");
     }

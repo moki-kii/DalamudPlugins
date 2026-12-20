@@ -43,8 +43,12 @@ internal sealed partial class FateLoop(Hunt hunt, Navigation nav, ICoffers game,
     private readonly FatePosition spacing=new(Random.Shared,hunt);
     private readonly ShardWarper approachWarp=new();
     private bool triedApproachWarp;
-    private enum ApproachKind { Mechanic, EnterEvent, Search, FiringPosition, InwardDetour }
+    private enum ApproachKind { Hawk, Mechanic, EnterEvent, Search, FiringPosition, InwardDetour }
     private ApproachKind approachKind;
+    private bool clearingHawk;
+    private long hawkProgress,hawkRetry;
+    private ulong delayedHawk;
+    private float hawkDistance;
     private ulong focus;
     private long missingSince=-1,searchRetry;
     private bool searched;
@@ -69,7 +73,7 @@ internal sealed partial class FateLoop(Hunt hunt, Navigation nav, ICoffers game,
         approachWarp.Reset();
         triedApproachWarp=false;
         Enabled=true;
-        nextAction=nextPath=returnAfter=0;
+        nextAction=nextPath=returnAfter=hawkRetry=0;
         Status=approaching ? "准备前往南兔 FATE。" : "已开启本次南兔循环。";
     }
 
@@ -102,6 +106,7 @@ internal sealed partial class FateLoop(Hunt hunt, Navigation nav, ICoffers game,
     {
         if (focus!=0) battle.Release();
         focus=0;
+        clearingHawk=false;
         spacing.Reset();
         approaches=0;
     }
@@ -256,6 +261,7 @@ internal sealed partial class FateLoop(Hunt hunt, Navigation nav, ICoffers game,
                 fighting=recovering=false;
                 returnAfter=now+5000;
             }
+            if (hunt.North && ClearHawk(player,now)) return;
             if (!battle.Delegated && battle.Job==27 && !inCombat && now>=returnAfter &&
                 !game.Mounted && !game.Occupied && !nav.Active && nav.CanAutoStart && battle.PreparePet(now))
             {
@@ -425,6 +431,84 @@ internal sealed partial class FateLoop(Hunt hunt, Navigation nav, ICoffers game,
         if (nav.Fighting) nav.Stop("");
         spacing.Reset();
         Attack(aim,units,now,false);
+    }
+
+    // Attackers() only returns live, attackable overworld mobs targeting us.
+    // Never chase a bee out of the FATE or pull an unengaged pack.
+    private bool ClearHawk(Vector3 player,long now)
+    {
+        var range=BasicActions.Range(battle.Job,true);
+        var bee=battle.Attackers().Where(t=>t.Name==7833 && t.Fate==0 &&
+            (t.Id!=delayedHawk || now>=hawkRetry) &&
+            (Vector3.Distance(player,t.Position)<=range+t.Radius ||
+             Vector3.Distance(player,t.Position)<=25 && FateBoundary.Inside(t.Position,FateBoundary.Normal,true)))
+            .OrderBy(t=>Vector3.DistanceSquared(player,t.Position)).FirstOrDefault();
+        if (bee.Id==0 || range<=0)
+        {
+            if (clearingHawk)
+            {
+                if (nav.Fighting && approachKind==ApproachKind.Hawk) nav.Stop("");
+                ReleaseTarget();
+                nextPath=now;
+            }
+            return false;
+        }
+        if (game.Occupied || battle.Casting || nav.Active && !nav.Fighting) return true;
+        var distance=Vector3.Distance(player,bee.Position);
+        if (focus!=bee.Id)
+        {
+            ReleaseTarget();
+            focus=bee.Id;
+            clearingHawk=true;
+            hawkProgress=now;
+            hawkDistance=distance;
+            nextPath=now;
+        }
+        if (distance<hawkDistance-1)
+        {
+            hawkDistance=distance;
+            hawkProgress=now;
+        }
+        if (now-hawkProgress>=10000)
+        {
+            // An unreachable bee should not monopolize the FATE.
+            delayedHawk=bee.Id;
+            hawkRetry=now+3000;
+            if (nav.Fighting && approachKind==ApproachKind.Hawk) nav.Stop("");
+            ReleaseTarget();
+            return false;
+        }
+        Status="优先清理正在攻击自己的涌火鹰蜂。";
+        if (game.Mounted)
+        {
+            if (now>=nextAction) { game.Dismount(); nextAction=now+1000; }
+            return true;
+        }
+        var reach=range+bee.Radius;
+        if (distance>reach)
+        {
+            if (nav.Fighting && (approachKind!=ApproachKind.Hawk ||
+                Vector3.Distance(nav.Target!.Value.World,bee.Position)>reach)) nav.Stop("");
+            if (now>=nextPath && nav.CanAutoStart && !battle.HoldingTenChiJin)
+            {
+                nextPath=now+900;
+                if (nav.CombatGround(bee.Position) is { } ground &&
+                    FateBoundary.Inside(ground,FateBoundary.Normal,true))
+                {
+                    approachKind=ApproachKind.Hawk;
+                    nav.Engage(ground,player,now,true);
+                }
+            }
+            return true;
+        }
+        if (nav.Fighting) nav.Stop("");
+        if (now>=nextAction)
+        {
+            nextAction=now+250;
+            if (battle.Defend(bee)) hawkProgress=lastAttack=now;
+            if (battle.Problem is { } issue) Stop(issue);
+        }
+        return true;
     }
 
     private bool Attack(CombatAim aim,IReadOnlyList<FateUnit> units,long now,bool moving)

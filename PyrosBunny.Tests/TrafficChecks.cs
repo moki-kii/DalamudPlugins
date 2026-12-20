@@ -122,12 +122,36 @@ internal static partial class SenseChecks
         survey.Tick(p,false,100);
         check(nav.ExitingZone && !zones[0].Contains(mesh.Destination),"Escape before first carrot");
         mesh.Request.SetResult([mesh.Destination]);
+        mesh.Request=new();
         nav.Tick(p,false,200);
         check(mesh.Moves==1,"Exit path accepted");
         nav.Tick(mesh.Destination,false,600);
+        var outside=mesh.Destination;
+        nav.Bunny=()=>p;
+        survey.Tick(outside,false,650);
+        check(nav.ExitingZone && Vector3.Dot(mesh.Destination-outside,outside-p)>0,
+            "Keep pulling forward while only bunny remains in telegraph");
+        nav.Bunny=()=>outside;
         zones.Clear();
-        survey.Tick(mesh.Destination,false,650);
+        survey.Tick(outside,false,850);
         check(survey.Active && !nav.ExitingZone,"Resume survey after dodge");
+        var watcher=new NorthThreat(50,outside+Vector3.UnitX*4,1,Detection:Sense.Sight,Yaw:MathF.PI/2);
+        nav.Threats=()=>[watcher];
+        survey.Tick(outside,false,1200);
+        check(nav.ExitingZone && mesh.Destination.X<outside.X-3,"Step away before nearby sight mob turns");
+        var safe=mesh.Destination;
+        mesh.Request.SetResult([safe]);
+        nav.Tick(outside,false,1300);
+        nav.Tick(safe,false,2200);
+        survey.Tick(safe,false,2200);
+        var avoid=new NorthAvoidance();
+        bool CanPass(long time)=>avoid.IsClear(safe,[outside],nav.ApplyTurns(safe,[watcher],time));
+        check(avoid.IsClear(safe,[outside],[watcher]) && !CanPass(17199) && CanPass(17200),
+            "Back-facing sight mob gets exactly 15s after the actual step");
+        nav.RememberTurn(watcher,18000);
+        nav.ApplyTurns(safe,[watcher with {Position=watcher.Position+Vector3.UnitX*8}],18100);
+        check(CanPass(18200),"Moving away clears remembered sight mob early");
+        survey.End();
         Console.WriteLine("Traffic: track 30 tree return, 16 water cannon, projected zones, stop/resume and idle dodge");
     }
 }

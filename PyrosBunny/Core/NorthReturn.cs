@@ -124,8 +124,9 @@ internal sealed partial class LootRun
     public bool Renewing { get; private set; }
     public bool Skipping => phase == Phase.Skip || (phase == Phase.Warp && warpSkip);
     public bool ChestPending => phase is Phase.Spawn or Phase.Open or Phase.Approach or Phase.Verify;
+    public bool ChestEngaged => phase is Phase.Approach or Phase.Open or Phase.Verify;
     public bool Returning => phase is Phase.Return or Phase.Home or Phase.Mount or Phase.Lost || (phase == Phase.Warp && !warpSkip);
-    public bool Warping(long now) => phase == Phase.Warp && warper.Warping(now);
+    public bool Warping(long now) => phase==Phase.Refill ? Magia?.Warping(now)==true : phase == Phase.Warp && warper.Warping(now);
 
     private string skipReason = "";
     private int skipTrips;

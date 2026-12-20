@@ -9,6 +9,7 @@ internal sealed partial class Navigation
     internal QuietWalk Quiet {get;}=new();
     private readonly NorthAvoidance avoidance=new();
     private Vector3? bypass, routeVia;
+    private bool grizzlyBypass;
     private ulong guardTarget;
     public void ApproachGuard(Vector3 player,NorthThreat mob,long now)
     {
@@ -76,10 +77,9 @@ internal sealed partial class Navigation
         away=Vector3.Normalize(away);
         var side=new Vector3(-away.Z,0,away.X);
         if (Vector3.Dot(side,goal-player)<0) side=-side;
-        // Relative to the blocker, not the camera. Prefer a lateral exit,
-        // then diagonals, then directly away even if that increases distance to goal.
-        var stride=Math.Clamp(mob.Contact+1.5f,4.5f,7f);
-        foreach (var dir in new[]{side,-side,side+away,away-side,away})
+        // Back away first. Only the short leg must be reachable at this point.
+        var stride=Math.Clamp(mob.Contact+(mob.Detection==Sense.Sound ? 1.75f : 1.5f),4.5f,7f);
+        foreach (var dir in new[]{away,side+away,away-side,side,-side})
         {
             var raw=player+Vector3.Normalize(dir)*stride;
             if (mesh.Project(raw) is not { } point || !float.IsFinite(point.LengthSquared()) ||
@@ -96,16 +96,58 @@ internal sealed partial class Navigation
         if (spaceSteps.Count>0) stepBlocker=danger?.Position;
     }
 
+    // Only after a real step, try crossing the gap between two hearing mobs.
+    // The projected point and the returned mesh path still pass the usual checks.
+    private IEnumerable<Vector3> GapExits(Vector3 player,NorthThreat mob,IReadOnlyList<NorthThreat> threats,long now)
+    {
+        if (now>=stepCooldown || !avoidance.CanWalk || mob.Detection!=Sense.Sound ||
+            stepBlocker is not { } old || Vector3.DistanceSquared(old,mob.Position)>9 ||
+            Locator.Horizontal(player-stepOrigin)>10) yield break;
+        foreach (var other in threats)
+        {
+            if (other.Id==mob.Id || other.Detection!=Sense.Sound || other.Pursuing ||
+                Math.Abs(other.Position.Y-mob.Position.Y)>3) continue;
+            var axis=other.Position-mob.Position;
+            var width=Locator.Horizontal(axis);
+            if (width>16 || width<2*(Math.Max(mob.Contact,other.Contact)+avoidance.DetourMargin)) continue;
+            var mid=mob.Position+axis*0.5f;
+            var normal=Heading(new(-axis.Z,0,axis.X));
+            if (Vector3.Dot(normal,player-mid)>0) normal=-normal;
+            yield return mid+normal*8;
+        }
+    }
+
+    // Remember only actual blocked sections, not whole routes or entire mobs.
+    private readonly List<(ulong Id,Vector3 Center,Vector3 Hit,long Until)> blockedSections=[];
+    private bool RepeatSection(Vector3 player,List<Vector3> path,NorthDanger danger,long now)
+    {
+        if (danger.Id==0 || !hunt.Guided || Fighting || relocation) return false;
+        var a=danger.Segment==0 ? player : path[danger.Segment-1];
+        var hit=Vector3.Lerp(a,path[danger.Segment],danger.Along);
+        blockedSections.RemoveAll(x=>now>=x.Until || x.Id==danger.Id && Vector3.DistanceSquared(x.Center,danger.Position)>9);
+        if (blockedSections.Any(x=>x.Id==danger.Id && Vector3.DistanceSquared(x.Hit,hit)<16)) return true;
+        if (blockedSections.Count>=32) blockedSections.RemoveAt(0);
+        blockedSections.Add((danger.Id,danger.Position,hit,now+30000));
+        return false;
+    }
+
+    private static IEnumerable<Vector3> WideFlanks(Vector3 player,Vector3 goal,NorthDanger danger)
+    {
+        var forward=Heading(danger.Position-player);
+        var side=new Vector3(-forward.Z,0,forward.X);
+        if (Vector3.Dot(side,goal-player)<0) side=-side;
+        foreach (var extra in new[]{4f,8f,14f})
+        {
+            var offset=side*(danger.Radius+extra);
+            yield return danger.Position+offset;
+            yield return danger.Position-offset;
+        }
+    }
+
     private void StartBypass(Vector3 player,Vector3 point,long now)
     {
         bypass=point;
-        if (MakingSpace)
-        {
-            if (stepBlocker is { } blocker)
-                stepHistory.Add((player,blocker,Heading(point-player),now+45000));
-            stepOrigin=player;
-            stepCooldown=now+12000;
-        }
+        if (MakingSpace) stepOrigin=player;
         RouteLeg(player,point,Leg.Direct,now);
         if (!Active) return;
         Status=MakingSpace ? $"北区近身换位 · 障碍 {stepBlocker?.ToString() ?? "地形"} · 从 {player} 到 {point}"
@@ -115,8 +157,8 @@ internal sealed partial class Navigation
     private void ResetBypass()
     {
         corridor=null;
-        hiveCompared=false;
-        exitingZone=false;
+        hiveCompared=grizzlyBypass=false;
+        precaution=exitingZone=false;
         heldPath=null;
         Quiet.Release();
         avoidance.CanWalk=false;
@@ -131,6 +173,7 @@ internal sealed partial class Navigation
         previewBend=false;
         stepBlocker=null;
         stepHistory.Clear();
+        blockedSections.Clear();
         dragonRetry=stepCooldown=0;
         spaceSteps.Clear();
         bypass=null;
@@ -147,22 +190,23 @@ internal sealed partial class Navigation
 
     // A pursuer already has aggro. During Silicify, leaving the circle
     // also takes precedence over avoiding unengaged overworld mobs.
-    private IReadOnlyList<NorthThreat> RouteThreats()
+    private IReadOnlyList<NorthThreat> RouteThreats(Vector3 player,long now)
     {
         if (North && Fighting && dodgingSilica) return [];
         var threats=Threats?.Invoke() ?? [];
         if (North && Fighting) return threats.Where(t=>!t.Pursuing).ToArray();
-        return guardTarget==0 ? threats : threats.Where(t=>t.Id!=guardTarget).ToArray();
+        if (guardTarget!=0) return threats.Where(t=>t.Id!=guardTarget).ToArray();
+        return !retreat && hunt.Guided ? ApplyTurns(player,threats,now) : threats;
     }
 
-    private bool AcceptPartialBypass(Vector3 player, List<Vector3>? path, Vector3 requested)
+    private bool AcceptPartialBypass(Vector3 player, List<Vector3>? path, Vector3 requested,long now)
     {
         if (bypass==null || DragonPass || MakingSpace || path is not { Count: >0 } || Arrived(path[^1], requested)) return false;
         if (Math.Abs(path[^1].Y-requested.Y)>3f || Locator.Horizontal(path[^1]-player)<2.5f) return false;
         if (Fighting && !FateBoundary.SafePath(player, path, true)) return false;
         if (!ignoreReturnThreats && Threats!=null)
         {
-            var threats=RouteThreats();
+            var threats=RouteThreats(player,now);
             avoidance.CanWalk=!Fighting && !retreat && Quiet.Prepare(player, threats);
             if (!avoidance.IsClear(player, path, threats)) return false;
         }
@@ -209,10 +253,12 @@ internal sealed partial class Navigation
             return true;
         }
         if (bypass is { } via && pending==null && Arrived(player,via) &&
-            (!MakingSpace || Locator.Horizontal(player-via)<=1.5f))
+            (!MakingSpace || Locator.Horizontal(player-via)<=1.5f) &&
+            (!grizzlyBypass || Locator.Horizontal(player-via)<=1f || mesh.Waypoints().Count==0))
         {
             if (!ReleaseLeg()) return true;
             var stepped=MakingSpace;
+            grizzlyBypass=false;
             spaceSteps.Clear();
             bypass=null;
             bypassQueue.Clear();
@@ -223,7 +269,13 @@ internal sealed partial class Navigation
                 badPolys.Clear();
                 lastBlockedAt=player;
             }
-            if (stepped) badPolys.Add(stepOrigin);
+            if (stepped)
+            {
+                badPolys.Add(stepOrigin);
+                if (stepBlocker is { } blocker)
+                    stepHistory.Add((stepOrigin,blocker,Heading(player-stepOrigin),now+45000));
+                stepCooldown=now+12000;
+            }
             RouteLeg(player,NorthGoal(target),Leg.Direct,now);
             return true;
         }
@@ -283,6 +335,7 @@ internal sealed partial class Navigation
 
     private void RetryNorth(Vector3 player, long now)
     {
+        grizzlyBypass=false;
         bypass=null;
         spaceSteps.Clear();
         bypassQueue.Clear();
@@ -331,11 +384,18 @@ internal sealed partial class Navigation
             }
             return true;
         }
-        if (exitingZone) return false;
+        if (exitingZone)
+        {
+            if (!precaution) return false;
+            avoidance.CanWalk=false;
+            if (avoidance.IsClear(player,path,RouteThreats(player,now))) return false;
+            Stop("预防转身的路线受阻。");
+            return true;
+        }
         if (endpoint!=null && now>=scanAt && ConsiderCorridor(player,path,now,false)) return true;
         if (postLabel==RunoutLabel || ignoreReturnThreats || player.Z>=0 || Threats==null || Defending || endpoint!=null && now<scanAt) return false;
         scanAt=now+150;
-        var threats=RouteThreats();
+        var threats=RouteThreats(player,now);
         avoidance.CanWalk=!Fighting && !retreat && Quiet.Prepare(player,threats);
         if (retreat)
         {
@@ -348,8 +408,14 @@ internal sealed partial class Navigation
             return true;
         }
         if (avoidance.FirstBlocked(player,path,threats) is not { } danger) return false;
-        if (AvoidLog!=null && danger.Id!=0)
-            LogAvoid("路线避让",threats.First(t=>t.Id==danger.Id),player,now);
+        var blocker=threats.FirstOrDefault(t=>t.Id==danger.Id);
+        var repeated=RepeatSection(player,path,danger,now);
+        if (repeated && bypass!=null && !DragonPass && !MakingSpace)
+        {
+            if (ReleaseLeg()) FailBypass(player,target,now);
+            return true;
+        }
+        if (danger.Id!=0) LogAvoid("路线避让",blocker,player,now);
         if (!ReleaseLeg()) return true;
         if (MakingSpace || DragonPass)
         {
@@ -363,7 +429,13 @@ internal sealed partial class Navigation
             spaceSteps.Clear();
             QueueDragonPass(player,target,danger,threats,now);
             QueueSpaceSteps(player,goal,danger,threats,now);
-            foreach (var raw in avoidance.BypassPoints(player,goal,danger,threats))
+            var alternatives=GapExits(player,blocker,threats,now);
+            if (repeated && Locator.Horizontal(goal-danger.Position)>danger.Radius+0.05f)
+            {
+                LogAvoid("重复受阻，扩大绕行",blocker,player,now);
+                alternatives=alternatives.Concat(WideFlanks(player,goal,danger));
+            }
+            foreach (var raw in alternatives.Concat(avoidance.BypassPoints(player,goal,danger,threats)))
             {
                 if (SeenPoint(attempted, raw) || SeenPoint(badPolys, raw)) continue;
                 if (mesh.Project(raw) is not { } via || !float.IsFinite(via.LengthSquared()) ||
@@ -378,7 +450,7 @@ internal sealed partial class Navigation
             }
             // On a curved path where the blocking mob is far ahead, advance along
             // the already-verified clear prefix before attempting a local bypass.
-            if (danger.Segment>0 &&
+            if (!repeated && danger.Segment>0 &&
                 (Locator.Horizontal(goal-danger.Position)>danger.Radius+0.05f ||
                  threats.Any(t=>t.Id==danger.Id && t.Detection==Sense.Sight)))
             {
@@ -396,6 +468,9 @@ internal sealed partial class Navigation
             }
             if (bypassQueue.TryDequeue(out var first))
             {
+                // The usual 2.5y arrival tolerance cuts the corner and can send
+                // the next path straight back into the same bear's sight cone.
+                grizzlyBypass=blocker.Grizzly;
                 bypasses++;
                 StartBypass(player,first,now);
                 return true;
