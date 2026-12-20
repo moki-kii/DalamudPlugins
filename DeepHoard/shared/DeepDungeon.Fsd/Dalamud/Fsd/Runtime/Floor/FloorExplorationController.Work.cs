@@ -64,6 +64,12 @@ internal sealed partial class FloorExplorationController
         else
         {
             var wait = driver.Work?.Waiting ?? WaitFor.Map;
+            if (WatchesHoard && wait == WaitFor.None && !_normalActivity.PassageOpen &&
+                driver.Work is { DeferredChests: 0, RequiredFailure: null })
+            {
+                _wait = default;
+                return false; // Let the floor watchdog refresh an empty plan.
+            }
             float health = wait == WaitFor.SilverHealth ? player.CurrentHp / (float)Math.Max(1u, player.MaxHp) : 0;
             if (_wait.Reason != wait || health > _wait.BestHealth) _wait = (wait, 0, health);
             if (wait != WaitFor.None && _wait.Seconds < 30) return false;
@@ -223,6 +229,7 @@ internal sealed partial class FloorExplorationController
             _status = "等待安全通行空窗";
         }
         var rawRoom = RoomGraph.GetLocalPlayerRoomIndex(dd);
+        if (RecoverStall(ms, player, rawRoom, result)) return null;
         var sample = ((int)Math.Round(player.X * 10d, MidpointRounding.AwayFromZero),
             (int)Math.Round(player.Z * 10d, MidpointRounding.AwayFromZero), rawRoom);
         bool moved = _lastPosition != sample;
@@ -286,7 +293,10 @@ internal sealed partial class FloorExplorationController
             return WorkResult.Wait("aggro-or-combat-end");
         }
         _idleAnchor = null;
-        return _quota.Update(_siteSearch!, _navigation!, player, dt);
+        var patrol = _quota.Update(_siteSearch!, _navigation!, player, dt);
+        // Do not permanently reject the quota task just before the patrol reset.
+        return WatchesHoard && patrol.Failure == FailureKind.ObservationUnavailable
+            ? WorkResult.Wait("quota-retry") : patrol;
     }
 }
 

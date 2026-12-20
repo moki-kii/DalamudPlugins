@@ -3,7 +3,7 @@
   "Name": "深宫挖宝·内置战斗",
   "Punchline": "单人深层迷宫寻宝，内置 RSR 职业循环。",
   "InternalName": "DeepHoardEmbedded",
-  "AssemblyVersion": "1.0.2.0",
+  "AssemblyVersion": "1.0.6.0",
   "ApplicableVersion": "any",
   "DalamudApiLevel": 15,
   "LoadRequiredState": 0,

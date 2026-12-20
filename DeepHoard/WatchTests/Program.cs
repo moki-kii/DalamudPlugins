@@ -3,6 +3,8 @@ using RotationSolver;
 using Gameplay.Dalamud.Encounter;
 using static DeepHoard.WatchStep;
 
+TimeoutChecks.Run();
+StallChecks.Run();
 if (WatchPolicy.GcdRecastIndex != 57) throw new Exception("wrong shared recast slot");
 var slots = new float?[59];
 slots[57] = 0.2f;

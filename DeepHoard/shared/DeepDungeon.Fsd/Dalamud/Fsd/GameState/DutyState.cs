@@ -19,6 +19,7 @@ namespace DeepDungeon.Fsd.Dalamud.GameState
 	{
 		// Duty detection
 		public bool IsInDuty { get; private set; }
+		internal float RemainingSeconds { get; private set; }
 		public uint DungeonId { get; private set; }
 		public byte Floor { get; private set; }
 		public int HoardCount { get; private set; }
@@ -77,6 +78,7 @@ namespace DeepDungeon.Fsd.Dalamud.GameState
 				bool isBossFloor = DeepDungeonHelper.IsBossFloor(dungeonId, floor);
 
 				IsInDuty = true;
+				RemainingSeconds = dd->ContentTimeLeft;
 				DungeonId = dungeonId;
 				Floor = floor;
 				HoardCount = hoardCount;
@@ -206,6 +208,7 @@ namespace DeepDungeon.Fsd.Dalamud.GameState
 		private void ResetDutyFields(bool isTransporting, bool isTransitioning)
 		{
 			IsInDuty = false;
+			RemainingSeconds = 0;
 			DungeonId = 0;
 			Floor = 0;
 			HoardCount = 0;
