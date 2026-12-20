@@ -11,7 +11,7 @@ using Lumina.Excel.Sheets;
 
 namespace AutoInspect;
 
-public sealed unsafe class Plugin : IDalamudPlugin
+public sealed unsafe partial class Plugin : IDalamudPlugin
 {
     private const string Command = "/ainspect";
     private readonly IDalamudPluginInterface plugin;
@@ -91,7 +91,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
 
     private void OnCommand(string command, string args)
     {
-        if (args.Trim().Equals("stop", StringComparison.OrdinalIgnoreCase)) batch.Stop("已手动停止");
+        if (args.Trim().Equals("stop", StringComparison.OrdinalIgnoreCase)) StopAll("已手动停止");
         else OpenPanel();
     }
 
@@ -131,8 +131,14 @@ public sealed unsafe class Plugin : IDalamudPlugin
             uint id = *(uint*)(r + 0x68);
             int quantity = *(int*)(r + 0x70);
             int index = r[0x75];
-            if (!Batch.Supported(id) || quantity <= 0 || index != offset / 0x78) continue;
-            if (!names.ContainsKey(id)) names[id] = data.GetExcelSheet<Item>().GetRow(id).Name.ExtractText();
+            if (id == 0 || r[0x74] != 1 || quantity <= 0 || index != offset / 0x78) continue;
+            if (!names.ContainsKey(id))
+            {
+                if (!data.GetExcelSheet<Item>().TryGetRow(id, out var item)) continue;
+                string name = item.Name.ExtractText();
+                if (string.IsNullOrWhiteSpace(name)) continue;
+                names[id] = name;
+            }
             rows.Add(new(id, index, quantity, r[0x74] == 1 && r[0x76] == 0));
         }
     }
@@ -172,18 +178,22 @@ public sealed unsafe class Plugin : IDalamudPlugin
         long now = Environment.TickCount64;
         if (!supported || polling || now < next) return;
         polling = true;
-        next = batch.Running ? 0 : now + (session == 0 && !visible ? 1500 : 250);
+        next = batch.Running || bags.Running ? 0 : now + (session == 0 && !visible ? 1500 : 250);
+        bool wasRunning = bags.Running;
         try { Poll(now); }
         catch (Exception ex)
         {
             rows.Clear();
-            batch.Stop("读取界面失败，请检查卫月日志");
+            choices.Clear();
+            StopAll("读取界面失败，请检查卫月日志");
             log.Error(ex, "AutoInspect");
             next = now + 3000;
         }
         finally
         {
             polling = false;
+            if (wasRunning && !bags.Running)
+                log.Information($"AutoInspect bag={bags.Id} done={bags.Done} rate={bags.Rate:F2}/s territory={bags.Zone} stop={bags.Status}");
             if (!batch.Running && timing.Active)
             {
                 timing.End();
@@ -199,6 +209,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
             batch.Stop("区域已切换");
             return;
         }
+        if (bags.Running) { PollBags(now); return; }
         var list = Find("ItemInspectionList");
         if (list == null && !batch.Running)
         {
@@ -206,6 +217,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
             free = -1;
             session = 0;
             rows.Clear();
+            if (visible) PollBags(now);
             return;
         }
         if (list != null)
@@ -227,7 +239,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
         if (list == null && result == null && prompt == null && Find("ItemInspection") == null
             && gui.GetAddonByName<AtkUnitBase>("ItemInspectionList", 1) == null)
         {
-            if (batch.State == Phase.Closing && (stock == 0 || Batch.Box(batch.Target) && free == 0))
+            if (batch.State == Phase.Closing && (stock == 0 || batch.NeedsSpace && free == 0))
                 batch.Stop(stock == 0 ? "所选物品已用完" : "普通背包已满");
             else batch.Stop("鉴定窗口已关闭");
             return;
@@ -247,7 +259,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
             prompt != null && prompt->YesButton != null && prompt->YesButton->IsEnabled
                 && prompt->PromptText != null && prompt->PromptText->NodeText.Length > 0, frameNumber), now);
         if (step is Step.Repeat or Step.CloseResult)
-            timing.Complete(step, stock, now, Batch.Box(batch.Target) && free == 0);
+            timing.Complete(step, stock, now, batch.NeedsSpace && free == 0);
         switch (step)
         {
             case Step.Select:
@@ -284,13 +296,14 @@ public sealed unsafe class Plugin : IDalamudPlugin
     private void Draw()
     {
         if (!visible) return;
-        bool show = ImGui.Begin("连续鉴定与开箱###AutoInspect", ref visible,
+        bool show = ImGui.Begin("连续鉴定、开箱与精选###AutoInspect", ref visible,
             ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse);
         try
         {
             if (!show) return;
             if (!supported) { ImGui.TextUnformatted("版本不匹配，仅支持国服 2026.11.25.0000.0000"); return; }
             ImGui.TextUnformatted(free < 0 ? "等待普通背包数据" : $"普通背包剩余 {free} 格    开箱至 0 格停止");
+            if (session == 0 && !batch.Running) { DrawBags(); return; }
             if (batch.Target != 0)
             {
                 ImGui.Separator();
@@ -309,20 +322,21 @@ public sealed unsafe class Plugin : IDalamudPlugin
             {
                 if (batch.Initial > 0)
                     ImGui.ProgressBar(Math.Min(1f, (float)batch.Done / batch.Initial), new(420, 0), $"{batch.Done} / {batch.Initial}");
-                if (ImGui.Button("停止连续操作")) batch.Stop("已手动停止");
+                if (ImGui.Button("停止连续操作")) StopAll("已手动停止");
                 return;
             }
-            if (rows.Count == 0) ImGui.TextUnformatted("请打开优雷卡或博兹雅的 NPC 鉴定列表。");
+            if (rows.Count == 0) ImGui.TextUnformatted("当前列表没有可逐件鉴定的物品。");
             else ImGui.TextDisabled("点击后仅连续处理所选物品");
             ImGui.BeginChild("items", new(420, Math.Clamp(rows.Count, 1, 9) * ImGui.GetFrameHeightWithSpacing()));
             foreach (var row in rows)
             {
                 bool box = Batch.Box(row.Id);
-                ImGui.BeginDisabled(!row.Available || free < 0 || box && free == 0);
+                ImGui.BeginDisabled(!row.Available || free < 0 || (box || !Batch.Supported(row.Id)) && free == 0);
                 if (ImGui.Button($"{(box ? "连续开箱" : "连续鉴定")}##{row.Id}"))
                 {
                     next = 0;
-                    batch.Start(row.Id, Environment.TickCount64);
+                    showBags = false;
+                    batch.Start(row.Id, Environment.TickCount64, singleItemRow: true);
                     timing.Start(client.TerritoryType);
                 }
                 ImGui.EndDisabled();
@@ -334,7 +348,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
         finally
         {
             ImGui.End();
-            if (!visible) batch.Stop("面板已关闭");
+            if (!visible) StopAll("面板已关闭");
         }
     }
 
@@ -350,6 +364,3 @@ public sealed unsafe class Plugin : IDalamudPlugin
         commands.RemoveHandler(Command);
     }
 }
-
-
-

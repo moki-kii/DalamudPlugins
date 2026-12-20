@@ -25,9 +25,10 @@ internal sealed class Batch
     private long first;
     public double Rate { get; private set; }
 
-    public void Start(uint id, long now)
+    public bool NeedsSpace => !Supported(Target) || Box(Target);
+    public void Start(uint id, long now, bool singleItemRow = false)
     {
-        if (!Supported(id) || Running) return;
+        if (id == 0 || (!Supported(id) && !singleItemRow) || Running) return;
         Target = id;
         Done = 0;
         State = Phase.Ready;
@@ -70,7 +71,7 @@ internal sealed class Batch
         }
         if (State == Phase.Ready)
         {
-            if (Box(Target) && f.Free == 0) return Stop("普通背包已满");
+            if (NeedsSpace && f.Free == 0) return Stop("普通背包已满");
             if (f.Stock == 0) return Stop("所选物品已用完");
             if (f.Prompt || f.Result) return Stop("请先处理已有对话框");
             if (!f.Ready) return Step.Wait;
@@ -85,7 +86,7 @@ internal sealed class Batch
             if (lastResult == f.Generation) return Step.Wait;
             // When only one slot remains, let the reward inventory update land
             // and re-read all four bags on the next framework frame.
-            bool box = Box(Target);
+            bool box = NeedsSpace;
             if (box && f.Free == 1 && f.Stock > 0 && f.CanRepeat)
             {
                 if (checkFrame < 0) checkFrame = f.FrameNumber;
@@ -106,7 +107,7 @@ internal sealed class Batch
         }
         if (State == Phase.Requested && f.Prompt && !f.Result && f.Stock == before)
         {
-            if (Box(Target) && f.Free == 0) return Stop("普通背包已满，未确认开箱");
+            if (NeedsSpace && f.Free == 0) return Stop("普通背包已满，未确认开箱");
             if (!f.PromptReady) return Step.Wait;
             return Send(Phase.Confirmed, Step.Confirm, "等待结算", now);
         }

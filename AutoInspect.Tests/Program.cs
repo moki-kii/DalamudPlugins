@@ -185,7 +185,41 @@ t.Complete(Step.CloseResult, 2, 1490);
 Check(t.Averages.StartsWith("samples=2 "));
 t.Start(732);
 Check(t.Territory == 732 && t.Averages == "samples=0");
-Console.WriteLine($"PASS {checks} checks / {ids.Length} items");
-
-
-
+var bag = new BagBatch();
+foreach (uint id in new uint[] {10088,16777,22357,32161,33441,36635,36636,41667,51268,52450})
+{
+    Check(BagBatch.IsBox(id));
+    bag.Start(id, 3, 42, 0);
+    Check(bag.Tick(1, 1, 3, false, false, false) == BagAction.Wait);
+    Check(bag.Tick(2, 1, 3, true, false, false) == BagAction.Use);
+    Check(bag.Tick(3, 1, 3, true, false, false) == BagAction.Wait);
+    Check(bag.Tick(4, 1, 2, true, false, false) == BagAction.Wait && bag.Done == 1);
+    Check(bag.Tick(5, 1, 2, true, false, false) == BagAction.Use);
+    Check(bag.Tick(6, 1, 1, true, false, false) == BagAction.Wait && bag.Done == 2);
+    Check(bag.Tick(7, 0, 1, true, false, false) == BagAction.Wait && !bag.Running);
+}
+Check(!BagBatch.IsBox(47094) && !BagBatch.IsBox(4614));
+bag.Start(5214, 2, 42, 0);
+Check(bag.Tick(1, 4, 2, true, false, false) == BagAction.Use);
+Check(bag.Tick(2, 4, 2, true, true, true) == BagAction.Wait);
+Check(bag.Tick(3, 4, 1, true, true, false) == BagAction.Wait);
+Check(bag.Tick(4, 4, 1, true, true, true) == BagAction.Close);
+Check(bag.Tick(5, 4, 1, true, true, true) == BagAction.Wait && bag.Done == 1);
+Check(bag.Tick(6, 4, 1, true, false, false) == BagAction.Use);
+Check(bag.Tick(7, 4, 0, true, true, true) == BagAction.Close);
+Check(bag.Tick(8, 4, 0, true, false, false) == BagAction.Wait && !bag.Running && bag.Done == 2);
+bag.Start(36635, 5, 42, 0);
+Check(bag.Tick(1, 0, 5, true, false, false) == BagAction.Wait && !bag.Running);
+bag.Start(36635, 5, 42, 0);
+Check(bag.Tick(1, 1, 5, true, false, false) == BagAction.Use);
+Check(bag.Tick(2, 1, 3, true, false, false) == BagAction.Wait && !bag.Running);
+bag.Start(5214, 2, 42, 0);
+Check(bag.Tick(1, 1, 2, true, true, true) == BagAction.Wait && !bag.Running);
+bag.Start(5214, 2, 42, 0);
+Check(bag.Tick(1, 1, 2, true, false, false) == BagAction.Use);
+Check(bag.Tick(16000, 1, 2, true, false, false) == BagAction.Wait && !bag.Running);
+var extra = new Batch();
+extra.Start(17341, 0, singleItemRow: true);
+Check(extra.Tick(new(1, 2, true, false, false), 1) == Step.Select);
+Check(extra.Tick(new(0, 2, true, true, false), 2) == Step.Wait && !extra.Running);
+Console.WriteLine($"PASS {checks} checks / {ids.Length} NPC items + bag batches");
