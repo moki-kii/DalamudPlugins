@@ -123,8 +123,21 @@ internal sealed partial class FateBattle(Hunt hunt,IFateTable fates, IObjectTabl
         return null;
     }
 
+    private readonly NorthTraffic traffic=new();
+    private readonly Dictionary<ulong,(NorthZone Zone,long Until)> casts=[];
+    private List<NorthThreat> lastThreats=[];
+    private NorthZone[] zones=[];
+    private long nextScan;
+    public IReadOnlyList<NorthZone> GroundZones()
+    {
+        OpenWorldThreats();
+        return zones;
+    }
+
     public unsafe List<NorthThreat> OpenWorldThreats()
     {
+        var now=Environment.TickCount64;
+        if (now<nextScan) return lastThreats;
         var threats = new List<NorthThreat>();
         var local = objects.LocalPlayer;
         var myLevel = 0;
@@ -140,28 +153,55 @@ internal sealed partial class FateBattle(Hunt hunt,IFateTable fates, IObjectTabl
         foreach (var obj in objects)
         {
             if (obj is not IBattleNpc npc || npc.Address == 0) continue;
-            if (!npc.IsTargetable || npc.IsDead || npc.CurrentHp == 0) continue;
+            if (npc.IsDead || npc.CurrentHp == 0) continue;
             if (npc.BattleNpcKind != BattleNpcSubKind.Combatant) continue;
+            var native=(NativeCharacter*)npc.Address;
             if (((NativeObject*)npc.Address)->FateId != 0) continue;
             var position = npc.Position;
             var radius = npc.HitboxRadius;
             if (!float.IsFinite(position.X + position.Y + position.Z) || !float.IsFinite(radius)) continue;
-            var pursuing = local != null && local.GameObjectId != 0 && npc.TargetObjectId == local.GameObjectId;
-            if (!pursuing)
+            var targetId=npc.TargetObjectId;
+            var pursuing=local!=null && local.GameObjectId!=0 && targetId==local.GameObjectId;
+            uint cast=npc.IsCasting ? npc.CastActionId : 0;
+            int shape=0,length=0,width=0;
+            if (cast!=0 && Actions.GetRowOrDefault(cast) is { } row)
             {
-                if (job != 0 && !Attackable(npc, job)) continue;
+                shape=row.CastType;
+                length=row.EffectRange;
+                width=row.XAxisModifier;
+                if (length>0 && shape is 2 or 3 or 4 or 5 or 12)
+                {
+                    Vector3 center=position;
+                    var info=native->GetCastInfo();
+                    if (row.TargetArea) center=info!=null ? (Vector3)info->TargetLocation : default;
+                    else if (shape==2 && objects.SearchById(npc.CastTargetObjectId) is { } target)
+                        center=target.Position;
+                    if (center!=default && float.IsFinite(center.LengthSquared()) && Vector3.Distance(center,position)<100)
+                    {
+                        var reach=length+(shape is 3 or 4 or 5 ? radius : 0);
+                        casts[npc.GameObjectId]=(new(center,shape,reach,width,npc.Rotation,npc.NameId,cast,npc.GameObjectId,npc.CastTargetObjectId),now+450);
+                    }
+                }
+            }
+            var mob=new NorthThreat(npc.GameObjectId,position,radius,pursuing,
+                NorthSenses.Classify(npc.NameId),npc.Rotation,cast,shape,length,width,npc.NameId,
+                TargetId:targetId,InCombat:native->InCombat);
+            var visible=traffic.Observe(mob,native->DefaultPosition,now);
+            // A leashing mob can be untargetable until the instant it starts hearing again.
+            if (visible==null || !visible.Value.Returning && !npc.IsTargetable) continue;
+            if (!visible.Value.Pursuing)
+            {
+                if (!visible.Value.Returning && job != 0 && !Attackable(npc, job)) continue;
                 var info = ((NativeCharacter*)npc.Address)->GetForayInfo();
                 var mobLevel = info != null ? info->Level : 0;
                 if (NorthSenses.NonAggro(npc.NameId, mobLevel, myLevel, hpRatio, false)) continue;
             }
-            uint cast=npc.IsCasting ? npc.CastActionId : 0;
-            int shape=0,length=0,width=0;
-            if (cast!=0 && Actions.GetRowOrDefault(cast) is { } row)
-            { shape=row.CastType;length=row.EffectRange;width=row.XAxisModifier; }
-            threats.Add(new NorthThreat(npc.GameObjectId, position, radius, pursuing,
-                NorthSenses.Classify(npc.NameId),npc.Rotation,cast,shape,length,width,npc.NameId));
+            threats.Add(visible.Value);
         }
-        return threats;
+        foreach (var id in casts.Where(p=>p.Value.Until<=now).Select(p=>p.Key).ToArray()) casts.Remove(id);
+        zones=casts.Values.Select(c=>c.Zone).ToArray();
+        nextScan=now+60;
+        return lastThreats=threats;
     }
 
     private static unsafe bool Attackable(IBattleNpc enemy, uint job)

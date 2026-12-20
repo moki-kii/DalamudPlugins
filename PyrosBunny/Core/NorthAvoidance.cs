@@ -4,10 +4,9 @@ namespace PyrosBunny.Core;
 
 // A live open-world combat NPC. Position and HitboxRadius come from the game
 // object table; Padding is the extra horizontal berth kept around it.
-// Pursuing is true only when the game says this NPC currently targets us. It
-// distinguishes a monster already chasing us from one merely standing nearby.
+// Pursuing includes a brief target gap during an ongoing chase.
 internal readonly record struct NorthThreat(ulong Id, Vector3 Position, float HitboxRadius, bool Pursuing = false,
-    Sense Detection=Sense.Unknown, float Yaw=0,uint Cast=0,int Shape=0,float Length=0,float Width=0,uint NameId=0)
+    Sense Detection=Sense.Unknown, float Yaw=0,uint Cast=0,int Shape=0,float Length=0,float Width=0,uint NameId=0,bool Returning=false,ulong TargetId=0,bool InCombat=false)
 {
     public bool Hearing=>Detection is Sense.Sound or Sense.Hawk or Sense.SleepingDragon;
     public float HearingRange=>HitboxRadius+(Detection switch { Sense.SleepingDragon=>11f, Sense.Hawk=>8.5f, _=>9f });

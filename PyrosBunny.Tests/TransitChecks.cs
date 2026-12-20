@@ -11,8 +11,73 @@ internal sealed class TransitChecks : IWestGate
     public bool Select(PyrosShard destination) { if (!unlocked) return false; selects++; lastSelect = destination; return true; }
     public bool Confirm(PyrosShard destination) { confirms++; lastConfirm = destination; return true; }
 
+    private static void ReplayNorthwest(Action<bool,string> check)
+    {
+        foreach (var scenario in new[]{"clear","slimes","reaggro","extend"})
+        {
+            var start=Location.Load(true)[8].World;
+            var h=new Hunt();
+            h.Select(false);
+            h.Update(795,false,start);
+            var g=new RoundChecks.Game();
+            var nav=new Navigation(h,g);
+            var gate=new TransitChecks();
+            var warp=new ShardWarper();
+            check(warp.Start(PyrosShard.Northwest,PyrosShard.Camp,start,nav,g,0,"南兔",true),"N09 return start");
+            WarpResult Tick(Vector3 position,long time,bool combat)
+            {
+                nav.Tick(position,false,time,combat);
+                return warp.Tick(position,nav,g,g,gate,true,time,combat);
+            }
+            Tick(start,100,false);
+            Tick(new(-311.85f,658.21f,-677.6f),3500,true);
+            check(nav.HeadingToShard && g.Route.Count>0 && Vector3.Distance(g.Route[^1],NorthRoutePlan.Northwest)<4,"Keep course far from A10");
+            Vector3 shard=new(-440.97f,671,-625.11f);
+            Tick(shard,23000,scenario!="clear");
+            long t=23000;
+            if (scenario!="clear")
+            {
+                Tick(shard,23100,true);
+                check(g.Mounted && g.Route.LastOrDefault()==ShardWarper.NorthwestExit && gate.opens==0,"N09 go southwest mounted");
+                Vector3 cleared=new(-458.43f,673,-590.38f);
+                var end=ShardWarper.NorthwestExit;
+                t=27000;
+                if (scenario=="extend")
+                {
+                    Tick(end,t,true);
+                    Tick(end,t+100,true);
+                    check(g.Route.Count>0 && g.Route[^1].Z>end.Z,"Extend south while still in combat");
+                    end=cleared=g.Route[^1];
+                    t+=1500;
+                }
+                Tick(cleared,t,false);
+                if (scenario=="reaggro")
+                {
+                    Tick(cleared,t+800,true);
+                    t+=1000;
+                    Tick(cleared,t,false);
+                }
+                Tick(end,t+1900,false);
+                check(warp.Active && !nav.Active && g.Mounted && gate.opens==0,"Wait for continuous calm "+scenario);
+                Tick(end,t+2000,false);
+                Tick(end,t+2100,false);
+                check(nav.HeadingToShard && g.Route.Count>0 && Vector3.Distance(g.Route[^1],NorthRoutePlan.Northwest)<4,"Return to A10 "+scenario);
+                t+=6500;
+                Tick(shard,t,false);
+            }
+            check(g.Dismounts==1 && !g.Mounted,"Dismount once at shard "+scenario);
+            Tick(shard,t+1300,false);
+            Tick(shard,t+1900,false);
+            Tick(shard,t+2300,false);
+            check(gate.lastOpen==PyrosShard.Northwest && gate.lastConfirm==PyrosShard.Camp &&
+                Tick(NorthRoutePlan.Camp,t+4000,false)==WarpResult.Reached,"Warp to camp "+scenario);
+        }
+        Console.WriteLine("Northwest 13:35:04 N09: clear, southwest pull, renewed aggro and extension -> A10 -> Camp passed");
+    }
+
     public static void Run(Action<bool, string> check, Func<Vector3, Hint> simulate)
     {
+        ReplayNorthwest(check);
         var northPoints = Location.Load(true);
         foreach (var test in new[] { "west", "locked", "timeout", "cancel", "east", "disabled", "alreadyWest", "south", "multiple" })
         {

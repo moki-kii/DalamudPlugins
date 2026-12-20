@@ -68,6 +68,9 @@ internal sealed partial class Survey(Hunt hunt, Navigation nav, INavmesh mesh, I
         if (!hunt.Guided || hunt.Warning != null || nav.Active)
         { Status = "请先获得南兔，停止已有路线并处理冲突。"; return; }
         nav.SetAuto(false);
+        lastExit=null;
+        dodgingZone=false;
+        nextDodge=0;
         nav.Clear();
         ResetGuard();
         triedWest=false;
@@ -195,6 +198,7 @@ internal sealed partial class Survey(Hunt hunt, Navigation nav, INavmesh mesh, I
             if (phase==Phase.Transit && sentWest) { TransitTick(player,now,inCombat); return; }
             if (!mesh.Available || !mesh.Ready || !mesh.MovementAllowed)
             { End("请确认 vnavmesh 就绪并允许移动。"); return; }
+            if (hunt.North && DodgeZone(player,now)) return;
             if (hunt.North && Escape(player,now,inCombat)) return;
             if (movingRequest>=0 && now-movingRequest>2200) movingRequest=-1;
             if (phase==Phase.Transit) { TransitTick(player,now,inCombat); return; }

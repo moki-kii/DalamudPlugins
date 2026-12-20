@@ -99,12 +99,12 @@ internal sealed partial class Survey
         nextGuard=now+250;
         var mobs=nav.Threats?.Invoke() ?? [];
         cover.CanWalk=nav.Quiet.Mode?.Walking!=null;
-        var blockers=mobs.Where(t=>Covers(chest,t)).ToArray();
+        var blockers=mobs.Where(t=>!t.Returning && Covers(chest,t)).ToArray();
         if (fightingGuard!=0)
         {
             if (now>=clearUntil || ClearGuard?.Invoke()!=true)
             { SkipChest("清怪超时或选项已关闭，放弃本箱",now); return true; }
-            var live=mobs.FirstOrDefault(t=>t.Id==fightingGuard);
+            var live=mobs.FirstOrDefault(t=>!t.Returning && t.Id==fightingGuard);
             if (live.Id!=0 && (combat || live.Pursuing || Covers(chest,live)))
                 return FightGuard(player,chest,live,mobs,now);
             ReleaseGuard();

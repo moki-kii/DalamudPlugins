@@ -91,7 +91,7 @@ internal sealed partial class FateLoop
                 var gap=Locator.Horizontal(ground-centrePoint);
                 if (dodge ? gap<6.7f : gap>8f) continue;
                 if (!dodge && Locator.Horizontal(ground-player)>cast.Seconds*6+2) continue;
-                nav.Engage(ground,player,now,true);
+                nav.Engage(ground,player,now,precise:true,dodgeSilica:dodge);
                 directionTrial=(n+1)%16;
                 break;
             }

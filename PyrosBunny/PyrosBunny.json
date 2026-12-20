@@ -2,7 +2,7 @@
   "Author": "moki-kii",
   "Name": "涌火南北兔寻宝（地面测试版）",
   "InternalName": "PyrosBunny",
-  "AssemblyVersion": "0.13.0.15",
+  "AssemblyVersion": "0.13.0.20",
   "DalamudApiLevel": 15,
   "ApplicableVersion": "any",
   "Punchline": "根据幸运胡萝卜的国服提示定位涌火之地南北宝箱。",

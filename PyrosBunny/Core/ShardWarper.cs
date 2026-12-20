@@ -25,6 +25,9 @@ internal sealed partial class ShardWarper
     public void Reset()
     {
         CancelPlateau();
+        pullingSouth=false;
+        pullAttempts=pullStage=0;
+        clearSince=-1;
         Active = Sent = reachedFrom = opened = confirmed = false;
         deadline = next = 0;
         Status = "";
@@ -103,6 +106,9 @@ internal sealed partial class ShardWarper
             if (!confirmed && !inCombat && now >= next) confirmed = gate.Confirm(To);
             return WarpResult.Working;
         }
+        if (From==PyrosShard.Northwest && To==PyrosShard.Camp && !opened &&
+            (pullingSouth || inCombat && Vector3.Distance(player,fromPos)<=12f))
+            return PullPastNorthwest(player,nav,mesh,now,inCombat);
         if (Vector3.Distance(player, fromPos) > 4f)
         {
             if (!nav.Active)
@@ -135,5 +141,62 @@ internal sealed partial class ShardWarper
         deadline = now + 22000;
         Status = $"已选择{toName}，等待传送落地。";
         return WarpResult.Working;
+    }
+
+    // 13:35:04 N09 replay. The third slime dropped aggro at (-458, 673, -590).
+    // Keep the original warp leg while moving beyond the interaction radius.
+    internal static readonly Vector3 NorthwestExit=new(-462.88f,673.34f,-583.92f);
+    private bool pullingSouth;
+    private int pullAttempts,pullStage;
+    private long clearSince=-1;
+
+    private WarpResult PullPastNorthwest(Vector3 player,Navigation nav,INavmesh mesh,long now,bool combat)
+    {
+        if (!pullingSouth)
+        {
+            if (nav.HeadingToShard) nav.Stop("");
+            if (++pullAttempts>2) return PullFailed(nav);
+            pullingSouth=true;
+            reachedFrom=false;
+            pullStage=0;
+            deadline=now+35000;
+            clearSince=-1;
+            next=now;
+        }
+        if (combat) clearSince=-1;
+        else if (clearSince<0) clearSince=now;
+        if (!combat && now-clearSince>=2000)
+        {
+            if (nav.HeadingToShard) nav.Stop("");
+            pullingSouth=false;
+            deadline=now+45000;
+            next=now;
+            if (ApproachShard(player,nav,mesh,now,"已连续脱战 2 秒，折返",true))
+                return WarpResult.Working;
+            return PullFailed(nav);
+        }
+        Status=combat ? "碳酸岩挖掘场仍有追兵，继续向西南拉脱。" : "碳酸岩挖掘场拉脱中，确认连续脱战 2 秒。";
+        if (!combat || nav.Active || now<next || !nav.CanAutoStart) return WarpResult.Working;
+        var goal=NorthwestExit;
+        if (Navigation.Arrived(player,goal) || pullStage>0)
+        {
+            pullStage=1;
+            var extension=NorthwestExit+new Vector3(-8,0,18);
+            if (mesh.Project(extension) is not { } floor || !float.IsFinite(floor.LengthSquared()) ||
+                Vector3.Distance(floor,extension)>6 || Navigation.Arrived(player,floor))
+                return PullFailed(nav);
+            goal=floor;
+        }
+        next=now+1000;
+        nav.ToShard(goal,player,now,true);
+        return nav.Active ? WarpResult.Working : PullFailed(nav);
+    }
+
+    private WarpResult PullFailed(Navigation nav)
+    {
+        if (nav.HeadingToShard) nav.Stop("");
+        Reset();
+        Status="碳酸岩挖掘场拉脱或折返失败，改走地面。";
+        return WarpResult.Failed;
     }
 }

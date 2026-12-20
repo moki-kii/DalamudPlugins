@@ -64,6 +64,7 @@ internal interface IWalkMode
 internal sealed class QuietWalk
 {
     public IWalkMode? Mode { get; set; }
+    internal Action<NorthThreat,Vector3>? OnEnter {get;set;}
     private bool owned;
     public bool Active { get; private set; }
 
@@ -75,25 +76,32 @@ internal sealed class QuietWalk
         owned=false;
     }
 
+    internal static bool Near(Vector3 player,NorthThreat t,bool active)
+    {
+        if (!t.Hearing || t.Pursuing || Math.Abs(player.Y-t.Position.Y)>12) return false;
+        // Leave the normal mounted lead, with less hysteresis beyond the bee pack.
+        var hive=t.Detection==Sense.Hawk && player.X is >115 and <230 && player.Z is >-490 and <-350;
+        return Locator.Horizontal(player-t.Position)<=t.HearingRange+(active ? hive ? 8 : 10 : 7);
+    }
+
     public bool Prepare(Vector3 player,IReadOnlyList<NorthThreat> threats)
     {
         var mode=Mode;
         if (mode?.Walking is not bool walking) { Release(); return false; }
-        var near=false;
+        NorthThreat? near=null;
         foreach (var t in threats)
         {
-            if (!t.Hearing || t.Pursuing || Math.Abs(player.Y-t.Position.Y)>12) continue;
-            // Leave a lead for mounted movement and hysteresis at the edge.
-            if (Locator.Horizontal(player-t.Position)<=t.HearingRange+(Active ? 10 : 7))
-            { near=true; break; }
+            if (Near(player,t,Active))
+            { near=t; break; }
         }
-        if (!near) { Release(); return true; }
+        if (near==null) { Release(); return true; }
         if (!walking)
         {
             if (!mode.Set(true)) { Release(); return false; }
             owned=true;
             if (mode.Walking!=true) { Release(); return false; }
         }
+        if (!Active) OnEnter?.Invoke(near.Value,player);
         Active=true;
         return true;
     }

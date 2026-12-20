@@ -127,12 +127,13 @@ internal sealed partial class Navigation(Hunt hunt, INavmesh mesh, Func<bool>? j
 
     public bool BoundaryBlocked {get; private set;}
     public bool Fighting => Active && postLabel=="南兔事件目标";
-    private bool mechanic;
-    public void Engage(Vector3 point, Vector3 player, long now,bool precise=false)
+    private bool mechanic, dodgingSilica;
+    public void Engage(Vector3 point, Vector3 player, long now,bool precise=false,bool dodgeSilica=false)
     {
         if (Active) return;
         mechanic=precise;
         Begin(new(0,point),player,now,true,"南兔事件目标");
+        dodgingSilica=Active && North && dodgeSilica;
         if (!Active) mechanic=false;
     }
 
@@ -190,7 +191,7 @@ internal sealed partial class Navigation(Hunt hunt, INavmesh mesh, Func<bool>? j
     public void ToRepair(Vector3 player,long now) =>
         Begin(new(0,RepairTrip.Shop),player,now,true,"调查队修理工");
 
-    private void Begin(Location point, Vector3 player, long now, bool isProbe, string? after = null, bool rushSouth=false, bool campDrop=false)
+    private void Begin(Location point, Vector3 player, long now, bool isProbe, string? after = null, bool rushSouth=false, bool campDrop=false,bool zoneExit=false)
     {
         if (Active) return;
         ResetBypass();
@@ -209,7 +210,7 @@ internal sealed partial class Navigation(Hunt hunt, INavmesh mesh, Func<bool>? j
             after==SkipLabel ? North && (hunt.Guided || hunt.State==HuntState.Waiting) :
             after==DefenseLabel ? hunt.Guided && hunt.Warning==null :
             after != null ? hunt.State == HuntState.Waiting :
-            hunt.Guided && hunt.Locator.Samples.Count > 0 && hunt.Warning == null &&
+            hunt.Guided && (zoneExit || hunt.Locator.Samples.Count > 0) && hunt.Warning == null &&
             (probe || hunt.Locator.Candidates.Contains(point));
         if (!valid ||
             !float.IsFinite(point.World.LengthSquared()) ||
@@ -239,7 +240,7 @@ internal sealed partial class Navigation(Hunt hunt, INavmesh mesh, Func<bool>? j
                 RouteLeg(player,Step18,Leg.Step18,now);
                 return;
             }
-            routeVia = CampDeparture(player,point.World,after) ?? SelectNorthVia(point, player, isProbe, after);
+            routeVia = zoneExit ? null : CampDeparture(player,point.World,after) ?? SelectNorthVia(point, player, isProbe, after);
             cancel = new();
             pending = mesh.Find(player, routeVia ?? point.World, cancel.Token);
             Status = $"正在规划到{Label(point)}的地面路线…";
@@ -291,6 +292,7 @@ internal sealed partial class Navigation(Hunt hunt, INavmesh mesh, Func<bool>? j
             if (AtDestination(player, target.World)) { Stop(postLabel == null ? "已到目标附近，请使用胡萝卜。" : $"已到达{postLabel}。"); return; }
             if (endpoint!=null) RememberPosition(player);
             if (NorthStep(player,target,now)) return;
+            if (corridor!=null && ContinueCorridor(player,now)) return;
             if (pending != null)
             {
                 if (now - started > (retreat ? 2500 : 20000))
@@ -317,6 +319,8 @@ internal sealed partial class Navigation(Hunt hunt, INavmesh mesh, Func<bool>? j
                 if (mesh.Busy) { Stop("其他插件正在寻路，本次未出发。"); return; }
                 if (path != null && path.Any(p => !float.IsFinite(p.LengthSquared())))
                 { Stop("路线含无效坐标，已停止。"); return; }
+                var compared=corridor!=null;
+                corridor=null;
                 var reviewed=previewFirst!=null;
                 if (reviewed)
                 {
@@ -373,6 +377,7 @@ internal sealed partial class Navigation(Hunt hunt, INavmesh mesh, Func<bool>? j
                 { Stop("返程拉脱路线会撞回怪群，重新选点。"); return; }
                 if (retreat && shortExit && !ShortRoute(player,path,requested))
                 { Stop("撤离换位路径绕行过远，重新选点。"); return; }
+                if (!compared && !reviewed && ConsiderCorridor(player,path,now,true)) return;
                 if (CheckThreats(player,path,target,now)) return;
                 if (!reviewed && StartPreview(path,target,now)) return;
                 endpoint = path[^1];
@@ -478,7 +483,7 @@ internal sealed partial class Navigation(Hunt hunt, INavmesh mesh, Func<bool>? j
     public void Stop(string reason = "已停止寻路。")
     {
         ResetBypass();
-        mechanic=preciseDig=false;
+        dodgingSilica=mechanic=preciseDig=false;
         Status = reason;
         retryAfter = null;
         leg = Leg.Direct;

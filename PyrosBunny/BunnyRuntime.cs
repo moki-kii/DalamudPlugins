@@ -82,6 +82,9 @@ internal sealed class BunnyRuntime : IDisposable
             new LogosRun(navigation,game,new LogosUi(objects,gui,game,log),config.ReadLogos),()=>config.RenewMinutes);
         battle=new FateBattle(hunt,fates,objects,targets,config,new BossRotation(plugin),gauges,data,buddies);
         navigation.Threats=battle.OpenWorldThreats;
+        navigation.Zones=battle.GroundZones;
+        navigation.AvoidLog=message=>log.Information("{Avoidance}",message);
+        navigation.Quiet.OnEnter=(mob,player)=>navigation.LogAvoid("静步",mob,player,Environment.TickCount64);
         navigation.Timing=activeClock;
         navigation.Bunny=battle.GuidedBunny;
         navigation.Quiet.Mode=new WalkMode();

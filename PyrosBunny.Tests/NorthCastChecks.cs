@@ -3,8 +3,78 @@ using System.Numerics;
 
 internal static class NorthCastChecks
 {
+    private static void ReplaySilica(Action<bool,string> check)
+    {
+        // 2026-12-20 12:45:50 BossMod replay and local z3fc AP -> G0 path.
+        var p=new Vector3(174.993f,679.688f,-507.308f);
+        var centre=new Vector3(174.97522f,679.6826f,-507.31671f);
+        var bee=new NorthThreat(0x4000C506,new(177.172f,679.688f,-509.453f),0.6f,true,Sense.Hawk,NameId:7833);
+        Vector3 start=new(174.99f,679.75f,-507.31f),end=new(172.55f,679.75f,-514.41f);
+        check(!new NorthAvoidance().IsClear(p,[start,end],[bee]),"Replay reproduces normal avoidance veto");
+        foreach(var scenario in new[]{"bee","none","bystander","boundary","partial"})
+        {
+            var h=new Hunt();h.Select(true);h.Update(795,false,p);
+            var w=new FateChecks.World{Mounted=false,Running=true,Job=27,Signals=new(centre,null,0)};
+            w.Mobs.Add(new(8,h.EventId,7840,p+Vector3.UnitZ*2,1,North:true));
+            var mesh=new NavigationChecks.Mesh();
+            List<NorthThreat> threats=scenario=="none" ? [] : [bee];
+            if(scenario=="bystander") threats.Add(bee with {Id=42,Pursuing=false,Position=end});
+            var nav=new Navigation(h,mesh){Threats=()=>threats};
+            var loop=new FateLoop(h,nav,w,w);
+            loop.Start(p);
+            void Tick(Vector3 at,long t){nav.Tick(at,false,t,true);loop.Tick(at,false,true,false,t);}
+            Tick(p,0);
+            check(Vector3.Distance(mesh.Destination,end)<0.1f,"Replay expected dodge heading");
+            var req=mesh.Request;mesh.Request=new();
+            req.SetResult(scenario=="boundary" ? [start,p+100*Vector3.UnitX,end] :
+                scenario=="partial" ? [start] : [start,end]);
+            Tick(p,100);
+            if(scenario is "boundary" or "partial")
+            {
+                check(mesh.Moves==0,"Still reject invalid dodge "+scenario);
+                loop.Stop();continue;
+            }
+            check(mesh.Moves==1 && nav.IsMoving,"Start silica dodge "+scenario);
+            Tick(Vector3.Lerp(p,end,0.45f),500);
+            check(nav.IsMoving && mesh.Stops==0,"Stay on dodge route "+scenario);
+            Tick(end,1500);
+            check(!nav.Active && loop.Enabled && Locator.Horizontal(end-centre)>6.3f &&
+                loop.Status.Contains("范围外"),"Hold outside silica "+scenario);
+            Console.WriteLine($"Silica 12:45:50 {scenario}: simulated move at 100ms, clearance from centre {Locator.Horizontal(end-centre):F2}y");
+            loop.Stop();
+            // Reuse this very navigator: the dodge exemption must not leak.
+            threats.Clear();threats.Add(bee with {Pursuing=false});
+            nav.Engage(end,p,2000);
+            mesh.Request.SetResult([start,end]);nav.Tick(p,false,2100,true);
+            check(mesh.Moves==1 && !nav.IsMoving,"Avoid bystander after dodge");
+            nav.Stop();
+        }
+        foreach(var kind in new[]{"fight","buff","buffBystander","treasure"})
+        {
+            var h=new Hunt();h.Select(true);h.Update(795,kind=="treasure",p);
+            var w=new FateChecks.World{Mounted=false,Running=true,Job=27};
+            var nav=new Navigation(h,w){Threats=()=>[bee with {Pursuing=kind!="buffBystander"}]};
+            if(kind=="treasure")
+            {
+                h.Observe(new(p,new(Bearing.E,RangeBand.VeryFar),0));
+                nav.StartProbe(end,p,0);
+            }
+            else if(kind=="fight") nav.Engage(end,p,0);
+            else
+            {
+                w.Signals=new(null,p+Vector3.Normalize(end-p)*14,4.5f);
+                var loop=new FateLoop(h,nav,w,w);loop.Start(p);loop.Tick(p,false,true,false,0);
+            }
+            check(nav.Active,"Start "+kind);
+            nav.Tick(p,false,100,true);
+            check(w.Busy==(kind is "fight" or "buff"),"Scoped pursuit filter "+kind);
+            nav.Stop();
+        }
+    }
+
     internal static void Run(Action<bool,string> check)
     {
+        ReplaySilica(check);
         var centre=Hunt.NorthSpawn;
         foreach(var test in new[]{"dodge","buff","both","melee","far","casting","edge","delegated","inside","south"})
         {

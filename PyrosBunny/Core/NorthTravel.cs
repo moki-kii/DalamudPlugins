@@ -114,6 +114,10 @@ internal sealed partial class Navigation
 
     private void ResetBypass()
     {
+        corridor=null;
+        hiveCompared=false;
+        exitingZone=false;
+        heldPath=null;
         Quiet.Release();
         avoidance.CanWalk=false;
         guardTarget=0;
@@ -141,6 +145,16 @@ internal sealed partial class Navigation
     private bool SeenPoint(List<Vector3> list, Vector3 point) =>
         list.Any(p => Vector3.DistanceSquared(point, p) < 4);
 
+    // A pursuer already has aggro. During Silicify, leaving the circle
+    // also takes precedence over avoiding unengaged overworld mobs.
+    private IReadOnlyList<NorthThreat> RouteThreats()
+    {
+        if (North && Fighting && dodgingSilica) return [];
+        var threats=Threats?.Invoke() ?? [];
+        if (North && Fighting) return threats.Where(t=>!t.Pursuing).ToArray();
+        return guardTarget==0 ? threats : threats.Where(t=>t.Id!=guardTarget).ToArray();
+    }
+
     private bool AcceptPartialBypass(Vector3 player, List<Vector3>? path, Vector3 requested)
     {
         if (bypass==null || DragonPass || MakingSpace || path is not { Count: >0 } || Arrived(path[^1], requested)) return false;
@@ -148,8 +162,7 @@ internal sealed partial class Navigation
         if (Fighting && !FateBoundary.SafePath(player, path, true)) return false;
         if (!ignoreReturnThreats && Threats!=null)
         {
-            var threats=Threats();
-            if (guardTarget!=0) threats=threats.Where(t=>t.Id!=guardTarget).ToArray();
+            var threats=RouteThreats();
             avoidance.CanWalk=!Fighting && !retreat && Quiet.Prepare(player, threats);
             if (!avoidance.IsClear(player, path, threats)) return false;
         }
@@ -178,7 +191,14 @@ internal sealed partial class Navigation
         if (player.Z>=0)
         {
             Quiet.Release();
-            if (bypass==null && routeVia==null && retryNorthAt==0) return false;
+            if (bypass==null && routeVia==null && retryNorthAt==0 && heldPath==null) return false;
+        }
+        if (heldPath!=null)
+        {
+            if (NorthZone.Blocked(player,heldPath,Zones?.Invoke() ?? [])) return true;
+            heldPath=null;
+            RouteLeg(player,LegDestination(target),leg,now);
+            return true;
         }
         if (retryNorthAt!=0)
         {
@@ -299,10 +319,23 @@ internal sealed partial class Navigation
     // while running. The final target stays unchanged across intermediate legs.
     private bool CheckThreats(Vector3 player,List<Vector3> path,Location target,long now)
     {
+        if (North && hunt.Guided && Zones!=null && NorthZone.BlockingZone(player,path,Zones()) is { } zone)
+        {
+            LogZone("范围拦路",zone,player,now);
+            if (exitingZone) { Stop("闪避路线受阻，重新选点。"); return true; }
+            var remaining=new List<Vector3>(path);
+            if (ReleaseLeg())
+            {
+                heldPath=remaining;
+                Status="前方有野怪范围攻击，等待安全后继续。";
+            }
+            return true;
+        }
+        if (exitingZone) return false;
+        if (endpoint!=null && now>=scanAt && ConsiderCorridor(player,path,now,false)) return true;
         if (postLabel==RunoutLabel || ignoreReturnThreats || player.Z>=0 || Threats==null || Defending || endpoint!=null && now<scanAt) return false;
         scanAt=now+150;
-        var threats=Threats();
-        if (guardTarget!=0) threats=threats.Where(t=>t.Id!=guardTarget).ToArray();
+        var threats=RouteThreats();
         avoidance.CanWalk=!Fighting && !retreat && Quiet.Prepare(player,threats);
         if (retreat)
         {
@@ -315,6 +348,8 @@ internal sealed partial class Navigation
             return true;
         }
         if (avoidance.FirstBlocked(player,path,threats) is not { } danger) return false;
+        if (AvoidLog!=null && danger.Id!=0)
+            LogAvoid("路线避让",threats.First(t=>t.Id==danger.Id),player,now);
         if (!ReleaseLeg()) return true;
         if (MakingSpace || DragonPass)
         {

@@ -168,4 +168,6 @@ EscapeChecks.Run(Check);
 RunoutChecks.Run(Check);
 MagiaChecks.Run(Check);
 SenseChecks.Run(Check);
+SenseChecks.Traffic(Check);
+SenseChecks.Corridors(Check);
 Console.WriteLine($"PASS: {assertions} checks, 32 texts, {unique}/30 scripted targets, 3000 jittered sequences, navigation.");
