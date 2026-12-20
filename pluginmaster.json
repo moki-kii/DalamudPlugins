@@ -62,24 +62,24 @@
   },
   {
     "Author": "moki-kii",
-    "Name": "稳如磐石",
+    "Name": "不动如山",
     "InternalName": "KnockbackGuard",
-    "AssemblyVersion": "1.0.1.0",
+    "AssemblyVersion": "2.0.1.0",
     "DalamudApiLevel": 15,
     "ApplicableVersion": "any",
-    "Punchline": "常驻过滤自身受到的击退和吸引，可临时暂停。",
-    "Description": "首次启用后默认开启。输入 /kbguard 设置，/kbguard pause 10 暂停十秒。仅处理本机的非玩家来源动作，保留营救，PvP 区域停用。无法赋予服务器状态。可能影响副本机制，使用存在封号风险。",
+    "Punchline": "防击退、吸引、强制行走和小手指，支持热键临时放行。",
+    "Description": "输入 /kbguard 打开面板，/kbguard status 查看生效项。可单独开关四项防护。PvP 自动停用，过场放行强制行走。与独立版 Unshaken 和 ForceMoveGuard 互斥。使用有封号风险。",
     "Tags": [
       "击退",
       "吸引",
-      "亲疏自行",
-      "沉稳咏唱"
+      "强制行走",
+      "临时误导"
     ],
     "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/KnockbackGuard",
-    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50220935819.1/KnockbackGuard-1.0.1.0.zip",
-    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50220935819.1/KnockbackGuard-1.0.1.0.zip",
-    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50220935819.1/KnockbackGuard-1.0.1.0.zip",
-    "LastUpdate": "1797566249"
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50620390165.1/KnockbackGuard-2.0.1.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50620390165.1/KnockbackGuard-2.0.1.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50620390165.1/KnockbackGuard-2.0.1.0.zip",
+    "LastUpdate": "1797766877"
   },
   {
     "InternalName": "ScoutBA",
