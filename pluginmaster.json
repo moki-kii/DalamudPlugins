@@ -3,10 +3,10 @@
     "Author": "moki-kii",
     "Name": "连续鉴定与开箱",
     "InternalName": "AutoInspect",
-    "AssemblyVersion": "1.4.0.0",
+    "AssemblyVersion": "1.4.1.0",
     "DalamudApiLevel": 15,
     "ApplicableVersion": "any",
-    "Punchline": "连续鉴定、开锁箱、开军票箱和精选收藏品。",
+    "Punchline": "连续鉴定碎晶和古代记录、开锁箱、开军票箱和精选收藏品。",
     "Description": "打开 NPC 鉴定列表或输入 /ainspect 选择背包中的箱子、可精选收藏品。普通背包满时停止开箱，/ainspect stop 停止。",
     "Tags": [
       "优雷卡",
@@ -14,13 +14,14 @@
       "开箱",
       "鉴定",
       "军票箱",
-      "精选"
+      "精选",
+      "古代记录"
     ],
     "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/AutoInspect",
-    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50621999315.1/AutoInspect-1.4.0.0.zip",
-    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50621999315.1/AutoInspect-1.4.0.0.zip",
-    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50621999315.1/AutoInspect-1.4.0.0.zip",
-    "LastUpdate": "1797767891"
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50623500094.2/AutoInspect-1.4.1.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50623500094.2/AutoInspect-1.4.1.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50623500094.2/AutoInspect-1.4.1.0.zip",
+    "LastUpdate": "1797768856"
   },
   {
     "Author": "moki-kii",
