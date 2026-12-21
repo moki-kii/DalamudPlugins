@@ -2,7 +2,7 @@
   "Author": "moki-kii",
   "Name": "连续鉴定与开箱",
   "InternalName": "AutoInspect",
-  "AssemblyVersion": "1.4.1.0",
+  "AssemblyVersion": "1.4.2.0",
   "DalamudApiLevel": 15,
   "ApplicableVersion": "any",
   "Punchline": "连续鉴定碎晶和古代记录、开锁箱、开军票箱和精选收藏品。",

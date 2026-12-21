@@ -193,7 +193,7 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
         {
             polling = false;
             if (wasRunning && !bags.Running)
-                log.Information($"AutoInspect bag={bags.Id} done={bags.Done} rate={bags.Rate:F2}/s territory={bags.Zone} stop={bags.Status}");
+                LogBagStop();
             if (!batch.Running && timing.Active)
             {
                 timing.End();

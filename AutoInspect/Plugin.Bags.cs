@@ -11,10 +11,14 @@ public sealed unsafe partial class Plugin
     private readonly BagBatch bags = new();
     private readonly Dictionary<uint, int> choices = [];
     private bool showBags;
+    private long lastBagLog;
+    private (int Count, int Free, string Phase, uint Action, bool Ready) lastBagState;
+    private void LogBagStop() =>
+        log.Information($"AutoInspect bag={bags.Id} done={bags.Done} rate={bags.Rate:F2}/s territory={bags.Zone} phase={bags.Phase} initial={bags.Initial} expected={bags.Expected} lastStock={lastBagState.Count} free={free} stop={bags.Status}");
 
     private void StopAll(string reason)
     {
-        if (bags.Running) bags.Stop(reason);
+        if (bags.Running) { bags.Stop(reason); LogBagStop(); }
         if (batch.Running) batch.Stop(reason);
     }
 
@@ -30,6 +34,7 @@ public sealed unsafe partial class Plugin
         var sheet = data.GetExcelSheet<Item>();
         var manager = InventoryManager.Instance();
         InventoryItem* target = null;
+        uint slotParam = 0;
         free = -1;
         int empty = 0;
         for (int page = 0; page < 4; page++)
@@ -51,7 +56,11 @@ public sealed unsafe partial class Plugin
                     || !sheet.TryGetRow(id, out var item) || item.AetherialReduce == 0)) continue;
                 if (!names.ContainsKey(id)) names[id] = sheet.GetRow(id).Name.ExtractText();
                 choices[id] = choices.GetValueOrDefault(id) + slot->Quantity;
-                if (target == null && id == bags.Id) target = slot;
+                if (target == null && id == bags.Id)
+                {
+                    target = slot;
+                    slotParam = BagBatch.SlotParam(page, i);
+                }
             }
         }
         free = empty;
@@ -66,9 +75,10 @@ public sealed unsafe partial class Plugin
             bags.Stop("请先处理其他窗口或操作");
             return;
         }
-        bool ready = actions->AnimationLock <= 0 &&
-            (bags.Reduce || actions->GetActionStatus(ActionType.Item, bags.Id) == 0
-                && actions->IsActionOffCooldown(ActionType.Item, bags.Id));
+        // Use the game's item status. A separate recast group check can
+        // disagree for items with no conventional action cooldown.
+        uint actionStatus = bags.Reduce || target == null ? 0 : actions->GetActionStatus(ActionType.Item, bags.Id);
+        bool ready = actions->AnimationLock <= 0 && actionStatus == 0;
         // CN PurifyResult value 13 changes from animation to results. Button 19 is OK.
         bool settled = false;
         if (result != null && result->NumBlockingAddons == 0 && result->AtkValuesCount > 13
@@ -80,13 +90,28 @@ public sealed unsafe partial class Plugin
                 && agent->ResultItemId == bags.Id;
         }
         int count = choices.GetValueOrDefault(bags.Id);
-        switch (bags.Tick(now, free, count, ready, result != null, settled))
+        int expected = bags.Expected, done = bags.Done;
+        var step = bags.Tick(now, free, count, ready, result != null, settled);
+        var state = (count, free, bags.Phase, actionStatus, ready);
+        if (state != lastBagState || step != BagAction.Wait || !bags.Running ||
+            done != bags.Done || now - lastBagLog >= 2000)
+        {
+            lastBagState = state;
+            lastBagLog = now;
+            long elapsed = bags.SentAt == 0 ? 0 : now - bags.SentAt;
+            log.Information($"AutoInspect bag={bags.Id} phase={bags.Phase} step={step} done={bags.Done} expected={expected} stock={count} free={free} ready={ready} actionStatus={actionStatus} lock={actions->AnimationLock:F3} elapsedMs={elapsed} result={result != null} settled={settled} status={bags.Status}");
+        }
+        switch (step)
         {
             case BagAction.Use:
                 if (target == null || target->ItemId != bags.Id) bags.Stop("目标物品已变化");
                 else if (bags.Reduce) agent->ReduceItem(target);
-                else if (!actions->UseAction(ActionType.Item, bags.Id, 0xE0000000UL, 0xFFFF))
-                    bags.Stop("游戏未接受开箱请求");
+                else
+                {
+                    bool accepted = actions->UseAction(ActionType.Item, bags.Id, 0xE0000000UL, slotParam);
+                    log.Information($"AutoInspect bag={bags.Id} request={bags.Done + 1} page={(slotParam >> 8) + 1} slot={(slotParam & 255) + 1} stock={count} free={free} accepted={accepted}");
+                    if (!accepted) bags.Stop("游戏未接受开箱请求");
+                }
                 break;
             case BagAction.Close:
                 result->FireCallbackInt(0);
@@ -103,7 +128,7 @@ public sealed unsafe partial class Plugin
         }
         if (bags.Running)
         {
-            if (ImGui.Button("停止连续操作")) bags.Stop("已手动停止");
+            if (ImGui.Button("停止连续操作")) StopAll("已手动停止");
             return;
         }
         ImGui.TextDisabled("打开 NPC 鉴定列表可连续鉴定或开锁箱。");
@@ -120,6 +145,8 @@ public sealed unsafe partial class Plugin
             if (ImGui.Button($"{(BagBatch.IsBox(id) ? "连续开箱" : "连续精选")}##bag{id}"))
             {
                 bags.Start(id, count, client.TerritoryType, Environment.TickCount64);
+                lastBagState = (count, free, "start", 0, false);
+                log.Information($"AutoInspect bag={id} start stock={count} free={free} territory={bags.Zone}");
                 showBags = true;
                 next = 0;
             }

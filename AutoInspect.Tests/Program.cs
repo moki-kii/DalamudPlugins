@@ -209,10 +209,12 @@ foreach (uint id in new uint[] {10088,16777,22357,32161,33441,36635,36636,41667,
     Check(bag.Tick(1, 1, 3, false, false, false) == BagAction.Wait);
     Check(bag.Tick(2, 1, 3, true, false, false) == BagAction.Use);
     Check(bag.Tick(3, 1, 3, true, false, false) == BagAction.Wait);
-    Check(bag.Tick(4, 1, 2, true, false, false) == BagAction.Wait && bag.Done == 1);
-    Check(bag.Tick(5, 1, 2, true, false, false) == BagAction.Use);
-    Check(bag.Tick(6, 1, 1, true, false, false) == BagAction.Wait && bag.Done == 2);
-    Check(bag.Tick(7, 0, 1, true, false, false) == BagAction.Wait && !bag.Running);
+    Check(bag.Tick(4, 1, 2, true, false, false) == BagAction.Wait && bag.Done == 0);
+    Check(bag.Tick(5, 1, 2, true, false, false) == BagAction.Wait && bag.Done == 1);
+    Check(bag.Tick(6, 1, 2, true, false, false) == BagAction.Use);
+    Check(bag.Tick(7, 1, 1, true, false, false) == BagAction.Wait && bag.Done == 1);
+    Check(bag.Tick(8, 0, 1, true, false, false) == BagAction.Wait && bag.Done == 2);
+    Check(bag.Tick(9, 0, 1, true, false, false) == BagAction.Wait && !bag.Running);
 }
 Check(!BagBatch.IsBox(47094) && !BagBatch.IsBox(4614));
 bag.Start(5214, 2, 42, 0);
@@ -228,7 +230,28 @@ bag.Start(36635, 5, 42, 0);
 Check(bag.Tick(1, 0, 5, true, false, false) == BagAction.Wait && !bag.Running);
 bag.Start(36635, 5, 42, 0);
 Check(bag.Tick(1, 1, 5, true, false, false) == BagAction.Use);
-Check(bag.Tick(2, 1, 3, true, false, false) == BagAction.Wait && !bag.Running);
+Check(bag.Tick(2, 1, 3, true, false, false) == BagAction.Wait && bag.Running);
+Check(bag.Tick(1202, 1, 3, true, false, false) == BagAction.Wait && !bag.Running);
+Check(BagBatch.SlotParam(0, 0) == 0 && BagBatch.SlotParam(3, 34) == 0x322);
+foreach (uint boxId in new uint[] { 36635, 36636 })
+{
+    bag.Start(boxId, 4, 42, 0);
+    BagAction Read(long ms, int stock, bool ready = true) => bag.Tick(ms, 1, stock, ready, false, false);
+    Check(Read(1, 3, false) == BagAction.Wait);
+    Check(Read(2, 7) == BagAction.Use && bag.Initial == 7);
+    Check(Read(3, 0) == BagAction.Wait && bag.Phase == "resync");
+    Check(Read(4, 7) == BagAction.Wait && bag.Pending);
+    Check(Read(5, 6) == BagAction.Wait && bag.Phase == "verify");
+    Check(Read(6, 7) == BagAction.Wait && bag.Done == 0);
+    Check(Read(7, 6) == BagAction.Wait && bag.Pending);
+    Check(Read(8, 6) == BagAction.Wait && bag.Done == 1);
+    Check(Read(9, 8) == BagAction.Wait && bag.Running);
+    Check(Read(10, 6, false) == BagAction.Wait);
+    Check(Read(11, 6) == BagAction.Use);
+    Check(Read(15012, 6) == BagAction.Wait && !bag.Running && bag.Status.Contains("结算超时"));
+    bag.Start(boxId, 4, 42, 0);
+    Check(Read(15001, 4, false) == BagAction.Wait && !bag.Running && bag.Status.Contains("可用超时"));
+}
 bag.Start(5214, 2, 42, 0);
 Check(bag.Tick(1, 1, 2, true, true, true) == BagAction.Wait && !bag.Running);
 bag.Start(5214, 2, 42, 0);
