@@ -3,7 +3,7 @@
     "Author": "moki-kii",
     "Name": "连续鉴定与开箱",
     "InternalName": "AutoInspect",
-    "AssemblyVersion": "1.4.2.0",
+    "AssemblyVersion": "1.4.3.0",
     "DalamudApiLevel": 15,
     "ApplicableVersion": "any",
     "Punchline": "连续鉴定碎晶和古代记录、开锁箱、开军票箱和精选收藏品。",
@@ -18,10 +18,10 @@
       "古代记录"
     ],
     "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/AutoInspect",
-    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50714421505.1/AutoInspect-1.4.2.0.zip",
-    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50714421505.1/AutoInspect-1.4.2.0.zip",
-    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50714421505.1/AutoInspect-1.4.2.0.zip",
-    "LastUpdate": "1797820099"
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50715081922.1/AutoInspect-1.4.3.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50715081922.1/AutoInspect-1.4.3.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50715081922.1/AutoInspect-1.4.3.0.zip",
+    "LastUpdate": "1797820449"
   },
   {
     "Author": "moki-kii",
