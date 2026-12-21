@@ -1,6 +1,6 @@
 namespace AutoInspect;
 
-internal enum BagAction { Wait, Use, Close }
+internal enum BagAction { Wait, OpenMenu, Use, Close }
 internal sealed class BagBatch
 {
     public static bool IsBox(uint id) => id is 10088 or 16777 or 22357 or 32161 or 33441
@@ -16,9 +16,12 @@ internal sealed class BagBatch
     private bool pending, closing, sawDebit;
     private long mismatchSince = -1;
     public bool Pending => pending;
+    private bool opening;
+    private uint menuSlot;
+    public static bool UseEntry(string label, bool disabled) => !disabled && label.Trim() == "使用";
     public int Expected => Initial - Done;
     public long SentAt { get; private set; }
-    public string Phase => mismatchSince >= 0 ? "resync" : closing ? "closing" :
+    public string Phase => opening ? "menu" : mismatchSince >= 0 ? "resync" : closing ? "closing" :
         sawDebit ? "verify" : pending ? "pending" : "ready";
     public static uint SlotParam(int page, int slot) => (uint)((page << 8) | slot);
     public double Rate { get; private set; }
@@ -33,7 +36,7 @@ internal sealed class BagBatch
         Rate = 0;
         started = now;
         deadline = now + 15000;
-        pending = closing = sawDebit = false;
+        opening = pending = closing = sawDebit = false;
         mismatchSince = -1;
         SentAt = 0;
         Running = true;
@@ -48,10 +51,20 @@ internal sealed class BagBatch
     }
 
     // Result exists during the reduction animation as well as after settlement.
-    public BagAction Tick(long now, int free, int count, bool ready, bool result, bool settled)
+    public BagAction Tick(long now, int free, int count, bool ready, bool result, bool settled, bool menuVisible = false, uint slot = 0)
     {
         if (!Running) return BagAction.Wait;
         if (free < 0) return Stop("无法读取普通背包");
+        if (opening)
+        {
+            if (free == 0) return Stop("普通背包已满");
+            if (slot != menuSlot || count != Expected) return Stop("打开菜单时箱子位置或数量变化");
+            if (result) return Stop("请先处理已有结果窗口");
+            if (now >= deadline) return Stop("等待背包使用菜单超时");
+            if (!menuVisible) return BagAction.Wait;
+            opening = false;
+            return Submit(now);
+        }
         if (now >= deadline) return Stop(pending ? "等待物品结算超时" :
             closing ? "等待结果窗口关闭超时" : "等待物品可用超时");
         // The panel snapshot may predate a purchase or manual use. Only rebase
@@ -103,6 +116,20 @@ internal sealed class BagBatch
             Status = "等待物品可用";
             return BagAction.Wait;
         }
+        if (!Reduce)
+        {
+            if (menuVisible) return Stop("请先关闭已有物品菜单");
+            menuSlot = slot;
+            opening = true;
+            Status = "等待背包使用菜单";
+            deadline = now + 2500;
+            return BagAction.OpenMenu;
+        }
+        return Submit(now);
+    }
+
+    private BagAction Submit(long now)
+    {
         SentAt = now;
         pending = true;
         Status = Reduce ? "等待精选结果" : "等待开箱结算";

@@ -1,4 +1,5 @@
 using Dalamud.Bindings.ImGui;
+using Dalamud.Memory;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using FFXIVClientStructs.FFXIV.Component.GUI;
@@ -91,7 +92,8 @@ public sealed unsafe partial class Plugin
         }
         int count = choices.GetValueOrDefault(bags.Id);
         int expected = bags.Expected, done = bags.Done;
-        var step = bags.Tick(now, free, count, ready, result != null, settled);
+        var menu = Find("ContextMenu");
+        var step = bags.Tick(now, free, count, ready, result != null, settled, menu != null, slotParam);
         var state = (count, free, bags.Phase, actionStatus, ready);
         if (state != lastBagState || step != BagAction.Wait || !bags.Running ||
             done != bags.Done || now - lastBagLog >= 2000)
@@ -103,20 +105,65 @@ public sealed unsafe partial class Plugin
         }
         switch (step)
         {
+            case BagAction.OpenMenu:
+                var inventory = AgentInventory.Instance();
+                var context = AgentInventoryContext.Instance();
+                if (context == null || inventory == null || target == null || target->ItemId != bags.Id ||
+                    Find("InputNumeric") != null || Find("SelectOk") != null)
+                {
+                    bags.Stop("当前无法打开背包菜单");
+                    break;
+                }
+                log.Information($"AutoInspect bag={bags.Id} openMenu page={(slotParam >> 8) + 1} slot={(slotParam & 255) + 1} stock={count} free={free}");
+                context->OpenForItemSlot((InventoryType)(slotParam >> 8), (int)(slotParam & 255), 0, inventory->GetAddonId());
+                break;
             case BagAction.Use:
                 if (target == null || target->ItemId != bags.Id) bags.Stop("目标物品已变化");
                 else if (bags.Reduce) agent->ReduceItem(target);
-                else
-                {
-                    bool accepted = actions->UseAction(ActionType.Item, bags.Id, 0xE0000000UL, slotParam);
-                    log.Information($"AutoInspect bag={bags.Id} request={bags.Done + 1} page={(slotParam >> 8) + 1} slot={(slotParam & 255) + 1} stock={count} free={free} accepted={accepted}");
-                    if (!accepted) bags.Stop("游戏未接受开箱请求");
-                }
+                else UseBoxMenu(menu, target, slotParam);
                 break;
             case BagAction.Close:
                 result->FireCallbackInt(0);
                 break;
         }
+    }
+
+    private void UseBoxMenu(AtkUnitBase* menu, InventoryItem* target, uint position)
+    {
+        var context = AgentInventoryContext.Instance();
+        var page = (InventoryType)(position >> 8);
+        int slot = (int)(position & 255);
+        if (menu == null || menu->NumBlockingAddons != 0 || context == null ||
+            context->TargetInventoryId != page || context->TargetInventorySlotId != slot ||
+            context->TargetInventorySlot != target || target->ItemId != bags.Id || target->Quantity <= 0 ||
+            menu->AtkValues == null || menu->AtkValuesCount < 9 ||
+            Find("InputNumeric") != null || Find("SelectOk") != null)
+        {
+            bags.Stop("背包菜单与目标箱子不匹配");
+            return;
+        }
+        uint count = menu->AtkValues[0].UInt;
+        if (count is 0 or > 32 || count + 8 > menu->AtkValuesCount)
+        {
+            bags.Stop("无法读取背包菜单");
+            return;
+        }
+        // Menu entries vary with the item and installed context-menu plugins.
+        for (int i = 0; i < count; i++)
+        {
+            var entry = menu->AtkValues[8 + i];
+            if (entry.Type is not (AtkValueType.String or AtkValueType.ManagedString) || entry.String.Value == null) continue;
+            string label = MemoryHelper.ReadSeStringNullTerminated((nint)entry.String.Value).TextValue;
+            if (!BagBatch.UseEntry(label, context->IsContextItemDisabled(i))) continue;
+            var args = stackalloc AtkValue[3];
+            args[0] = new() { Type = AtkValueType.Int, Int = 0 };
+            args[1] = new() { Type = AtkValueType.Int, Int = i };
+            args[2] = new() { Type = AtkValueType.UInt, UInt = 0 };
+            log.Information($"AutoInspect bag={bags.Id} request={bags.Done + 1} method=ContextMenu page={(int)page + 1} slot={slot + 1} useIndex={i} stock={bags.Expected} free={free}");
+            menu->FireCallback(3, args, true);
+            return;
+        }
+        bags.Stop("背包菜单没有可点击的「使用」选项");
     }
 
     private void DrawBags()
