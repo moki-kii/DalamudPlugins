@@ -5,7 +5,7 @@
   "AssemblyVersion": "1.3.3.0",
   "DalamudApiLevel": 15,
   "ApplicableVersion": "any",
-  "Punchline": "框选普通背包中的物品，核对清单后整组丢弃、出售给 NPC 或委托雇员出售。",
-  "Description": "打开原生背包，点旁边的框选按钮，左键拖选，Ctrl 追加，右键移除。NPC 出售请开普通商店，委托雇员出售请开雇员道具管理。/bagbatch stop 停止。",
+  "Punchline": "框选普通背包物品，核对清单后批量丢弃、NPC出售或委托雇员出售。",
+  "Description": "打开普通背包后点击旁边“框选”，或输入 /bagbatch，即可框选多格并批量丢弃、NPC 出售或委托雇员出售；/bagbatch stop 停止后续操作。默认保护 HQ、收藏品等，执行前请核对清单；已发出的操作无法撤回，丢弃也不可恢复。",
   "Tags": ["背包","出售","丢弃"]
 }

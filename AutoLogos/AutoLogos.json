@@ -6,6 +6,6 @@
   "DalamudApiLevel": 15,
   "ApplicableVersion": "any",
   "Punchline": "收藏常用文理组合，自选碎晶配方，失败后自动重试。",
-  "Description": "打开优雷卡文理融合器时自动显示。可分别为星极、灵极选择配方并保存收藏。确认后自动融合，手选配方不会被替换。可用 /autologos 重新打开面板，/autologos stop 停止。",
+  "Description": "打开文理融合器后会自动显示面板，融合器打开期间可输入 /autologos 重新显示，/autologos stop 停止。可收藏技能与配方、自选碎晶，检查材料后确认投料；只在游戏明确判定失败且库存、槽位正常时自动重试，成功后停止。融合会真实消耗材料，已提交的提取仍会结算。",
   "Tags": ["优雷卡", "文理", "Eureka"]
 }

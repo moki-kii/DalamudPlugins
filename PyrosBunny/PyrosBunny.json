@@ -5,7 +5,7 @@
   "AssemblyVersion": "0.13.0.27",
   "DalamudApiLevel": 15,
   "ApplicableVersion": "any",
-  "Punchline": "根据幸运胡萝卜的国服提示定位涌火之地南北宝箱。",
-  "Description": "/tz both 选择南北双兔轮转，/tz north 与 /tz south 选择单区，/tz loop 自动参加所选区域 FATE、骑乘寻宝、开箱并返回等下一轮。换岛阈值、重进后的文理和定时返程均可设置。/tz renew 立即退岛重进一次。只想拿兔后自动寻宝可用 /tz on。/tz mode 1 至 4 切换手动、内置、BossMod、其他输出档。自动移动需要 vnavmesh，/tz stop 全部停止。",
+  "Punchline": "地面测试版：涌火南北兔自动参战寻宝、双兔轮转、换岛修理与文理。",
+  "Description": "输入 /tz 开关面板；/tz south、north、both 选择南兔、北兔或南北轮转，/tz loop 启动（自动移动需 vnavmesh），/tz stop 停止本轮，/tz off 停止并关闭循环。可自动参战、寻宝开箱、换岛修理、调整魔素板与自动文理；还可用 /tz on 拿兔后自动寻宝，auto 手动开始本轮，renew 立即换岛重排，mode 切换输出方式；undo、reset、map、go 用于测量。当前为地面测试版，部分功能尚未实机验证，自动操作与改包有封号风险。",
   "Tags": ["优雷卡", "幸福兔", "涌火之地"]
 }

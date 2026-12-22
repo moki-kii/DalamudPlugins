@@ -1,7 +1,7 @@
 {
   "Author": "moki-kii",
   "Name": "深宫挖宝",
-  "Punchline": "深层迷宫寻宝、全战斗职业诊断与 RSR 恢复。",
+  "Punchline": "单人深层迷宫寻宝与战斗诊断，可尝试恢复外部 RSR 输出。",
   "InternalName": "DeepHoard",
   "AssemblyVersion": "1.0.5.0",
   "ApplicableVersion": "any",
@@ -9,7 +9,7 @@
   "LoadRequiredState": 0,
   "LoadSync": false,
   "CanUnloadAsync": false,
-  "Description": "输入 /sgwb 打开设置。基于 transparent-duck 发布的 NewFolder3（John Smith）修改。单人 FSD 可监测战斗并恢复已开启的 RSR，重启模式默认 Manual，可选 Auto。请先停用原版。第三方自动化存在账号风险。",
+  "Description": "输入 /sgwb 开窗，在 FSD 页设置并启停；关闭窗口不等于停止。用于单人深层迷宫寻宝与战斗诊断：可读地宫点位、寻路、开箱，并按设置使用药剂等，在成员对同一目标持续没有打出新伤害时尝试恢复外部 RSR。请先停用 NewFolder3 等冲突插件；恢复不一定成功，第三方自动化有封号风险。",
   "Tags": [
     "深层迷宫",
     "挖宝",

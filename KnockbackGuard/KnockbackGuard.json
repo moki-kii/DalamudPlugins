@@ -5,8 +5,8 @@
   "AssemblyVersion": "2.0.1.0",
   "DalamudApiLevel": 15,
   "ApplicableVersion": "any",
-  "Punchline": "防击退、吸引、强制行走和小手指，支持热键临时放行。",
-  "Description": "输入 /kbguard 打开面板，/kbguard status 查看生效项。可单独开关四项防护。PvP 自动停用，过场放行强制行走。与独立版 Unshaken 和 ForceMoveGuard 互斥。使用有封号风险。",
+  "Punchline": "防击退、吸引、强制行走和小手指（临时误导），支持热键临时放行。",
+  "Description": "输入 /kbguard 开窗；on、off、toggle 控制总开关，status 查看状态，pause [秒数] 暂时停用，resume 立即恢复。可分别防击退、吸引、强制行走和小手指（临时误导），并录制临时放行热键；PvP 自动停用。请勿与 Unshaken 或 ForceMoveGuard 同时启用，使用有封号风险。",
   "Tags": [
     "击退",
     "吸引",

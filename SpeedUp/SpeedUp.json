@@ -3,7 +3,7 @@
   "Name": "SpeedUp",
   "InternalName": "SpeedUp",
   "AssemblyVersion": "0.4.0.0",
-  "Description": "玩家移动速度插件（Hook 版）：Hook 游戏内的移速倍率计算函数，在游戏自身的移速倍率上再乘配置倍率，不写入游戏内存，坐骑、冲刺等其他倍率会保留；支持按住自定义热键加速，也可开启“不按键也加速”常驻加速；松开按键或附近出现其他玩家时自动恢复正常速度。新增玩家白名单：名单里的玩家靠近不算“其他玩家”，可在窗口的“自身周围的人”列表一键加入，名单保存在本机配置中，重启游戏仍然保留；小队队员默认按普通玩家处理，同时保留“忽略小队队员”开关供自行开启。Hook 签名随游戏版本变化，更新后需重新校准。",
+  "Description": "输入 /speedup 开窗，/speedup on、off、toggle 控制总开关。默认按住左 Shift 加速，可重绑或改为常驻；移速可调 0.1–10 倍（默认 2 倍）。附近有未忽略的玩家时会自动恢复原速，可调范围并设白名单。修改客户端有封号风险，游戏更新后可能失效。",
   "ApplicableVersion": "any",
   "Tags": [
     "speed",
@@ -15,6 +15,6 @@
   "LoadSync": false,
   "CanUnloadAsync": false,
   "LoadPriority": 0,
-  "Punchline": "加快玩家移动速度（Hook 版，支持玩家白名单）",
+  "Punchline": "可调移速：按住加速、常驻加速，带附近玩家检测与白名单。",
   "AcceptsFeedback": true
 }

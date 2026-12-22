@@ -3,7 +3,7 @@
   "Name": "AutoErrand",
   "InternalName": "AutoErrand",
   "AssemblyVersion": "0.2.5.0",
-  "Description": "默认会自动重派雇员委托、交付装备（含 HQ）。首次使用前用 /autoerrand 检查交付筛选及军票兑换设置。",
+  "Description": "输入 /autoerrand 开窗，on 启用、off 停止本轮并关闭插件。需自己打开雇员传唤铃、专家交付或军票兑换窗口：插件可领取或重派委托、派空闲雇员快速探索、批量交付军票装备，并按面板设置兑换。会真实消耗装备和军票，默认允许交付 HQ，请先检查筛选；自动操作有封号风险。",
   "ApplicableVersion": "any",
   "Tags": [
     "retainer",
@@ -15,6 +15,6 @@
   "LoadSync": false,
   "CanUnloadAsync": false,
   "LoadPriority": 0,
-  "Punchline": "自动收雇员、自动交军票",
+  "Punchline": "自动收雇员、重派与快速探索，自动交付军票并可按设置兑换。",
   "AcceptsFeedback": true
 }
