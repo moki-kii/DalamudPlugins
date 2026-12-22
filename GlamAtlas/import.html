@@ -1,0 +1,32 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>幻化图鉴 · 浏览器助手</title>
+<style>
+body{background:#101c24;color:#e9f1ef;font:17px/1.9 system-ui;margin:10vh auto;padding:0 6%;max-width:720px}
+h1{font-size:38px;letter-spacing:.05em}a{color:#80dfd0;margin-right:18px}
+#save{display:inline-block;background:#80dfd0;color:#10242b;padding:10px 24px;border-radius:9px;font-weight:bold;text-decoration:none}
+aside{border-top:1px solid #3c555b;color:#aac0c2;margin-top:36px;padding-top:18px}small{color:#80dfd0}
+</style>
+<small>GLAM ATLAS　/　浏览器助手</small>
+<h1>把一套搭配带回游戏</h1>
+<p>1　拖动下方按钮到浏览器书签栏。按 Ctrl + Shift + B 可显示书签栏。</p>
+<a id="save">收录到幻化图鉴</a>
+<p>2　前往作品详情页，等大图加载后，点击刚保存的书签。</p>
+<a href="https://ffxiv.eorzeacollection.com/glamours">Eorzea Collection ↗</a>
+<a href="https://mirapri.com/">MIRAPRI ↗</a>
+<a href="https://www.ffxivsc.cn/">光之收藏家迁移说明 ↗</a>
+<p>3　回游戏输入 /glamatlas，点「从剪贴板导入」。核对识别出的件数，按需补充种族、性别。</p>
+<aside>书签只把当前作品区的可见文字、标题、网址和图片链接复制到剪贴板，不上传内容。仅在公开作品页使用。若网站禁用书签脚本，直接选中装备清单复制，每行一件即可。石之家 App 可以复制清单后同步到电脑剪贴板。</aside>
+<script>
+function collect(){
+  const host=location.hostname;
+  if(!['ffxiv.eorzeacollection.com','mirapri.com','www.mirapri.com','ff14risingstones.web.sdo.com','www.ffxivsc.cn','ffxivsc.cn'].includes(host))return alert('请打开支持的公开作品详情页');
+  const root=document.querySelector('main')||document.querySelector('article')||document.body;
+  const imgs=[...root.querySelectorAll('img')].filter(i=>i.naturalWidth>=350&&i.naturalHeight>=350).map(i=>i.currentSrc||i.src);
+  const og=document.querySelector('meta[property="og:image"]')?.content;
+  if(og)imgs.push(og);
+  const data=JSON.stringify({Title:document.title,Url:location.origin+location.pathname,Text:root.innerText,Images:imgs.slice(0,12)});
+  const backup=()=>prompt('复制下方内容，再回游戏导入',data);
+  if(!navigator.clipboard)return backup();
+  navigator.clipboard.writeText(data).then(()=>alert('已复制，回游戏点「从剪贴板导入」'),backup);
+}
+document.getElementById('save').href='javascript:'+encodeURIComponent('('+collect.toString()+')()');
+</script></html>

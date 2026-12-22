@@ -61,11 +61,19 @@ foreach ($name in ($Plugin | Sort-Object -Unique)) {
     } else {
         & $sdk build $project -c Release -p:NuGetAudit=false -p:DebugType=None | Out-Host
         if ($LASTEXITCODE) { throw "$name build failed" }
-        if ((Test-Path "$PSScriptRoot/$tests") -or $name -notin 'AutoErrand','SpeedUp') {
+        if ((Test-Path "$PSScriptRoot/$tests") -or $name -notin 'AutoErrand','SpeedUp','PvPEx') {
             & $sdk run --project "$PSScriptRoot/$tests" -c Release -p:NuGetAudit=false | Out-Host
             if ($LASTEXITCODE) { throw "$name tests failed" }
         }
         $bin="$project/bin/Release/net10.0-windows"
+    }
+    $browser="$null"
+    if ($name -eq 'GlamAtlas') {
+        # The wardrobe runs in a companion WebView2 process; ship its published files beside the plugin DLL.
+        $browser="$out/staging-$name/Browser"
+        if (Test-Path "$out/staging-$name") { Remove-Item "$out/staging-$name" -Recurse -Force }
+        & $sdk publish "$PSScriptRoot/GlamAtlas.Browser/GlamAtlas.Browser.csproj" -c Release -o $browser -p:DebugType=None -p:PublishDocumentationFiles=false | Out-Host
+        if ($LASTEXITCODE) { throw "$name browser publish failed" }
     }
     $dll="$bin/$name.dll"
     $json="$bin/$name.json"
@@ -78,9 +86,18 @@ foreach ($name in ($Plugin | Sort-Object -Unique)) {
     }
     $zip="$name-$($m.AssemblyVersion).zip"
     if (!$embedded -and $name -ne 'DeepHoard') {
-        $contents=@($dll,$json)
-        if (Test-Path "$project/THIRD-PARTY-NOTICES.txt") { $contents+="$project/THIRD-PARTY-NOTICES.txt" }
-        Compress-Archive -LiteralPath $contents -DestinationPath "$out/$zip" -Force
+        if ($name -eq 'GlamAtlas') {
+            $stage="$out/staging-$name"
+            Copy-Item -LiteralPath $dll,$json -Destination $stage -Force
+            Copy-Item -LiteralPath "$project/README.md" -Destination $stage -Force
+            if (Test-Path "$out/$zip") { Remove-Item "$out/$zip" -Force }
+            [IO.Compression.ZipFile]::CreateFromDirectory($stage, "$out/$zip", [IO.Compression.ZipArchiveMode]::Create, $false)
+            Remove-Item $stage -Recurse -Force
+        } else {
+            $contents=@($dll,$json)
+            if (Test-Path "$project/THIRD-PARTY-NOTICES.txt") { $contents+="$project/THIRD-PARTY-NOTICES.txt" }
+            Compress-Archive -LiteralPath $contents -DestinationPath "$out/$zip" -Force
+        }
     }
     # Verify the manifest that Dalamud will actually install.
     $archive=[IO.Compression.ZipFile]::OpenRead("$out/$zip")
@@ -92,6 +109,12 @@ foreach ($name in ($Plugin | Sort-Object -Unique)) {
         finally { $stream.Dispose() }
         if ($packedHash -ne (Get-FileHash -LiteralPath $json).Hash) {
             throw "$name packaged manifest differs from validated build"
+        }
+        if ($name -eq 'GlamAtlas') {
+            $names=@($archive.Entries | ForEach-Object { $_.FullName -replace '\\','/' })
+            foreach ($required in 'GlamAtlas.dll','GlamAtlas.json','README.md','Browser/GlamAtlas.Browser.exe','Browser/GlamAtlas.Browser.dll','Browser/runtimes/win-x64/native/WebView2Loader.dll') {
+                if ($required -cnotin $names) { throw "$name package is missing $required" }
+            }
         }
     } finally { $archive.Dispose() }
     $checks+="$((Get-FileHash "$out/$zip").Hash.ToLowerInvariant())  $zip"

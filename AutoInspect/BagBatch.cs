@@ -5,6 +5,14 @@ internal sealed class BagBatch
 {
     public static bool IsBox(uint id) => id is 10088 or 16777 or 22357 or 32161 or 33441
         or 36635 or 36636 or 41667 or 51268 or 52450;
+    public static void CountBox(Dictionary<uint, int> boxes, uint id, int quantity)
+    {
+        if (quantity > 0 && IsBox(id)) boxes[id] = boxes.GetValueOrDefault(id) + quantity;
+    }
+
+    public static string HintText(int total, int empty) =>
+        total <= 0 || empty < 0 ? "" : empty == 0 ? $"背包已满 · {total} 箱" : $"连续开箱 · {total} 箱";
+
     public uint Id { get; private set; }
     public uint Zone { get; private set; }
     public bool Reduce => !IsBox(Id);

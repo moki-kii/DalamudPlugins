@@ -1,0 +1,347 @@
+主页|Home|Homepage|ホーム
+幻化|Glamour|Glamours|ミラプリ
+幻化作品集|Glamour Collection|ミラプリ一覧
+最新幻化|Latest Glamours|Latest Glamour|新着ミラプリ
+女性角色|For Female Characters
+男性角色|For Male Characters
+全部作品|Browse all|View all|See all|すべて見る
+低等级|Low-level
+试玩版可用|Up to Free Trial|Free Trial
+按性别|By Gender
+按职业|By Job
+按种族|By Race
+按标签|By Tag
+中原之民|Hyur Midlander|Midlander
+高地之民|Hyur Highlander
+防护职业|Tanks
+治疗职业|Healers
+近战职业|Melee
+远程物理职业|Ranged DPS|Physical Ranged
+远程魔法职业|Caster DPS|Casters
+能工巧匠|Crafters|Crafter|Disciples of the Hand
+大地使者|Gatherers|Gatherer|Disciples of the Land
+能工巧匠与大地使者|Disciples of the Hand and Land
+战斗精英|Disciples of War
+魔法导师|Disciples of Magic
+战斗精英与魔法导师|Disciples of War and Magic
+套装|Gearsets|Gearset|Gear Sets|Gear Set
+最新套装|Latest Gearsets
+来自最新补丁|From the latest Patch
+来自晓月之终途|From Endwalker
+最新版本|Latest Patch|Recent Patch
+当前资料片|This Expansion
+按职能|By Role
+按模型|By Model
+按内容|By Content
+制作时装|Crafted Glamour
+团队任务装备|Raid Gear
+神典石|Tomestones
+兑换|Exchange
+对战装备|PvP Gear
+季节活动|Seasonal Event
+季节活动道具|Seasonal Item|Seasonal Items
+装备|Gear
+商城套装|Mogstation Set|Mog Station Set
+商城限定|Online Store Exclusive|Mogstation exclusive|Mog Station Exclusive
+职业专属装备|Job Artifact|Artifact Gear
+防具|Armor|Armour
+角色|Character|Characters
+陆行鸟|Chocobo
+陆行鸟幻化|Companion Glamours|Chocobo Glamours
+投稿陆行鸟幻化|Submit Chocobo glamour
+艾欧泽亚|Eorzea
+时尚趋势|Fashion Trends
+年度统计|Yearly Census
+文章|Articles
+全部资讯|All News
+资讯|News
+赞助者挑战|Patron Challenges
+社区访谈|Community Interviews
+关于本站|About|About us|サイトについて|このサイトについて
+赞助者|Patrons
+规则与指南|Rules and guidelines
+关注我们|Follow us
+登录|Login|Log in|Sign in|ログイン
+退出登录|Logout|Log out|Sign out|ログアウト
+注册|Register|Sign up|Create account|新規登録
+个人主页|Profile|My Profile|マイページ|プロフィール
+个人设置|Settings|Account settings|設定
+我的幻化|My Glamours|My glamour|自分のミラプリ
+我的收藏|My Favorites|My Favourites|My bookmarks|ブックマーク一覧
+我的点赞|My Loves
+我的套装|My Gearsets
+收藏|Favorite|Favourites|Favorites|Bookmark|Bookmarks|ブックマーク
+加入收藏|Add to favorites|Save as favorite|Add to bookmarks|ブックマークに追加する！|ブックマークに追加|お気に入りに追加
+取消收藏|Remove from favorites|Remove bookmark|ブックマークを解除する！|ブックマークから削除する！
+点赞|Love|Loves|Like|Likes|イイ！|いいね|このミラプリ･･･イイ！|このミラプリ・・・イイ！
+投稿时间|Date Submitted|Submitted on|Submitted|投稿日|投稿日時
+今年|This Year
+本月|This Month
+本周|This Week
+昨天|Yesterday|昨日
+今天|Today
+全部服务器|All servers
+按标题搜索|Search by title
+按玩家搜索|Search by player
+按标签筛选|Filter by Tag
+不限分类|Any Classification
+运动型|Athletic
+帅气|Cool
+可爱|Cute
+神圣|Divine
+优雅|Elegant
+时髦|Fashionable
+华丽|Glamorous
+英勇|Heroic
+性感|Sexy
+强悍|Strong
+甜美|Sweet
+反派|Villainous
+青春|Youthful
+不限风格|Any Style
+古代|Ancient
+波西米亚|Bohemian
+休闲|Casual
+别致|Chic
+角色扮演|Cosplay
+暗黑|Dark
+大地|Earth
+东方|Eastern
+幻想|Fantasy
+火焰|Fire
+正装|Formal
+未来|Futuristic
+哥特|Goth|Gothic
+颓废|Grunge
+历史|Historical
+圣洁|Holy
+冰雪|Ice
+雷电|Lightning
+魔法|Magical
+中世纪|Medieval
+现代|Modern
+复古|Retro
+灵性|Spiritual
+蒸汽朋克|Steampunk
+部落|Tribal
+度假|Vacation
+古典|Vintage
+水|Water
+风|Wind
+不限主题|Any Theme
+学院装|Academic Clothes
+冒险者|Adventurer
+秋装|Autumn Outfit
+战斗|Battle
+战斗装|Battle Gear
+赛博装|Cyber Outfit
+沙漠装|Desert Outfit
+永结同心|Eternal Bonding
+最终幻想|Final Fantasy
+森林装|Forest Outfit
+家居装|House Wear
+日常装|Idle Clothes
+军装|Military Gear
+自然风|Nature Outfit
+派对装|Party Outfit
+海盗|Pirate
+王室|Royalty
+特殊场合|Special Occasions
+运动装|Sportswear
+春装|Spring Outfit
+夏装|Summer Outfit
+泳装|Swimwear
+西部装|Wild West Outfit
+冬装|Winter Outfit
+不限颜色|Any Color
+米色|Beige
+黑色|Black
+蓝色|Blue
+棕色|Brown
+金色|Gold
+绿色|Green
+灰色|Grey|Gray
+金属色|Metallic
+单色|Monochromatic
+霓虹色|Neon
+橙色|Orange
+粉彩|Pastel
+粉色|Pink
+紫色|Purple
+红色|Red
+银色|Silver
+青绿色|Turquoise
+鲜艳|Vibrant
+白色|White
+黄色|Yellow
+加载中…|Loading...|Loading…|Loading|読み込み中
+广告|Advertisement|スポンサーリンク|広告
+赞助本站可去除广告|Become a patron to remove ads
+登录后可点赞|you need to be logged in to love|Please login to love gearsets
+登录后可收藏|you need to be logged in to save as favorite|Please login to bookmark gearsets
+回到顶部|TOP|Back to top|ページトップへ
+谢谢你|thank you
+如此|for being
+光彩照人|glamourous
+隐私政策|Privacy Policy|プライバシーポリシー
+显示|Show
+完整套装|Entire Set|Full Set
+装备品级|Item Level|ilvl
+名称|Name
+所属版本|From Patch
+全部|All|すべて|全て
+重生之境|A Realm Reborn
+苍穹之禁城|Heavensward
+红莲之狂潮|Stormblood
+暗影之逆焰|Shadowbringers
+晓月之终途|Endwalker
+金曦之遗辉|Dawntrail
+可染色|Dyeable
+时装|Outfit
+代币兑换|Token Exchange
+季节活动装备|Seasonal Event Gear
+任务奖励|Quest Reward|Quest Rewards
+战斗任务装备|Battle Content Gear
+迷宫掉落|Dungeon Drop|Dungeon Gear
+重置|Reset
+搜索|Search...|Search…|検索
+配饰|Accessories
+面部|Face
+作者|Creator|Created by|Submitted by|投稿者
+搭配说明|About this glamour|Description|説明
+模特|Model
+适用性别|Fits
+同款搭配|Glamours using this piece|Glamours using this gear|Glamours using this item
+相似搭配|Similar Glamours|Related Glamours
+作者的其他搭配|More from this creator
+其他投稿|Other Posts|他の投稿
+查看更多|View more|See more|Show more|Load more|もっと見る
+投稿|Submit|投稿する|投稿
+投稿幻化|Submit Glamour|Submit a glamour|Submit your glamour|ミラプリを投稿
+时尚品鉴|Fashion Report|ファッションチェック
+投稿指南|投稿ガイドライン|ガイドライン
+编辑投稿|Edit submission|投稿の編集|投稿を編集
+分享|Share|シェア
+发推|ツイート
+通过 LINE 发送|LINEで送る
+加入 Hatena 收藏|はてブ
+上一套幻化|前のミラプリ|Previous glamour
+下一套幻化|次のミラプリ|Next glamour
+举报此投稿|Report post|この投稿を通報する|通報する
+联系我们|Contact|Contact us|お問い合わせ
+运营博客|運営ブログ
+使用 Twitter 登录|Twitterでログイン
+所列公司名、产品名和系统名等均为各公司的商标或注册商标。|記載されている会社名・製品名・システム名などは、各社の商標、または登録商標です。
+服务条款|Terms of service|利用規約
+前一页|Previous|Prev|前へ
+下一页|Next|次へ
+保存|Save|保存する
+取消|Cancel|キャンセル
+编辑|Edit|編集
+删除|Delete|削除
+关闭|Close
+确认|Confirm|確認
+返回|Back|戻る
+上传图片|Upload image|Upload images|画像をアップロード
+封面图|Cover image
+第二张图|Second image
+第三张图|Third image
+第四张图|Fourth image
+幻化图片|Glamour image
+作品标题|Glamour title|タイトル
+装备名称|Item name|Gear name|装備品名|装備名
+类别|Category|Classification|カテゴリー
+风格|Style
+主题|Theme
+部位|Slot
+版本|Patch
+来源|Source
+武器|Weapons|武器
+道具|Items|Item
+服务器|Server|サーバー
+未找到结果|No results|No results found|検索結果がありません
+评论|Comments|コメント
+复制链接|Copy link|Copy URL|URLをコピー
+邮箱|Email|Email address|メールアドレス
+密码|Password|パスワード
+忘记密码|Forgot password?|Forgot your password?
+艾欧泽亚幻化集|Eorzea Collection
+幻化快照|MIRAPRI SNAP
+最终幻想14 幻化截图分享站|FF14ミラプリSS投稿・共有サイト
+另类连衣裙|Alternative Dress
+雪崩领导者|Avalanche Leader's
+雪崩斗手|Avalanche Brawler's
+狰狞熊|Grisly Bear
+兽主|Beastmaster's
+兽牧|Beast Herder's
+继承者|Successor's
+夜樱|Yozakura
+零点|Zero's Luminary
+幻境意象|Phantom Vision
+图尔|Tule
+托纳|Torna
+卡文|Carwen
+贸易风|Tradewinds
+新生国民|Neo Citizen's
+瓦纳·迪尔|Vana'dielian
+前魔导|Praemagitek
+御敌|Fending
+制敌|Maiming
+强袭|Striking
+游击|Scouting
+精准|Aiming
+咏咒|Casting
+治愈|Healing
+登录后可点赞|ログインすると「イイ！」できます
+登录后可收藏|ログインするとブックマークできます
+装备一览|装備一覧|装備品一覧
+公开|公開
+不公开|非公開
+主手|メイン武器|主武器|Mainhand
+副手|サブ武器|副武器
+耳坠|耳飾り|耳飾|耳飾品
+项链|首飾り|首飾|首飾品
+手镯|腕輪|腕飾り
+左戒指|左指輪|指輪（左）|指輪左
+右戒指|右指輪|指輪（右）|指輪右
+染色|染色する|染色カラー
+投稿图片|投稿画像|画像
+标签|タグ
+添加标签|タグを追加
+添加装备|装備を追加
+上一步|前に戻る
+点赞数|イイ数
+浏览数|PV数|Views
+发布|Publish|公開する
+保存草稿|Save draft|下書き保存
+草稿|Drafts|下書き
+帮助|Help|ヘルプ
+常见问题|FAQ|Frequently asked questions|よくある質問
+返回首页|Back to home|トップページへ
+筛选结果|Search results|検索結果
+详细信息|Details|詳細
+服装搭配|Glamour Details
+衣柜|Wardrobe
+我的衣柜|My Wardrobe
+复制|Copy
+角色名称|Character name|キャラクター名
+玩家名称|Player name
+添加角色|Add Character
+等级|Level
+获取方式|How to obtain|Acquisition|Obtained from
+商城|Online Store|Mog Station|Mogstation
+同模型装备|Shared models|Shared Models|Same model
+相关套装|Related gearsets
+选择职业|Select job|Select a job
+选择种族|Select race|Select a race
+选择性别|Select gender
+重置全部|Reset all
+必填|Required|必須
+选填|Optional|任意
+查看更多作品|Show more glamours|View all glamours
+选择图片|Choose image|画像を選択
+下一步|Next step|次へ進む
+下一个|Next item
+第一个|First
+最后一个|Last
+最新|最新

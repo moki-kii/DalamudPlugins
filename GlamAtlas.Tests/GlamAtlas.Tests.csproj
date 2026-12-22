@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>GlamAtlas</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup><Compile Remove="WebView.cs"/><Compile Include="../GlamAtlas/WearPlan.cs" Link="WearPlan.cs"/><Compile Include="../GlamAtlas/Templates.cs" Link="Templates.cs"/><Compile Include="../GlamAtlas/PlatePlan.cs" Link="PlatePlan.cs"/><Compile Include="../GlamAtlas/Wardrobe.cs" Link="Wardrobe.cs"/>
+    <Compile Include="../GlamAtlas/Search.cs" Link="Search.cs"/><Compile Include="../GlamAtlas/Catalog.cs" Link="Catalog.cs" />
+    <EmbeddedResource Include="../GlamAtlas/gear.gz" LogicalName="GlamAtlas.gear.gz" />
+    <EmbeddedResource Include="../GlamAtlas/starter.json" LogicalName="GlamAtlas.starter.json" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../GlamAtlas/dyes.json" LogicalName="GlamAtlas.dyes.json" />
+    <EmbeddedResource Include="../GlamAtlas/accessories.json" LogicalName="GlamAtlas.accessories.json" />
+  </ItemGroup>
+</Project>
+
+
+

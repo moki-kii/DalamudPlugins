@@ -1,0 +1,11 @@
+{
+  "Author": "moki-kii",
+  "Name": "PvP 实验室",
+  "InternalName": "PvPEx",
+  "AssemblyVersion": "0.3.0.0",
+  "DalamudApiLevel": 15,
+  "ApplicableVersion": "any",
+  "Punchline": "PVP 区域的实验性辅助工具：防击退、只读雷达、传送等。",
+  "Description": "输入 /pvpex 开窗，用 on、off 开关，status 查看状态。仅在 PVP 区域生效，提供防击退、防吸引、状态过滤、动作与冷却调整、防坠落、传送和只读雷达；勾选「启用传送命令」后，可用 /pvpex tp 传送到当前目标，或用 /pvpex tpx X Y Z 传送到坐标。多数功能需手动开启，部分实测无效；使用有封号风险，请先逐项测试。",
+  "Tags": ["pvp", "esp", "实验"]
+}

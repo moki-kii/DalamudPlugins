@@ -20,13 +20,15 @@ https://raw.githubusercontent.com/moki-kii/DalamudPlugins/main/pluginmaster.json
 | --- | --- | --- |
 | [兵武塔工兵助手](ScoutBA/) | `/scoutba` | 查看候选雷点、探景记录和小怪感知范围。用 `/scoutba practice` 在塔外练习。候选点含估算值。 |
 | [文理自动融合](AutoLogos/) | `/autologos` | 收藏配方、选择碎晶并重试融合。重试会消耗材料。 |
-| [连续鉴定与开箱](AutoInspect/) | `/ainspect` | 在 NPC 列表连续鉴定或开箱。用 `/ainspect stop` 停止。 |
+| [连续鉴定与开箱](AutoInspect/) | `/ainspect` | 在 NPC 列表连续鉴定或开箱，也可按提示处理背包里的箱子和收藏品。用 `/ainspect stop` 停止。 |
 | [背包框选助手](BagBatch/) | `/bagbatch` | 批量丢弃或出售物品。确认前逐项核对清单，已执行的操作无法由插件撤回。 |
-| [卫月速搜](WeiyueSearch/) | `Alt+I` 或 `/isearchbar` | 中文和拼音查物品，查看持有位置、市场报价及获取途径。 |
+| [卫月速搜](WeiyueSearch/) | `Alt+I` 或 `/isearchbar` | 中文和拼音查物品，区分当前持有与历史记录，查看各品质数量、市场报价及获取途径。 |
 | [铭牌拾影](PlateAlbum/) | `/palbum` | 记录并预览铭牌与肖像，试用样式后手动保存。 |
 | [深宫挖宝·内置战斗](https://github.com/moki-kii/DalamudPlugins/tree/codex/deephoard-embedded/DeepHoard) | `/sgwbex` | 基于普通版和 The CombatReborn Team 的 RSR 7.5.8.25，支持内置、外部与关闭接管。内置模式请停用外部 RSR。两版可分别安装，一次只启用一版。 |
 | [深宫挖宝](DeepHoard/) | `/sgwb` | 深层迷宫寻宝、全战斗职业停手诊断与 RSR 恢复。基于 transparent-duck 的 NewFolder3（John Smith）。请先停用原版。 |
-| [涌火南兔寻宝](PyrosBunny/) | `/tz` | 定位涌火南部宝箱。自动移动需要 vnavmesh，`/tz stop` 停止循环。 |
+| [涌火南北兔寻宝](PyrosBunny/) | `/tz` | 自动参战、寻宝开箱、换岛修理与文理；北兔可选遁地寻路，默认关闭。自动移动需要 vnavmesh，`/tz stop` 停止循环。 |
+| [幻化图鉴](GlamAtlas/) | `/glamatlas` | 在游戏里逛幻化站、收藏与试穿搭配、管理投影模板；试穿不消耗染剂，模板填入后需手动保存。 |
+| [PvP 实验室](PvPEx/) | `/pvpex` | 仅在 PVP 区域生效的实验性客户端工具，包含防击退、防吸引、只读透视、传送等；默认只开启少数功能，部分实测无效，使用有封号风险。 |
 | [AutoErrand](AutoErrand/) | `/autoerrand` | 自动收派雇员、交付装备及兑换军票。**默认允许交付 HQ 装备**，打开交付窗口前请先检查筛选。 |
 | [SpeedUp](SpeedUp/) | `/speedup` | 按热键调整移动速度，可开启常驻加速。修改游戏行为存在封号风险。 |
 | [不动如山（原稳如磐石）](KnockbackGuard/) | `/kbguard` | 防击退、吸引、强制行走和临时误导，支持热键暂停。升级后新增两项默认勾选，请勿与 Unshaken 或 ForceMoveGuard 同时启用。使用有封号风险。 |

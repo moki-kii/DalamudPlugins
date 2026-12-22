@@ -2,7 +2,37 @@ using System.Text.Json;
 
 namespace WeiyueSearch.Core;
 
-public sealed record StorageSnapshot(string Label, DateTimeOffset Seen, Dictionary<uint, int> Items);
+public sealed record StorageSnapshot(string Label, DateTimeOffset Seen, Dictionary<uint, int> Items,
+    bool QualityKnown = false)
+{
+    public StockCounts Lookup(uint id)
+    {
+        var normal = Items.GetValueOrDefault(id);
+        if (Label is StorageCache.Dresser or StorageCache.Cabinet)
+            return new(Stored: normal);
+        if (!QualityKnown) return new(Unknown: normal);
+        return new(normal, Items.GetValueOrDefault(id + StorageCache.HqOffset),
+            Items.GetValueOrDefault(id + StorageCache.CollectableOffset));
+    }
+}
+
+public readonly record struct StockCounts(int Nq = 0, int Hq = 0, int Collectable = 0, int Stored = 0, int Unknown = 0)
+{
+    public bool Any => Nq > 0 || Hq > 0 || Collectable > 0 || Stored > 0 || Unknown > 0;
+    public static StockCounts operator +(StockCounts a, StockCounts b) =>
+        new(a.Nq + b.Nq, a.Hq + b.Hq, a.Collectable + b.Collectable, a.Stored + b.Stored, a.Unknown + b.Unknown);
+
+    public string Format(bool compact = false)
+    {
+        var result = new List<string>(5);
+        if (Nq > 0) result.Add(compact ? "NQ" : $"NQ ×{Nq}");
+        if (Hq > 0) result.Add(compact ? "HQ" : $"HQ ×{Hq}");
+        if (Collectable > 0) result.Add(compact ? "收藏品" : $"收藏品 ×{Collectable}");
+        if (Stored > 0) result.Add(compact ? "收纳" : "已收纳");
+        if (Unknown > 0) result.Add(compact ? "待确认" : $"品质未知 ×{Unknown}（重新打开可更新）");
+        return string.Join(compact ? "/" : "  ", result);
+    }
+}
 
 public sealed class StorageCache
 {
@@ -16,12 +46,18 @@ public sealed class StorageCache
     private readonly HashSet<string> observed = new();
     private readonly Dictionary<string, Dictionary<uint, int>> pending = new();
 
-    public static void Add(Dictionary<uint, int> items, uint id, int quantity)
+    public const uint HqOffset = 1_000_000;
+    public const uint CollectableOffset = 500_000;
+
+    // Some sources supply a quality offset, while inventory slots use flags on a base ID.
+    public static void Add(Dictionary<uint, int> items, uint id, int quantity, bool hq = false, bool collectable = false)
     {
-        if (id is >= 1_000_000 and < 1_500_000) id -= 1_000_000;
-        else if (id is >= 500_000 and < 1_000_000) id -= 500_000;
-        if (id != 0 && quantity > 0)
-            items[id] = checked(items.GetValueOrDefault(id) + quantity);
+        if (id == 0 || quantity <= 0 || id >= HqOffset + CollectableOffset) return;
+        if (id >= HqOffset) { id -= HqOffset; hq = true; }
+        else if (id >= CollectableOffset) { id -= CollectableOffset; collectable = true; }
+        if (id == 0) return;
+        var key = id + (collectable ? CollectableOffset : hq ? HqOffset : 0);
+        items[key] = checked(items.GetValueOrDefault(key) + quantity);
     }
 
     private static bool Same(Dictionary<uint, int> a, Dictionary<uint, int> b) =>
@@ -59,7 +95,7 @@ public sealed class StorageCache
         }
         observed.Add(key);
         pending.Remove(key);
-        Locations[key] = new(label, now, items);
+        Locations[key] = new(label, now, items, QualityKnown: true);
         return true;
     }
 

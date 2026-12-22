@@ -9,6 +9,16 @@ namespace WeiyueSearch.Services;
 
 internal sealed class StorageTracker(PluginServices services) : IDisposable
 {
+    private static readonly InventoryType[] Backpack = [InventoryType.Inventory1, InventoryType.Inventory2,
+        InventoryType.Inventory3, InventoryType.Inventory4];
+    private static readonly InventoryType[] Armoury = [InventoryType.ArmoryMainHand, InventoryType.ArmoryOffHand,
+        InventoryType.ArmoryHead, InventoryType.ArmoryBody, InventoryType.ArmoryHands, InventoryType.ArmoryLegs,
+        InventoryType.ArmoryFeets, InventoryType.ArmoryEar, InventoryType.ArmoryNeck, InventoryType.ArmoryWrist,
+        InventoryType.ArmoryRings, InventoryType.ArmorySoulCrystal];
+    private static readonly InventoryType[] Equipped = [InventoryType.EquippedItems];
+    private static readonly InventoryType[] Crystals = [InventoryType.Crystals];
+    public List<StorageSnapshot> Live { get; } = new(4);
+
     private static readonly InventoryType[] SaddlePages = [InventoryType.SaddleBag1, InventoryType.SaddleBag2];
     private static readonly InventoryType[] PremiumPages = [InventoryType.PremiumSaddleBag1, InventoryType.PremiumSaddleBag2];
     private static readonly InventoryType[] RetainerPages = [
@@ -39,6 +49,7 @@ internal sealed class StorageTracker(PluginServices services) : IDisposable
             if (id != character)
             {
                 Flush();
+                Live.Clear();
                 Cache = new();
                 active = character = 0;
                 file = null;
@@ -106,29 +117,48 @@ internal sealed class StorageTracker(PluginServices services) : IDisposable
         return addon != null && addon->IsReady && addon->IsVisible;
     }
 
-    private static unsafe Dictionary<uint, int>? Pages(InventoryManager* inventory, InventoryType[] types, int slots)
+    private static unsafe Dictionary<uint, int>? Pages(InventoryManager* inventory, InventoryType[] types, int slots = 0)
     {
         Dictionary<uint, int> result = new();
         foreach (var type in types)
         {
             var page = inventory->GetInventoryContainer(type);
             if (page == null || !page->IsLoaded || page->Type != type || page->Items == null ||
-                page->Size <= 0 || page->Size > slots) return null;
+                page->Size <= 0 || page->Size > 200 || (slots > 0 && page->Size > slots)) return null;
             for (var i = 0; i < page->Size; i++)
             {
                 var item = page->Items + i;
-                if (item->IsSymbolic) return null;
-                StorageCache.Add(result, item->ItemId, item->Quantity);
+                if (item->IsSymbolic)
+                {
+                    if (slots > 0) return null;
+                    continue;
+                }
+                if (item->ItemId == 0 || item->Quantity <= 0) continue;
+                StorageCache.Add(result, item->ItemId, item->Quantity, item->IsHighQuality(), item->IsCollectable());
             }
+            if (slots == 0) continue;
             slots -= (int)page->Size;
             if (slots == 0) return result;
         }
-        return null;
+        return slots == 0 ? result : null;
+    }
+
+    private void AddLive(string label, Dictionary<uint, int>? items, DateTimeOffset seen)
+    {
+        if (items != null) Live.Add(new(label, seen, items, QualityKnown: true));
     }
 
     private unsafe void ReadBags(DateTimeOffset seen)
     {
         var inventory = InventoryManager.Instance();
+        Live.Clear();
+        if (inventory != null)
+        {
+            AddLive("随身背包", Pages(inventory, Backpack, 140), seen);
+            AddLive("身上装备", Pages(inventory, Equipped), seen);
+            AddLive("兵装库", Pages(inventory, Armoury), seen);
+            AddLive("水晶栏", Pages(inventory, Crystals), seen);
+        }
         var saddle = inventory != null && Visible("InventoryBuddy");
         dirty |= Cache.Observe(StorageCache.Saddle, StorageCache.Saddle,
             saddle ? Pages(inventory, SaddlePages, 70) : null, seen);

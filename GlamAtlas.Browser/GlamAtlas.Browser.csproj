@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Version>0.5.1.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
+    <Compile Include="../GlamAtlas/Catalog.cs" Link="Catalog.cs" />
+    <Compile Include="../GlamAtlas/Search.cs" Link="Search.cs" />
+    <EmbeddedResource Include="../GlamAtlas/gear.gz" LogicalName="GlamAtlas.gear.gz" />
+
+    <EmbeddedResource Include="interface.txt" LogicalName="interface.txt"/><EmbeddedResource Include="*.js" LogicalName="%(Filename).js"/>
+  </ItemGroup>
+  <Target Name="WinFormsOnly" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="'%(Filename)' == 'Microsoft.Web.WebView2.Wpf'" />
+    </ItemGroup>
+  </Target>
+  <PropertyGroup Condition="'$(Smoke)'=='true'">
+    <StartupObject>Smoke</StartupObject>
+    <OutputType>Exe</OutputType>
+    <DisableWinExeOutputInference>true</DisableWinExeOutputInference>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(Smoke)'=='true'">
+    <Compile Include="../GlamAtlas.Tests/WebView.cs" Link="WebView.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../GlamAtlas/dyes.json" LogicalName="GlamAtlas.dyes.json" />
+    <EmbeddedResource Include="../GlamAtlas/accessories.json" LogicalName="GlamAtlas.accessories.json" />
+  </ItemGroup>
+</Project>
+
+

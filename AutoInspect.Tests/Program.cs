@@ -295,6 +295,18 @@ foreach (uint item in new uint[] {36635, 36636})
     Check(bag.Tick(120, 57, 5, true, false, false, false, pos) == BagAction.OpenMenu);
     bag.Stop("停止");
 }
+var hint = new Dictionary<uint, int>();
+BagBatch.CountBox(hint, 5214, 1);
+BagBatch.CountBox(hint, 22508, 2);
+BagBatch.CountBox(hint, 36635, 0);
+Check(hint.Count == 0 && BagBatch.HintText(0, 4) == "");
+BagBatch.CountBox(hint, 36635, 3);
+BagBatch.CountBox(hint, 36635, 2);
+BagBatch.CountBox(hint, 36636, 1);
+Check(hint.Count == 2 && hint[36635] == 5 && hint[36636] == 1);
+Check(BagBatch.HintText(hint.Values.Sum(), 1) == "连续开箱 · 6 箱");
+Check(BagBatch.HintText(6, 0) == "背包已满 · 6 箱");
+Check(BagBatch.HintText(6, -1) == "");
 var extra = new Batch();
 extra.Start(17341, 0, singleItemRow: true);
 Check(extra.Tick(new(1, 2, true, false, false), 1) == Step.Select);

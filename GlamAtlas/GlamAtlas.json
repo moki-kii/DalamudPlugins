@@ -1,0 +1,11 @@
+{
+  "Author": "moki-kii",
+  "Name": "幻化图鉴",
+  "InternalName": "GlamAtlas",
+  "AssemblyVersion": "0.7.3.0",
+  "DalamudApiLevel": 15,
+  "ApplicableVersion": "any",
+  "Punchline": "在游戏里逛幻化站、收藏与试穿搭配、管理投影模板。",
+  "Description": "输入 /glamatlas 打开图鉴，/glamatlas off 恢复原貌。可在游戏内浏览幻化站并收藏搭配，按种族、装备或染剂筛选衣橱、查看存放位置并试穿预览；还能备份投影模板、用分享码交换，以及把装备与染色填入投影台。试穿不消耗染剂，填入后请在游戏内核对并手动保存。",
+  "Tags": ["幻化","装备","检索"]
+}

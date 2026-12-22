@@ -1,3 +1,4 @@
+using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Memory;
 using FFXIVClientStructs.FFXIV.Client.Game;
@@ -164,6 +165,86 @@ public sealed unsafe partial class Plugin
             return;
         }
         bags.Stop("背包菜单没有可点击的「使用」选项");
+    }
+
+    private readonly Dictionary<uint, int> hintBoxes = [];
+    private long hintRefresh;
+    private string hintLabel = "";
+
+    private void DrawBoxHint()
+    {
+        if (!supported || !client.IsLoggedIn || session != 0 || batch.Running || bags.Running)
+        {
+            hintRefresh = 0;
+            return;
+        }
+        var bag = Find("InventoryExpansion");
+        if (bag == null) bag = Find("InventoryLarge");
+        if (bag == null) bag = Find("Inventory");
+        if (bag == null)
+        {
+            hintRefresh = 0;
+            return;
+        }
+
+        long now = Environment.TickCount64;
+        if (now >= hintRefresh)
+        {
+            hintRefresh = now + 300;
+            hintLabel = "";
+            hintBoxes.Clear();
+            try
+            {
+                int empty = ReadBags(0, out _, hintBoxes);
+                if (empty < 0) return;
+                foreach (var id in hintBoxes.Keys)
+                    if (!names.ContainsKey(id)) names[id] = data.GetExcelSheet<Item>().GetRow(id).Name.ExtractText();
+                hintLabel = BagBatch.HintText(hintBoxes.Values.Sum(), empty);
+            }
+            catch (Exception ex)
+            {
+                hintRefresh = now + 5000;
+                log.Error(ex, "AutoInspect inventory hint");
+                return;
+            }
+        }
+        if (hintLabel.Length == 0 || bag->NumBlockingAddons != 0 || Find("ContextMenu") != null) return;
+
+        var viewport = ImGui.GetMainViewport();
+        var origin = viewport.Pos + new Vector2(bag->X, bag->Y);
+        var edge = origin + new Vector2(bag->GetScaledWidth(true), bag->GetScaledHeight(true));
+        var style = ImGui.GetStyle();
+        var size = ImGui.CalcTextSize(hintLabel) + 2 * (style.FramePadding + style.WindowPadding);
+        var limit = viewport.Pos + viewport.Size - size;
+        var pos = new Vector2(edge.X + 3, origin.Y);
+        if (pos.X > limit.X) pos.X = origin.X - size.X - 3;
+        if (pos.X < viewport.Pos.X)
+            pos = new Vector2(edge.X - size.X, origin.Y - size.Y - 3 >= viewport.Pos.Y
+                ? origin.Y - size.Y - 3 : edge.Y + 3);
+        ImGui.SetNextWindowPos(Vector2.Clamp(pos, viewport.Pos, Vector2.Max(viewport.Pos, limit)));
+        ImGui.SetNextWindowSize(size);
+        bool draw = ImGui.Begin("###AutoInspectBoxHint", ImGuiWindowFlags.NoDecoration |
+            ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing |
+            ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoBackground);
+        try
+        {
+            if (!draw) return;
+            if (ImGui.Button(hintLabel))
+            {
+                showBags = false;
+                choices.Clear();
+                OpenPanel();
+            }
+            if (ImGui.IsItemHovered())
+            {
+                ImGui.BeginTooltip();
+                foreach (var (id, count) in hintBoxes)
+                    ImGui.TextUnformatted($"{names[id]} × {count}");
+                ImGui.TextDisabled("点击选择箱子，手动开始开箱");
+                ImGui.EndTooltip();
+            }
+        }
+        finally { ImGui.End(); }
     }
 
     private void DrawBags()

@@ -40,6 +40,8 @@ internal static class Program
             return await LiveProbe();
         var tests = new (string Name, Func<Task> Run)[]
         {
+            ("品质标志、偏移编号与混合持有", Sync(TestQualityCounts)),
+            ("旧缓存品质未知与重新记录", Sync(TestLegacyQuality)),
             ("库存首次确认、缺页与清空", Sync(TestStorageSync)),
             ("雇员隔离、堆叠数量与品质", Sync(TestRetainerCache)),
             ("角色隔离、磁盘恢复与损坏保护", Sync(TestStorageFiles)),
@@ -173,6 +175,40 @@ internal static class Program
         Equal(4, initials.Length);
     }
 
+    private static void TestQualityCounts()
+    {
+        Dictionary<uint, int> items = new();
+        StorageCache.Add(items, 42, 3);
+        StorageCache.Add(items, 42, 4, hq: true);
+        StorageCache.Add(items, 42, 2, collectable: true);
+        StorageCache.Add(items, 1_000_042, 2, hq: true);
+        StorageCache.Add(items, 500_042, 1, collectable: true);
+        StorageCache.Add(items, 43, 9, hq: true);
+        var snap = new StorageSnapshot("背包", DateTimeOffset.UtcNow, items, true);
+        Equal(new StockCounts(3, 6, 3), snap.Lookup(42));
+        Equal("NQ/HQ/收藏品", snap.Lookup(42).Format(true));
+        Equal("HQ ×9", snap.Lookup(43).Format());
+        False(snap.Lookup(44).Any);
+        Equal(new StockCounts(Stored: 1), new StorageSnapshot(StorageCache.Cabinet,
+            DateTimeOffset.UtcNow, new() { [42] = 1 }).Lookup(42));
+    }
+
+    private static void TestLegacyQuality()
+    {
+        var cache = JsonSerializer.Deserialize<StorageCache>(
+            """{"Locations":{"bag":{"Label":"旧记录","Seen":"2026-01-01T00:00:00Z","Items":{"42":5}}}}""")!;
+        Equal(new StockCounts(Unknown: 5), cache.Locations["bag"].Lookup(42));
+        var now = DateTimeOffset.UtcNow;
+        Dictionary<uint, int> hq = new();
+        StorageCache.Add(hq, 42, 5, hq: true);
+        False(cache.Observe("bag", "背包", hq, now));
+        True(cache.Observe("bag", "背包", hq, now));
+        var restored = JsonSerializer.Deserialize<StorageCache>(JsonSerializer.Serialize(cache))!;
+        Equal(new StockCounts(Hq: 5), restored.Locations["bag"].Lookup(42));
+        True(cache.Observe("bag", "背包", new() { [42] = 5 }, now));
+        Equal(new StockCounts(Nq: 5), cache.Locations["bag"].Lookup(42));
+    }
+
     private static void TestStorageSync()
     {
         var cache = new StorageCache();
@@ -212,14 +248,14 @@ internal static class Program
         StorageCache.Add(items, 500_010, 1);
         StorageCache.Add(items, 0, 12);
         StorageCache.Add(items, 11, 0);
-        Equal(1, items.Count);
+        Equal(3, items.Count);
         False(cache.Observe(a, "A", items, now));
         True(cache.Observe(a, "A", items, now));
         cache.Close(a);
         False(cache.Observe(b, "B", items, now));
         False(cache.Observe(b, "B", new() { [11] = 1 }, now));
         True(cache.Observe(b, "B", new() { [11] = 1 }, now));
-        Equal(6, cache.Locations[a].Items[10]);
+        Equal(new StockCounts(3, 2, 1), cache.Locations[a].Lookup(10));
         False(cache.Locations[b].Items.ContainsKey(10));
         True(cache.Observe(b, "新名字", new() { [11] = 2 }, now));
         Equal(2, cache.Locations.Count);

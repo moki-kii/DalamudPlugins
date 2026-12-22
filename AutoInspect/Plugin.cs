@@ -143,7 +143,7 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
         }
     }
 
-    private static int ReadBags(uint target, out int stock)
+    private static int ReadBags(uint target, out int stock, Dictionary<uint, int>? boxes = null)
     {
         stock = 0;
         int empty = 0;
@@ -161,6 +161,7 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
             {
                 var slot = slots + i;
                 if (slot->ItemId == 0) empty++;
+                else if (boxes != null) BagBatch.CountBox(boxes, slot->ItemId, slot->Quantity);
                 else if (slot->ItemId == target) stock += slot->Quantity;
             }
         }
@@ -295,7 +296,12 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
 
     private void Draw()
     {
-        if (!visible) return;
+        if (!visible)
+        {
+            DrawBoxHint();
+            return;
+        }
+        hintRefresh = 0;
         bool show = ImGui.Begin("连续鉴定、开箱与精选###AutoInspect", ref visible,
             ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse);
         try

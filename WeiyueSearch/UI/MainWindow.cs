@@ -725,6 +725,7 @@ public sealed class MainWindow : Window, IDisposable
     {
         var rowMin = ImGui.GetCursorScreenPos();
         var hovered = ImGui.InvisibleButton($"##result_{item.Id}", new Vector2(width, RowStride));
+        if (!ImGui.IsItemVisible()) return;
         hovered = ImGui.IsItemHovered();
         var clicked = ImGui.IsItemClicked(ImGuiMouseButton.Left);
         var selected = this.selectedId == item.Id;
@@ -752,21 +753,46 @@ public sealed class MainWindow : Window, IDisposable
         var iconMin = new Vector2(rowMin.X + 10f, rowMin.Y + (RowStride - 34f) * 0.5f);
         DrawGameIcon(dl, item, iconMin, new Vector2(34f, 34f), 7f);
 
-        var idText = $"#{item.Id}";
-        var idWidth = ImGui.CalcTextSize(idText).X;
+        var tracker = this.services.Storage;
+        StockCounts live = default, saved = default;
+        if (tracker.Ready)
+        {
+            foreach (var entry in tracker.Live) live += entry.Lookup(item.Id);
+            foreach (var entry in tracker.Cache.Locations.Values) saved += entry.Lookup(item.Id);
+        }
+        var owned = live.Any || saved.Any;
         var nameX = iconMin.X + 34f + 11f;
+        var available = width - (nameX - rowMin.X) - 26f;
+        var idText = live.Any ? $"持有 {live.Format(true)}" :
+            saved.Any ? $"记录 {saved.Format(true)}" : $"#{item.Id}";
+        // Never colour historical qualities as live when both sources match.
+        var extra = live.Any && saved.Any ? " +记录" : "";
+        var extraWidth = ImGui.CalcTextSize(extra).X;
+        if (owned && ImGui.CalcTextSize(idText).X + extraWidth > available * 0.58f)
+            idText = live.Any ? "持有" : "有记录";
+        if (ImGui.CalcTextSize(idText).X + extraWidth > available - 40f)
+        {
+            extra = "";
+            extraWidth = 0;
+            if (owned) idText = live.Any ? "有" : "存";
+        }
+        var idWidth = ImGui.CalcTextSize(idText).X + extraWidth;
         var maxNameWidth = Math.Max(40f, width - (nameX - rowMin.X) - idWidth - 26f);
         var name = FitText(item.Name, maxNameWidth);
         var textY = rowMin.Y + (RowStride - ImGui.GetTextLineHeight()) * 0.5f;
         var nameColor = selected ? TextPrimary : RarityColor(item.Rarity);
         dl.AddText(new Vector2(nameX, textY), Col(nameColor), name);
-        dl.AddText(new Vector2(rowMin.X + width - idWidth - 12f, textY), Col(selected ? TextSecondary : Muted), idText);
+        dl.AddText(new Vector2(rowMin.X + width - idWidth - 12f, textY), Col(live.Any ? Green : saved.Any ? Gold : selected ? TextSecondary : Muted), idText);
+
+        if (extraWidth > 0)
+            dl.AddText(new Vector2(rowMin.X + width - extraWidth - 12f, textY), Col(Gold), extra);
 
         if (hovered)
         {
             ImGui.BeginTooltip();
             ImGui.TextColored(Gold, item.Name);
             ImGui.TextColored(Muted, $"物品 ID {item.Id}  ·  {(item.Marketable ? "可交易" : "不可上架")}");
+            if (owned) DrawStorageMatches(tracker, item.Id, false);
             ImGui.TextColored(TextSecondary, "单击查看价格、获取途径与制作  ·  双击执行 /isearch");
             ImGui.EndTooltip();
         }
@@ -1418,6 +1444,28 @@ public sealed class MainWindow : Window, IDisposable
         [StorageCache.Dresser, StorageCache.Cabinet, StorageCache.Saddle, StorageCache.Premium];
     private bool showStorage;
 
+    private static bool DrawStorageMatches(StorageTracker tracker, uint id, bool showTime)
+    {
+        var found = false;
+        foreach (var entry in tracker.Live)
+        {
+            var counts = entry.Lookup(id);
+            if (!counts.Any) continue;
+            ImGui.TextColored(Green, $"持有 · {entry.Label}  {counts.Format()}");
+            found = true;
+        }
+        foreach (var entry in tracker.Cache.Locations.Values)
+        {
+            var counts = entry.Lookup(id);
+            if (!counts.Any) continue;
+            ImGui.TextColored(Gold, $"上次记录 · {entry.Label}  {counts.Format()}");
+            if (showTime && ImGui.IsItemHovered())
+                ImGui.SetTooltip($"记录于 {entry.Seen.ToLocalTime():yyyy-MM-dd HH:mm:ss}，重新打开该容器可更新。");
+            found = true;
+        }
+        return found;
+    }
+
     private void DrawStorage(uint itemId)
     {
         var tracker = this.services.Storage;
@@ -1429,19 +1477,10 @@ public sealed class MainWindow : Window, IDisposable
         }
 
         var locations = tracker.Cache.Locations;
-        var found = false;
         ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X);
-        foreach (var entry in locations.Values)
-        {
-            if (!entry.Items.TryGetValue(itemId, out var count)) continue;
-            var quantity = entry.Label is StorageCache.Dresser or StorageCache.Cabinet ? "已收藏" : $"× {count}";
-            ImGui.TextColored(Green, $"上次记录 · {entry.Label}  {quantity}");
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip($"记录于 {entry.Seen.ToLocalTime():yyyy-MM-dd HH:mm:ss}，重新打开该容器可更新。");
-            found = true;
-        }
-        if (!found)
-            ImGui.TextColored(Muted, locations.Count == 0 ? "暂无本地记录，请先打开对应容器" : "已记录的容器中未找到");
+        if (!DrawStorageMatches(tracker, itemId, true))
+            ImGui.TextColored(Muted, tracker.Live.Count == 0 && locations.Count == 0
+                ? "等待库存数据，请打开对应容器" : "随身及已记录范围内未找到");
         if (ImGui.SmallButton(this.showStorage ? "收起记录##storage" : "查看记录范围与时间##storage"))
             this.showStorage = !this.showStorage;
         if (this.showStorage)
@@ -1452,7 +1491,7 @@ public sealed class MainWindow : Window, IDisposable
                 ImGui.TextColored(Muted, "雇员背包 · 未记录");
             foreach (var entry in locations.Values)
                 ImGui.TextColored(TextSecondary, $"{entry.Label} · {entry.Seen.ToLocalTime():yyyy-MM-dd HH:mm:ss}");
-            ImGui.TextWrapped("请逐个打开雇员物品管理，停留约 1 秒。只显示本角色上次记录，未查看的容器与后续变动可能缺失。");
+            ImGui.TextWrapped("请逐个打开雇员物品管理，停留约 1 秒。绿色为当前持有，金色为历史记录，物品转移后可能重复。旧记录需重新打开才能区分品质。");
         }
         ImGui.PopTextWrapPos();
     }
@@ -1467,7 +1506,7 @@ public sealed class MainWindow : Window, IDisposable
         var clicked = ImGui.Button("/isearch 搜索物品", new Vector2(width, 38f));
         ImGui.PopStyleColor(4);
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("自动执行原生物品检索，打开持有情况窗口查看数量与位置。\n也可以直接双击左侧物品；单击只会查看，不会触发搜索。");
+            ImGui.SetTooltip("调用游戏原生检索并请求包含 HQ 和收藏品。各品质数量可查看上方持有记录。\n也可以直接双击左侧物品；单击只会查看，不会触发搜索。");
         if (clicked)
             this.SendISearch(item);
     }

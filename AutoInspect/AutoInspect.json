@@ -2,10 +2,10 @@
   "Author": "moki-kii",
   "Name": "连续鉴定与开箱",
   "InternalName": "AutoInspect",
-  "AssemblyVersion": "1.4.3.0",
+  "AssemblyVersion": "1.4.4.0",
   "DalamudApiLevel": 15,
   "ApplicableVersion": "any",
-  "Punchline": "连续鉴定碎晶和古代记录、开锁箱、开军票箱和精选收藏品。",
-  "Description": "打开 NPC 鉴定列表或输入 /ainspect 选择背包中的箱子、可精选收藏品。普通背包满时停止开箱，/ainspect stop 停止。",
+  "Punchline": "自动连续鉴定、开箱，支持普通背包箱子与可精选收藏品。",
+  "Description": "输入 /ainspect 打开面板，选择古代记录或支持的一类箱子，即可连续鉴定或开箱；/ainspect stop 停止。支持 NPC 鉴定列表、普通背包里的箱子和可精选收藏品，背包中会显示可处理箱子的数量提示。每轮只处理所选的一种，请留足空格并先用少量物品测试。",
   "Tags": ["优雷卡","博兹雅","开箱","鉴定","军票箱","精选","古代记录"]
 }
