@@ -26,7 +26,7 @@ internal sealed class GuidePlan
             if(!pending[i])continue;
             foreach(var known in observed.Keys){
                 if(known.Group!=site.Group)continue;
-                if(site.Group==0 && known.Id!=site.Id && known.Id%3==site.Id%3)continue;
+                if(site.Group==0 && !site.SameQuadrant(known))continue;
                 pending[i]=false;
                 break;
             }

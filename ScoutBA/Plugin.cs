@@ -36,7 +36,7 @@ public sealed partial class Plugin : IDalamudPlugin
     readonly IGameGui gui;
     readonly ICommandManager commands;
     readonly Settings cfg;
-    readonly Survey survey = new();
+    readonly Survey survey = new(independentQuadrants:true);
     readonly GuidePlan guidePlan=new();
     readonly RevealDisplay reveals=new();
     readonly Dictionary<Site,Vector3> observed=[];

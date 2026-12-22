@@ -19,6 +19,7 @@ internal enum Kind { BigBomb, SmallBomb, Portal }
 internal record Site(int Id,Vector3 Position,string Key,Kind Kind,int Group)
 {
     public bool SecondRoom=>Id is >=61 and <=84;
+    public bool SameQuadrant(Site other)=>Group==0 && other.Group==0 && Id/3==other.Id/3;
     // Compare the candidate and the player's range ring on the same plane.
     public Vector3 MarkerAt(Vector3 player)=>Kind==Kind.Portal && (Key is "FireRoom1" or "EarthRoom1")
         ? new(Position.X,player.Y,Position.Z) : Position;

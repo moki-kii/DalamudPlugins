@@ -3,7 +3,7 @@ using System.Numerics;
 void Check(bool value,string message){if(!value)throw new Exception(message);}
 var s=new Survey();
 var plan=new GuidePlan();
-var scans=new Survey();
+var scans=new Survey(independentQuadrants:true);
 var seen=new Dictionary<Site,Vector3>();
 var extra=new Dictionary<string,Vector3>();
 void Refresh()=>plan.Refresh(scans,seen,extra);
@@ -30,6 +30,30 @@ var circular=Points.Spots.Where(a=>a.Key=="CircularPlatform").ToArray();
 Check(circular.Any(a=>Tip(a)!=null)&&circular.Any(a=>Tip(a)==null),"partial platform");
 Observe(3);Observe(6);Observe(9);Refresh();
 Check(circular.All(a=>Tip(a)==null),"platform complete");
+seen.Clear();
+// Revealing SW #1, then surveying near NW #2 used to erase the entire platform.
+var legacy=new Survey();
+var offset=ById(1).Position+Vector3.UnitZ*3;
+Check(circular.All(a=>!a.Ready(offset)),"off guide");
+legacy.Scan(Result.Found,ById(3).Position,[]);
+legacy.Scan(Result.Nearby,offset,[]);
+Check(!Enumerable.Range(0,12).Any(legacy.Pending),"old linked elimination reproduced");
+Observe(3);
+scans.Scan(Result.Found,ById(3).Position,[]);
+scans.Scan(Result.Nearby,offset,[]);Refresh();
+Check(Enumerable.Range(6,6).All(plan.Candidate)&&circular.Any(a=>Tip(a)!=null),"nearby keeps east");
+scans.Reset();seen.Clear();
+foreach(int id in Enumerable.Range(0,12)){
+    Observe(id);
+    scans.Scan(Result.Found,ById(id).Position,[],[ById(id).Position]);
+    Refresh();
+    Check(Enumerable.Range(0,12).All(i=>plan.Candidate(i)==(id/3!=i/3 &&
+        Survey.Distance(ById(i).Position,ById(id).Position)>Survey.Reveal)),"independent quadrant "+id);
+    Check(circular.Any(a=>Tip(a)!=null),"keep other guides "+id);
+    scans.Reset();seen.Clear();
+}
+Observe(0);Observe(4);Refresh();
+Check(Enumerable.Range(6,6).All(plan.Candidate)&&circular.Any(a=>Tip(a)!=null),"mixed layouts keep east");
 seen.Clear();
 extra["OctagonRoomFromRaiden"]=Vector3.Zero;
 Refresh();

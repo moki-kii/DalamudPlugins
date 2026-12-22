@@ -22,7 +22,7 @@ internal sealed class SurveyEvents
     };
 }
 
-internal sealed class Survey(Site[]? sites=null)
+internal sealed class Survey(Site[]? sites=null,bool independentQuadrants=false)
 {
     public const float Reveal = 15, Detect = 36;
 
@@ -91,7 +91,7 @@ internal sealed class Survey(Site[]? sites=null)
             if(a.SecondRoom ? Inside(position,radius) : samples.All(p=>Inside(p,radius)))
             {
                 changed.Add(i);
-                if(result==Result.Nearby && a.Group==0)
+                if(!independentQuadrants && result==Result.Nearby && a.Group==0)
                     changed.UnionWith(pending.Where(j=>Sites[j].Group==0 && Sites[j].Id%3==a.Id%3));
             }
             else if(result==Result.Nearby && samples.Any(p=>Inside(p,Detect))) sensed.Add(i);
@@ -101,6 +101,11 @@ internal sealed class Survey(Site[]? sites=null)
             if(possible.Count==0) return;
             int group=Sites[possible[0]].Group;
             if(possible.Any(i=>Sites[i].Group!=group)) return;
+            if(group==0 && independentQuadrants){
+                // A nearby result may refer to any other quadrant. Only a
+                // confirmed object can retire the alternatives in its quadrant.
+                return;
+            }
             foreach(int j in pending)
                 if(Sites[j].Group==group && !possible.Any(i=>group==0 ? Sites[i].Id%3==Sites[j].Id%3 : i==j))
                     changed.Add(j);
@@ -115,7 +120,9 @@ internal sealed class Survey(Site[]? sites=null)
             {
                 int i=Array.IndexOf(Sites,Match(p));
                 if(i<0) continue;
-                EliminateAlternatives([i]);
+                if(independentQuadrants && Sites[i].Group==0)
+                    changed.UnionWith(pending.Where(j=>Sites[i].SameQuadrant(Sites[j])));
+                else EliminateAlternatives([i]);
                 if(Pending(i)) changed.Add(i);
             }
         // Only retire guides on an unambiguous single-bomb result. This does
