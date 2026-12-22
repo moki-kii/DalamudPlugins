@@ -1,7 +1,7 @@
 {
   "Author": "moki-kii",
   "Name": "深宫挖宝·内置战斗",
-  "Punchline": "单人深层迷宫寻宝，内置 RSR 职业循环。",
+  "Punchline": "单人深层迷宫寻宝，内置 RSR 职业循环与战斗诊断。",
   "InternalName": "DeepHoardEmbedded",
   "AssemblyVersion": "1.0.6.0",
   "ApplicableVersion": "any",
@@ -9,7 +9,7 @@
   "LoadRequiredState": 0,
   "LoadSync": false,
   "CanUnloadAsync": false,
-  "Description": "输入 /sgwbex。基于 transparent-duck/NewFolder3 与 The CombatReborn Team 的 RotationSolverReborn。请停用普通版，使用内置模式时停用外部 RSR。",
+  "Description": "输入 /sgwbex 开窗。先停止 FSD，在“战斗诊断”选择模式（默认内置核心，也可用外部 RSR），再按 FSD 流程启动；关闭诊断窗口不会停止内置循环，需停止 FSD 或停用插件。内置模式用独立内存配置，不导入外部 RSR 设置；两版只装一版，并停用 NewFolder3、外部 RSR 等冲突插件。第三方自动化有封号风险。",
   "Tags": [
     "深层迷宫",
     "挖宝",
