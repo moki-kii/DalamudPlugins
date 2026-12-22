@@ -306,7 +306,7 @@
     "Author": "moki-kii",
     "Name": "幻化图鉴",
     "InternalName": "GlamAtlas",
-    "AssemblyVersion": "0.7.3.0",
+    "AssemblyVersion": "0.7.4.0",
     "DalamudApiLevel": 15,
     "ApplicableVersion": "any",
     "Punchline": "在游戏里逛幻化站、收藏与试穿搭配、管理投影模板。",
@@ -317,10 +317,10 @@
       "检索"
     ],
     "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/GlamAtlas",
-    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50982303691.1/GlamAtlas-0.7.3.0.zip",
-    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50982303691.1/GlamAtlas-0.7.3.0.zip",
-    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50982303691.1/GlamAtlas-0.7.3.0.zip",
-    "LastUpdate": "1797917761"
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v51004856094.1/GlamAtlas-0.7.4.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v51004856094.1/GlamAtlas-0.7.4.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v51004856094.1/GlamAtlas-0.7.4.0.zip",
+    "LastUpdate": "1797926112"
   },
   {
     "Author": "moki-kii",
