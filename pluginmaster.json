@@ -3,11 +3,11 @@
     "Author": "moki-kii",
     "Name": "连续鉴定与开箱",
     "InternalName": "AutoInspect",
-    "AssemblyVersion": "1.4.3.0",
+    "AssemblyVersion": "1.4.4.0",
     "DalamudApiLevel": 15,
     "ApplicableVersion": "any",
-    "Punchline": "连续鉴定碎晶与古代记录，连开背包箱子并连续精选收藏品。",
-    "Description": "打开 NPC 鉴定列表选好项目后点“连续鉴定”或“连续开箱”，也可输入 /ainspect 处理背包里支持的箱子和可连续精选的道具；/ainspect stop 停止。每轮只处理所选一种，需要普通背包留空，空格用完或物品耗尽即停；普通版不会自动精选。请先用少量物品测试，运行期间不要同时手动操作。",
+    "Punchline": "自动连续鉴定、开箱，支持普通背包箱子与可精选收藏品。",
+    "Description": "输入 /ainspect 打开面板，选择古代记录或支持的一类箱子，即可连续鉴定或开箱；/ainspect stop 停止。支持 NPC 鉴定列表、普通背包里的箱子和可精选收藏品，背包中会显示可处理箱子的数量提示。每轮只处理所选的一种，请留足空格并先用少量物品测试。",
     "Tags": [
       "优雷卡",
       "博兹雅",
@@ -18,10 +18,10 @@
       "古代记录"
     ],
     "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/AutoInspect",
-    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50715081922.1/AutoInspect-1.4.3.0.zip",
-    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50715081922.1/AutoInspect-1.4.3.0.zip",
-    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50715081922.1/AutoInspect-1.4.3.0.zip",
-    "LastUpdate": "1797820449"
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50982303691.1/AutoInspect-1.4.4.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50982303691.1/AutoInspect-1.4.4.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50982303691.1/AutoInspect-1.4.4.0.zip",
+    "LastUpdate": "1797917752"
   },
   {
     "Author": "moki-kii",
@@ -126,23 +126,23 @@
   },
   {
     "Author": "moki-kii",
-    "Name": "涌火南北兔寻宝（地面测试版）",
+    "Name": "涌火南北兔寻宝",
     "InternalName": "PyrosBunny",
-    "AssemblyVersion": "0.13.0.27",
+    "AssemblyVersion": "0.13.1.0",
     "DalamudApiLevel": 15,
     "ApplicableVersion": "any",
-    "Punchline": "地面测试版：涌火南北兔自动参战寻宝、双兔轮转、换岛修理与文理。",
-    "Description": "输入 /tz 开关面板；/tz south、north、both 选择南兔、北兔或南北轮转，/tz loop 启动（自动移动需 vnavmesh），/tz stop 停止本轮，/tz off 停止并关闭循环。可自动参战、寻宝开箱、换岛修理、调整魔素板与自动文理；还可用 /tz on 拿兔后自动寻宝，auto 手动开始本轮，renew 立即换岛重排，mode 切换输出方式；undo、reset、map、go 用于测量。当前为地面测试版，部分功能尚未实机验证，自动操作与改包有封号风险。",
+    "Punchline": "涌火南北兔自动参战寻宝、双兔轮转、换岛修理与文理。",
+    "Description": "输入 /tz 开关面板，/tz loop 启动（自动移动需 vnavmesh），/tz stop 停止本轮，/tz off 停止并关闭循环；用 /tz south、north、both 选择南兔、北兔或南北轮转，/tz on 可在拿兔后自动寻宝。支持自动参战、寻宝开箱、换岛修理、调整魔素板与自动文理。北兔可选遁地寻路，默认关闭。自动操作与改包有封号风险。",
     "Tags": [
       "优雷卡",
       "幸福兔",
       "涌火之地"
     ],
     "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/PyrosBunny",
-    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50652981535.1/PyrosBunny-0.13.0.27.zip",
-    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50652981535.1/PyrosBunny-0.13.0.27.zip",
-    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50652981535.1/PyrosBunny-0.13.0.27.zip",
-    "LastUpdate": "1797785603"
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50982303691.1/PyrosBunny-0.13.1.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50982303691.1/PyrosBunny-0.13.1.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50982303691.1/PyrosBunny-0.13.1.0.zip",
+    "LastUpdate": "1797917769"
   },
   {
     "Author": "moki-kii",
@@ -173,8 +173,8 @@
     "Author": "moki-kii",
     "Name": "卫月速搜",
     "InternalName": "WeiyueSearch",
-    "AssemblyVersion": "0.9.0.0",
-    "Description": "按 Alt+I 或输入 /isearchbar 开关，标题栏可录制键盘或鼠标热键。输入汉字、全拼或首字母实时搜索，↑↓选词；单击只选中，双击或点搜索调用游戏原生检索查看持有。右侧可看本服或国服 NQ、HQ 最低报价、逐条挂单，并用内置百科查获取途径和配方；报价与离线百科仅供参考，以实际为准。",
+    "AssemblyVersion": "0.10.0.0",
+    "Description": "按 Alt+I 或输入 /isearchbar 开关，支持汉字、全拼或首字母搜索，↑↓选词，F5 刷新；双击或点搜索按钮调用游戏原生检索。可查看各品质的当前持有与历史记录、本服和国服报价及分服挂单，并用内置百科查获取途径和配方。报价与离线记录仅供参考，以游戏内为准。",
     "ApplicableVersion": "any",
     "Tags": [
       "search",
@@ -188,13 +188,13 @@
     "LoadSync": false,
     "CanUnloadAsync": false,
     "LoadPriority": 0,
-    "Punchline": "国服物品速搜：中文或拼音查找，双击查游戏持有，对照两档最低价、逐条挂单与内置百科。",
+    "Punchline": "中文/拼音速搜物品，查看各品质持有记录、市场报价与内置百科。",
     "AcceptsFeedback": true,
     "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/WeiyueSearch",
-    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50962977116.1/WeiyueSearch-0.9.0.0.zip",
-    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50962977116.1/WeiyueSearch-0.9.0.0.zip",
-    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50962977116.1/WeiyueSearch-0.9.0.0.zip",
-    "LastUpdate": "1797909992"
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50982303691.1/WeiyueSearch-0.10.0.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50982303691.1/WeiyueSearch-0.10.0.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50982303691.1/WeiyueSearch-0.10.0.0.zip",
+    "LastUpdate": "1797917773"
   },
   {
     "Author": "moki-kii",
@@ -301,5 +301,45 @@
     "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50978533953.1/EventRoster-1.7.0.0.zip",
     "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50978533953.1/EventRoster-1.7.0.0.zip",
     "LastUpdate": "1797916308"
+  },
+  {
+    "Author": "moki-kii",
+    "Name": "幻化图鉴",
+    "InternalName": "GlamAtlas",
+    "AssemblyVersion": "0.7.3.0",
+    "DalamudApiLevel": 15,
+    "ApplicableVersion": "any",
+    "Punchline": "在游戏里逛幻化站、收藏与试穿搭配、管理投影模板。",
+    "Description": "输入 /glamatlas 打开图鉴，/glamatlas off 恢复原貌。可在游戏内浏览幻化站并收藏搭配，按种族、装备或染剂筛选衣橱、查看存放位置并试穿预览；还能备份投影模板、用分享码交换，以及把装备与染色填入投影台。试穿不消耗染剂，填入后请在游戏内核对并手动保存。",
+    "Tags": [
+      "幻化",
+      "装备",
+      "检索"
+    ],
+    "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/GlamAtlas",
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50982303691.1/GlamAtlas-0.7.3.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50982303691.1/GlamAtlas-0.7.3.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50982303691.1/GlamAtlas-0.7.3.0.zip",
+    "LastUpdate": "1797917761"
+  },
+  {
+    "Author": "moki-kii",
+    "Name": "PvP 实验室",
+    "InternalName": "PvPEx",
+    "AssemblyVersion": "0.3.0.0",
+    "DalamudApiLevel": 15,
+    "ApplicableVersion": "any",
+    "Punchline": "PVP 区域的实验性辅助工具：防击退、只读雷达、传送等。",
+    "Description": "输入 /pvpex 开窗，用 on、off 开关，status 查看状态。仅在 PVP 区域生效，提供防击退、防吸引、状态过滤、动作与冷却调整、防坠落、传送和只读雷达；勾选「启用传送命令」后，可用 /pvpex tp 传送到当前目标，或用 /pvpex tpx X Y Z 传送到坐标。多数功能需手动开启，部分实测无效；使用有封号风险，请先逐项测试。",
+    "Tags": [
+      "pvp",
+      "esp",
+      "实验"
+    ],
+    "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/PvPEx",
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50982303691.1/PvPEx-0.3.0.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50982303691.1/PvPEx-0.3.0.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50982303691.1/PvPEx-0.3.0.0.zip",
+    "LastUpdate": "1797917762"
   }
 ]

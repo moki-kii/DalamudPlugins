@@ -2,7 +2,7 @@
   "Author": "moki-kii",
   "Name": "涌火南北兔寻宝",
   "InternalName": "PyrosBunny",
-  "AssemblyVersion": "0.13.0.27",
+  "AssemblyVersion": "0.13.1.0",
   "DalamudApiLevel": 15,
   "ApplicableVersion": "any",
   "Punchline": "涌火南北兔自动参战寻宝、双兔轮转、换岛修理与文理。",
