@@ -17,6 +17,7 @@ foreach ($name in (& "$PSScriptRoot/catalog.ps1")) {
         if ($diff -match '^DeepHoard/(?!WatchTests/).+\.(cs|csproj|props|targets|resx|json|ps1|py)$') { $name }
         continue
     }
+    if ($name -eq 'GlamAtlas' -and $paths -match '^GlamAtlas\.Browser/.+\.(cs|csproj|props|targets|js|txt)$') { $name; continue }
     if ($name -eq 'DeepHoard' -and $paths -contains 'DeepHoard/build.ps1') { $name; continue }
     if ($paths -match "^$name/(.+\.(cs|csproj|props|targets|resx)|$name\.json)$") { $name }
 }

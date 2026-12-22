@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 
 sealed partial class Browser : Form
 {
-    readonly WebView2 view=new(){Dock=DockStyle.Fill};
+    WebView2 view=new(){Dock=DockStyle.Fill};
     readonly Label note=new(){Dock=DockStyle.Bottom,Height=32,TextAlign=ContentAlignment.MiddleLeft};
     readonly FlowLayoutPanel bar=new(){Dock=DockStyle.Top,Height=44};
     readonly Catalog db=new();
@@ -70,10 +70,10 @@ sealed partial class Browser : Form
         Controls.Add(view);
         Controls.Add(note);
         Controls.Add(bar);
-        Button("后退",()=>view.GoBack());
+        Button("后退",Back);
         Button("前进",()=>view.GoForward());
         Button("刷新",()=>view.Reload());
-        Button("回到列表",()=>{if(request!=null) Navigate(new Search(request.Site));});
+        Button("回到列表",()=>{if(!ReturnToStone() && request!=null) Navigate(new Search(request.Site));});
         Button("保存到图鉴",Save);
         bar.Controls.Add(pin);
         pin.CheckedChanged+=(_,_)=>{
@@ -99,24 +99,7 @@ sealed partial class Browser : Form
             var profile=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"GlamAtlas","WebView2");
             view.CreationProperties=new CoreWebView2CreationProperties{UserDataFolder=profile};
             await view.EnsureCoreWebView2Async();
-            var core=view.CoreWebView2;
-            TrackImages();
-            core.Settings.AreHostObjectsAllowed=false;
-            core.Settings.IsWebMessageEnabled=false;
-            core.Settings.IsPasswordAutosaveEnabled=false;
-            core.DownloadStarting+=(_,e)=>e.Cancel=true;
-            core.NewWindowRequested+=(_,e)=>{
-                e.Handled=true;
-                if(e.IsUserInitiated && Uri.TryCreate(e.Uri,UriKind.Absolute,out var u)&&u.Scheme=="https") core.Navigate(e.Uri);
-            };
-            core.NavigationStarting+=(_,e)=>{
-                generation++;
-                if(!e.IsRedirected)images.Clear();
-                if(!Uri.TryCreate(e.Uri,UriKind.Absolute,out var u)||u.Scheme!="https")e.Cancel=true;
-                note.Text="正在加载…";
-            };
-            core.SourceChanged+=(_,_)=>Text="幻化图鉴  ·  "+view.Source?.Host;
-            core.NavigationCompleted+=(_,e)=>{if(e.IsSuccess) Ready();else note.Text=$"加载失败（{e.WebErrorStatus}），请检查本机网络和网站访问限制。";};
+            await ConfigureView();
             using var input=new StreamReader(Console.OpenStandardInput(),Encoding.UTF8);
             while(await Task.Run(input.ReadLine) is {} line)
             {
@@ -128,8 +111,46 @@ sealed partial class Browser : Form
         }
         catch(Exception ex){if(!IsDisposed) {note.Text=ex.Message;output.WriteLine("浏览器启动失败，请检查 WebView2 和 .NET 10 桌面运行时。");}}
     }
+    async Task ConfigureView()
+    {
+        var current=view;
+        var core=current.CoreWebView2;
+        await SetupBrowsing();
+        if(current!=view||current.IsDisposed)return;
+        TrackImages();
+        core.Settings.AreHostObjectsAllowed=false;
+        core.Settings.IsWebMessageEnabled=false;
+        core.Settings.IsPasswordAutosaveEnabled=false;
+        core.DownloadStarting+=(_,e)=>e.Cancel=true;
+        core.NewWindowRequested+=(_,e)=>{
+            e.Handled=true;
+            if(view!=current||!e.IsUserInitiated||!Uri.TryCreate(e.Uri,UriKind.Absolute,out var u)||u.Scheme!="https")return;
+            if(IsStoneLink(current.Source,u))BeginInvoke((Action)(()=>{if(view==current&&IsStoneList(current.Source))OpenStone(u);}));
+            else core.Navigate(e.Uri);
+        };
+        core.NavigationStarting+=(_,e)=>{
+            if(view!=current){e.Cancel=true;return;}
+            if(stoneList!=null && Uri.TryCreate(e.Uri,UriKind.Absolute,out var destination) && IsStoneList(destination))
+            {
+                e.Cancel=true;
+                BeginInvoke((Action)(()=>{if(view==current)ReturnToStone();}));
+                return;
+            }
+            generation++;
+            if(!e.IsRedirected)images.Clear();
+            if(!Uri.TryCreate(e.Uri,UriKind.Absolute,out var u)||u.Scheme!="https")e.Cancel=true;
+            note.Text="正在加载…";
+        };
+        core.SourceChanged+=(_,_)=>{
+            if(view!=current)return;
+            Text="幻化图鉴  ·  "+current.Source?.Host;
+            if(stoneList!=null&&IsStoneList(current.Source))BeginInvoke((Action)(()=>{if(view==current)ReturnToStone();}));
+        };
+        core.NavigationCompleted+=(_,e)=>{if(view!=current)return;if(e.IsSuccess) Ready();else note.Text=$"加载失败（{e.WebErrorStatus}），请检查本机网络和网站访问限制。";};
+    }
     void Navigate(Search q)
     {
+        ReturnToStone();
         ResetOverlap();
         request=q;
         output.WriteLine($"已打开 {Web.Sites[q.Site]}  ·  请使用网页筛选");
@@ -155,6 +176,7 @@ sealed partial class Browser : Form
                 await view.ExecuteScriptAsync(guard+Script("translate.js")+"("+map+")");
             }
             if(epoch!=generation)return;
+            if(site==1 && url.AbsolutePath.TrimEnd('/')=="/glamours"){note.Text="可连续选择多个条件，选好后点「应用筛选」。";return;}
             note.Text="打开搭配详情后点「保存到图鉴」。英日装备和染剂自动显示中文。";
         }
         catch(Exception ex){if(!IsDisposed&&epoch==generation)note.Text=ex.Message;}

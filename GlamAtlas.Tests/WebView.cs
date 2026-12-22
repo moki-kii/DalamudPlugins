@@ -56,8 +56,26 @@ sealed partial class Browser
                 if(Region!=null||atlas!=null)throw new Exception("region not reset");
                 Console.WriteLine("PASS partial, full, move, negative desktop, restore and stale move");
                 var audit=Environment.GetEnvironmentVariable("GLAM_MENU");
-                view.CreationProperties=new CoreWebView2CreationProperties{UserDataFolder=audit=="1"?Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"GlamAtlas","WebView2"):Path.Combine(Path.GetTempPath(),"GlamAtlas.Test."+Guid.NewGuid())};
+                view.CreationProperties=new CoreWebView2CreationProperties{UserDataFolder=audit is "1" or "filters"?Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"GlamAtlas","WebView2"):Path.Combine(Path.GetTempPath(),"GlamAtlas.Test."+Guid.NewGuid())};
                 await view.EnsureCoreWebView2Async();
+                await SetupBrowsing();
+                if(audit=="filters")
+                {
+                    view.CoreWebView2.Navigate(Web.Home[1]);
+                    await Task.Delay(6800);
+                    await view.ExecuteScriptAsync(Script("translate.js")+"("+Dictionary(1)+")");
+                    await Check("!!document.querySelector('#filter_form .s-filter-glamours-top-box #atlas-apply') && document.getElementById('atlas-apply').offsetWidth>0");
+                    await view.ExecuteScriptAsync("""
+                    window.probe=1;filter_gender.selectedIndex=1;filter_gender.dispatchEvent(new Event('change',{bubbles:true}));filter_race_0.click();
+                    """);
+                    await Task.Delay(1200);
+                    await Check("window.probe===1 && filter_race_0.checked && !document.getElementById('atlas-apply').hidden");
+                    await Check("[...document.querySelectorAll('.c-publicity')].every(el=>getComputedStyle(el).display==='none')");
+                    await view.ExecuteScriptAsync("document.getElementById('atlas-apply').click()");
+                    await Task.Delay(5500);
+                    await Check("!window.probe && location.search.includes('gender') && location.search.includes('race')");
+                    return;
+                }
                 if(audit is "1" or "2")
                 {
                     var site=int.Parse(audit);
@@ -112,6 +130,82 @@ sealed partial class Browser
                     if(v!="true")throw new Exception(expr+" => "+v);
                     Console.WriteLine("PASS "+expr);
                 }
+                if(!BlockAd("mirapri.com","pagead2.googlesyndication.com")||
+                   !BlockAd("ffxiv.eorzeacollection.com","securepubads.g.doubleclick.net")||
+                   BlockAd("ffxiv.eorzeacollection.com","cdn.eorzeacollection.com")||
+                   BlockAd("mirapri.com","notdoubleclick.net")||BlockAd("ff14risingstones.web.sdo.com","doubleclick.net"))
+                    throw new Exception("ad scope");
+                await Load("""
+                    <form id=filter_form><div class=s-filter-glamours-top-box><select id=filter_gender><option>A</option><option>B</option></select></div>
+                    <input id=filter_race_0 type=checkbox><input id=filter_glamour_page value=5>
+                    <button type=submit id=filter_save>Apply</button></form>
+                    <div class=adBanner>ad</div><img id=gallery>
+                    <script>
+                    window.sent=0;filter_form.submit=()=>sent++;
+                    window.ec={goToPage:n=>{filter_glamour_page.value=n;filter_form.submit()}};
+                    filter_form.onchange=()=>filter_form.submit();
+                    filter_form.onsubmit=e=>{e.preventDefault();sent++};
+                    </script>
+                    """);
+                await view.ExecuteScriptAsync(Script("browse.js").Replace("location.hostname","'ffxiv.eorzeacollection.com'").Replace("location.pathname","'/glamours'"));
+                await view.ExecuteScriptAsync("filter_gender.selectedIndex=1;filter_gender.dispatchEvent(new Event('change',{bubbles:true}));filter_race_0.click()");
+                await Check("!!document.querySelector('.s-filter-glamours-top-box #atlas-apply') && getComputedStyle(document.getElementById('atlas-apply')).position!=='fixed'");
+                await Check("sent===0 && !document.getElementById('atlas-apply').hidden && filter_race_0.checked && filter_gender.selectedIndex===1");
+                await Check("getComputedStyle(document.querySelector('.adBanner')).display==='none' && getComputedStyle(gallery).display!=='none'");
+                await view.ExecuteScriptAsync("document.getElementById('atlas-apply').click()");
+                await Check("sent===1 && filter_glamour_page.value==='1'");
+                await view.ExecuteScriptAsync("ec.goToPage(4)");
+                await Check("sent===2 && filter_glamour_page.value==='4'");
+                await view.ExecuteScriptAsync("""document.body.insertAdjacentHTML('beforeend','<div id="floatAd" style="position:fixed;right:0;bottom:0;width:280px;height:180px"><video></video></div>')""");
+                await Check("getComputedStyle(floatAd).display==='none'");
+                await Load("""<div style="height:2000px"></div><button id="card">详情</button><div style="height:2000px"></div>""");
+                await view.ExecuteScriptAsync("location.hash='/glamour';scrollTo(0,1400)");
+                await view.ExecuteScriptAsync(Script("browse.js").Replace("location.hostname","'ff14risingstones.web.sdo.com'"));
+                await view.ExecuteScriptAsync("card.click();location.hash='/glamour/detail/123';scrollTo(0,0)");
+                await Task.Delay(150);
+                await view.ExecuteScriptAsync("location.hash='/glamour'");
+                await Task.Delay(600);
+                await Check("scrollY===1400");
+                await Load("""
+                    <main id=main></main>
+                    <script>
+                    let busy=false;
+                    window.appendCards=()=>{for(let i=0;i<8;i++)main.insertAdjacentHTML('beforeend','<div class="glamour__item___banner" style="height:300px">post</div>')};
+                    for(let i=0;i<5;i++)appendCards();
+                    addEventListener('scroll',()=>{
+                      if(window.loading&&!busy&&innerHeight+scrollY>=document.scrollingElement.scrollHeight-30){
+                        busy=true;setTimeout(()=>{appendCards();busy=false},240);
+                      }
+                    });
+                    </script>
+                    """);
+                await view.ExecuteScriptAsync("location.hash='/glamour';scrollTo(0,10200)");
+                await view.ExecuteScriptAsync(Script("browse.js").Replace("location.hostname","'ff14risingstones.web.sdo.com'"));
+                await view.ExecuteScriptAsync("main.children[34].click();location.hash='/glamour/detail/999';scrollTo(0,0);main.replaceChildren();appendCards()");
+                await Task.Delay(200);
+                await view.ExecuteScriptAsync("window.loading=true;location.hash='/glamour'");
+                for(int n=0;n<100;n++){
+                    await Task.Delay(140);
+                    if(await view.ExecuteScriptAsync("main.children.length>=40 && Math.abs(scrollY-10200)<3")=="true")break;
+                }
+                await Check("main.children.length===40 && Math.abs(scrollY-10200)<3");
+                await view.ExecuteScriptAsync("main.children[34].click();location.hash='/glamour/detail/999';scrollTo(0,0);main.replaceChildren();appendCards()");
+                await Task.Delay(200);
+                await view.ExecuteScriptAsync("location.hash='/glamour'");
+                await Task.Delay(250);
+                await view.ExecuteScriptAsync("dispatchEvent(new WheelEvent('wheel'));scrollTo(0,65)");
+                await Task.Delay(700);
+                await Check("Math.abs(scrollY-65)<1");
+                if(!IsStoneLink(new Uri(Web.Home[3]),new Uri(Web.Home[3]+"/detail/123")))throw new Exception("stone route");
+                var originalView=view;
+                OpenStone(new Uri("about:blank"));
+                for(int n=0;n<50 && view.CoreWebView2==null;n++)await Task.Delay(100);
+                await Task.Delay(200);
+                if(view==originalView||view.CoreWebView2==null)throw new Exception("missing post view");
+                Back();
+                if(view!=originalView)throw new Exception("original view lost");
+                await Check("Math.abs(scrollY-65)<1 && main.children.length===8");
+
                 await Load("""
                     <select id=filter_gender><option>All</option><option>Female</option><option value="male">Male</option></select>
                     <img alt=MIQOTE onclick="window.race=true" style="width:20px;height:20px">

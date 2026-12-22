@@ -10,7 +10,9 @@ sealed partial class Browser
     WebView2? decoder;
     void TrackImages()
     {
-        view.CoreWebView2.WebResourceResponseReceived+=(_,e)=>{
+        var sourceView=view;
+        sourceView.CoreWebView2.WebResourceResponseReceived+=(_,e)=>{
+            if(view!=sourceView)return;
             try
             {
                 if(view.Source==null || (!Detail(view.Source) && !(view.Source.Host=="ff14risingstones.web.sdo.com" && view.Source.Fragment.StartsWith("#/glamour"))) || e.Response.StatusCode!=200)return;
