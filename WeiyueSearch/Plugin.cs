@@ -25,6 +25,8 @@ public sealed class PluginServices
     [PluginService] public IKeyState Keys { get; set; } = null!;
     [PluginService] public IPluginLog Log { get; set; } = null!;
     [PluginService] public IGameGui GameGui { get; set; } = null!;
+    internal StorageTracker Storage { get; set; } = null!;
+    [PluginService] public IPlayerState PlayerState { get; set; } = null!;
     [PluginService] public IClientState ClientState { get; set; } = null!;
 }
 
@@ -84,6 +86,7 @@ public sealed class Plugin : IDalamudPlugin
         this.configuration.Hotkey = HotkeyLogic.Sanitize(this.configuration.Hotkey, this.supportedKeys);
         var mapMarkers = new MapMarkerService(
             services.Framework, services.GameGui, services.ClientState, services.Objects, services.Data, services.Log);
+        services.Storage = new StorageTracker(services);
         this.mainWindow = new MainWindow(services, index, items, worlds, this.universalis, wiki, mapMarkers, this.configuration);
         this.windowSystem = new WindowSystem("WeiyueSearch");
         this.windowSystem.AddWindow(this.mainWindow);
@@ -132,6 +135,7 @@ public sealed class Plugin : IDalamudPlugin
 
     private void OnFrameworkUpdate(IFramework framework)
     {
+        this.services.Storage.Tick();
         try
         {
             if (this.mainWindow.IsCapturingHotkey)
@@ -235,6 +239,7 @@ public sealed class Plugin : IDalamudPlugin
         this.services.Framework.Update -= this.OnFrameworkUpdate;
         this.services.Commands.RemoveHandler(CommandName);
         this.windowSystem.RemoveAllWindows();
+        this.services.Storage.Dispose();
         this.mainWindow.Dispose();
         this.universalis.Dispose();
     }

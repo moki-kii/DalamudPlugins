@@ -40,6 +40,9 @@ internal static class Program
             return await LiveProbe();
         var tests = new (string Name, Func<Task> Run)[]
         {
+            ("库存首次确认、缺页与清空", Sync(TestStorageSync)),
+            ("雇员隔离、堆叠数量与品质", Sync(TestRetainerCache)),
+            ("角色隔离、磁盘恢复与损坏保护", Sync(TestStorageFiles)),
             ("索引加载期间切换搜索词", TestSearchReplacement),
             ("市场分类与搜索收录", Sync(TestMarketEligibility)),
             ("大范围检索排序、上限与取消", Sync(TestBoundedSearch)),
@@ -168,6 +171,90 @@ internal static class Program
         Contains(initials, "xz");
         Contains(initials, "hc");
         Equal(4, initials.Length);
+    }
+
+    private static void TestStorageSync()
+    {
+        var cache = new StorageCache();
+        const string key = StorageCache.Saddle;
+        var now = DateTimeOffset.UtcNow;
+        bool Read(Dictionary<uint, int>? items) => cache.Observe(key, key, items, now);
+        False(Read(null));
+        False(Read(new() { [10] = 2 }));
+        False(Read(new() { [10] = 3 }));
+        Equal(0, cache.Locations.Count);
+        True(Read(new() { [10] = 3 }));
+        False(Read(new() { [10] = 3 }));
+        False(Read(null));
+        Equal(3, cache.Locations[key].Items[10]);
+        False(Read(new()));
+        cache.Close(key);
+        False(Read(new()));
+        Equal(3, cache.Locations[key].Items[10]);
+        True(Read(new()));
+        Equal(0, cache.Locations[key].Items.Count);
+        True(Read(new() { [20] = 1 }));
+        False(Read(new()));
+        False(Read(new() { [20] = 1 }));
+        False(Read(new()));
+        Equal(1, cache.Locations[key].Items[20]);
+    }
+
+    private static void TestRetainerCache()
+    {
+        var cache = new StorageCache();
+        var now = DateTimeOffset.UtcNow;
+        var a = StorageCache.Retainer(1);
+        var b = StorageCache.Retainer(2);
+        Dictionary<uint, int> items = new();
+        StorageCache.Add(items, 10, 3);
+        StorageCache.Add(items, 1_000_010, 2);
+        StorageCache.Add(items, 500_010, 1);
+        StorageCache.Add(items, 0, 12);
+        StorageCache.Add(items, 11, 0);
+        Equal(1, items.Count);
+        False(cache.Observe(a, "A", items, now));
+        True(cache.Observe(a, "A", items, now));
+        cache.Close(a);
+        False(cache.Observe(b, "B", items, now));
+        False(cache.Observe(b, "B", new() { [11] = 1 }, now));
+        True(cache.Observe(b, "B", new() { [11] = 1 }, now));
+        Equal(6, cache.Locations[a].Items[10]);
+        False(cache.Locations[b].Items.ContainsKey(10));
+        True(cache.Observe(b, "新名字", new() { [11] = 2 }, now));
+        Equal(2, cache.Locations.Count);
+        Equal("新名字", cache.Locations[b].Label);
+    }
+
+    private static void TestStorageFiles()
+    {
+        var dir = Directory.CreateTempSubdirectory("WeiyueSearch-");
+        try
+        {
+            var file = StorageCache.FileFor(dir.FullName, 1);
+            var other = StorageCache.FileFor(dir.FullName, 2);
+            var now = DateTimeOffset.UtcNow;
+            var cache = new StorageCache();
+            foreach (var key in new[] { StorageCache.Cabinet, StorageCache.Dresser, StorageCache.Premium })
+            {
+                cache.Observe(key, key, new() { [21] = 1 }, now);
+                cache.Observe(key, key, new() { [21] = 1 }, now);
+            }
+            var snapshot = cache.Copy();
+            cache.Observe(StorageCache.Premium, StorageCache.Premium, new() { [22] = 1 }, now);
+            snapshot.Save(file);
+            var loaded = StorageCache.Load(file);
+            Equal(3, loaded.Locations.Count);
+            Equal(1, loaded.Locations[StorageCache.Premium].Items[21]);
+            Equal(now, loaded.Locations[StorageCache.Dresser].Seen);
+            Equal(0, StorageCache.Load(other).Locations.Count);
+            cache.Save(file);
+            False(StorageCache.Load(file).Locations[StorageCache.Premium].Items.ContainsKey(21));
+            False(File.Exists(file + ".tmp"));
+            File.WriteAllText(file, """{"Locations":null}""");
+            Throws<InvalidDataException>(() => StorageCache.Load(file));
+        }
+        finally { dir.Delete(true); }
     }
 
     private static async Task TestSearchReplacement()

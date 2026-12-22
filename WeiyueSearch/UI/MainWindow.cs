@@ -806,6 +806,7 @@ public sealed class MainWindow : Window, IDisposable
 
         var dl = ImGui.GetWindowDrawList();
         this.DrawItemHeader(dl, item);
+        this.DrawStorage(item.Id);
         this.DrawCommandButton(item);
         this.DrawFeedback();
         this.DrawPageTabs();
@@ -1411,6 +1412,49 @@ public sealed class MainWindow : Window, IDisposable
             : $"物品 ID {item.Id}  ·  {(item.CanBeHq ? "可交易 · 支持 HQ" : "可交易 · 仅 NQ")}";
         ImGui.TextColored(Muted, meta);
         ImGui.EndGroup();
+    }
+
+    private static readonly string[] StorageLabels =
+        [StorageCache.Dresser, StorageCache.Cabinet, StorageCache.Saddle, StorageCache.Premium];
+    private bool showStorage;
+
+    private void DrawStorage(uint itemId)
+    {
+        var tracker = this.services.Storage;
+        if (tracker.Error != null) ImGui.TextColored(Red, tracker.Error);
+        if (!tracker.Ready)
+        {
+            ImGui.TextColored(Muted, "本地持有 · 等待角色数据");
+            return;
+        }
+
+        var locations = tracker.Cache.Locations;
+        var found = false;
+        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X);
+        foreach (var entry in locations.Values)
+        {
+            if (!entry.Items.TryGetValue(itemId, out var count)) continue;
+            var quantity = entry.Label is StorageCache.Dresser or StorageCache.Cabinet ? "已收藏" : $"× {count}";
+            ImGui.TextColored(Green, $"上次记录 · {entry.Label}  {quantity}");
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip($"记录于 {entry.Seen.ToLocalTime():yyyy-MM-dd HH:mm:ss}，重新打开该容器可更新。");
+            found = true;
+        }
+        if (!found)
+            ImGui.TextColored(Muted, locations.Count == 0 ? "暂无本地记录，请先打开对应容器" : "已记录的容器中未找到");
+        if (ImGui.SmallButton(this.showStorage ? "收起记录##storage" : "查看记录范围与时间##storage"))
+            this.showStorage = !this.showStorage;
+        if (this.showStorage)
+        {
+            foreach (var name in StorageLabels)
+                if (!locations.ContainsKey(name)) ImGui.TextColored(Muted, $"{name} · 未记录");
+            if (!locations.Keys.Any(key => key.StartsWith("retainer-", StringComparison.Ordinal)))
+                ImGui.TextColored(Muted, "雇员背包 · 未记录");
+            foreach (var entry in locations.Values)
+                ImGui.TextColored(TextSecondary, $"{entry.Label} · {entry.Seen.ToLocalTime():yyyy-MM-dd HH:mm:ss}");
+            ImGui.TextWrapped("请逐个打开雇员物品管理，停留约 1 秒。只显示本角色上次记录，未查看的容器与后续变动可能缺失。");
+        }
+        ImGui.PopTextWrapPos();
     }
 
     private void DrawCommandButton(ItemRecord item)
