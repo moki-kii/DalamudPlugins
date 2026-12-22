@@ -88,16 +88,16 @@
     "InternalName": "ScoutBA",
     "Name": "兵武塔工兵助手",
     "Author": "moki-kii",
-    "AssemblyVersion": "1.6.9.0",
+    "AssemblyVersion": "1.6.10.0",
     "DalamudApiLevel": 15,
     "ApplicableVersion": "any",
     "Punchline": "兵武塔雷点与探景站位提示、一查宝箱扫描、小怪感知范围估算。",
     "Description": "进入兵武塔相关区域后会标记候选雷点、推荐站位与已加载宝箱，并估算小怪感知范围，标记仅自己可见。输入 /scoutba 开关设置；/scoutba practice 可在塔外练习定位，/scoutba scan 补记脚下探景，/scoutba undo 撤销上次消点，/scoutba reset 重置。不会自动施放探景或开箱，候选点与范围均为估算，数据尚未进塔实测。",
     "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/ScoutBA",
-    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50461405079.1/ScoutBA-1.6.9.0.zip",
-    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50461405079.1/ScoutBA-1.6.9.0.zip",
-    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50461405079.1/ScoutBA-1.6.9.0.zip",
-    "LastUpdate": "1797666336"
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v51067885679.1/ScoutBA-1.6.10.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v51067885679.1/ScoutBA-1.6.10.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v51067885679.1/ScoutBA-1.6.10.0.zip",
+    "LastUpdate": "1797945665"
   },
   {
     "Author": "moki-kii",
