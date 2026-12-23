@@ -3,7 +3,7 @@
     "Author": "moki-kii",
     "Name": "连续鉴定与开箱",
     "InternalName": "AutoInspect",
-    "AssemblyVersion": "1.4.4.0",
+    "AssemblyVersion": "1.4.5.0",
     "DalamudApiLevel": 15,
     "ApplicableVersion": "any",
     "Punchline": "自动连续鉴定、开箱，支持普通背包箱子与可精选收藏品。",
@@ -18,10 +18,10 @@
       "古代记录"
     ],
     "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/AutoInspect",
-    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50982303691.1/AutoInspect-1.4.4.0.zip",
-    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50982303691.1/AutoInspect-1.4.4.0.zip",
-    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50982303691.1/AutoInspect-1.4.4.0.zip",
-    "LastUpdate": "1797917752"
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v51258287730.1/AutoInspect-1.4.5.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v51258287730.1/AutoInspect-1.4.5.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v51258287730.1/AutoInspect-1.4.5.0.zip",
+    "LastUpdate": "1798004438"
   },
   {
     "Author": "moki-kii",
@@ -47,21 +47,21 @@
     "Author": "moki-kii",
     "Name": "背包框选助手",
     "InternalName": "BagBatch",
-    "AssemblyVersion": "1.3.3.0",
+    "AssemblyVersion": "1.3.4.0",
     "DalamudApiLevel": 15,
     "ApplicableVersion": "any",
     "Punchline": "框选普通背包物品，核对清单后批量丢弃、NPC出售或委托雇员出售。",
-    "Description": "打开普通背包后点击旁边“框选”，或输入 /bagbatch，即可框选多格并批量丢弃、NPC 出售或委托雇员出售；/bagbatch stop 停止后续操作。默认保护 HQ、收藏品等，执行前请核对清单；已发出的操作无法撤回，丢弃也不可恢复。",
+    "Description": "打开普通背包后点击标题栏“物品”右侧的“框选”，或输入 /bagbatch，即可框选多格并批量丢弃、NPC 出售或委托雇员出售；/bagbatch stop 停止后续操作。默认保护 HQ、收藏品等，执行前请核对清单；已发出的操作无法撤回，丢弃也不可恢复。",
     "Tags": [
       "背包",
       "出售",
       "丢弃"
     ],
     "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/BagBatch",
-    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50220935819.1/BagBatch-1.3.3.0.zip",
-    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50220935819.1/BagBatch-1.3.3.0.zip",
-    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50220935819.1/BagBatch-1.3.3.0.zip",
-    "LastUpdate": "1797566246"
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v51258287730.1/BagBatch-1.3.4.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v51258287730.1/BagBatch-1.3.4.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v51258287730.1/BagBatch-1.3.4.0.zip",
+    "LastUpdate": "1798004441"
   },
   {
     "Author": "moki-kii",
