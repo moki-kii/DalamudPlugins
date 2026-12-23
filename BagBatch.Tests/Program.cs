@@ -186,4 +186,31 @@ foreach(var mode in Enum.GetValues<Operation>())
     }
     Check(!batch.Tick(bags,ms) && batch.Done==140 && !batch.Running,"140 stacks in order");
 }
+slots[0]=a;
+slots[139]=b;
+batch.Review([a,b],Operation.Retainer,false);
+batch.Confirm(0);
+batch.Sent(0);
+Check(!batch.UnavailableMenu(120) && batch.State==Phase.Menu,"allow late menu entry");
+Check(batch.UnavailableMenu(450) && batch.Done==0,"reopen without sale");
+Check(!batch.Tick(slots,1049) && !batch.Tick(slots,1050,true),"delay and wait for close");
+Check(!batch.Tick(slots,1060,pending:true),"pending blocks retry");
+Check(batch.Tick(slots,1100) && batch.Current==a,"retry same stack");
+batch.Sent(1100);
+batch.Sent(1120);
+Check(!batch.UnavailableMenu(2000) && !batch.Tick(slots,2200),"never retry submitted sale");
+slots[0]=null;
+Check(!batch.Tick(slots,2300) && batch.Tick(slots,2600),"advance after verified sale");
+batch.Sent(2600);
+Check(batch.UnavailableMenu(3100) && batch.Tick(slots,3700),"reset retry budget per stack");
+batch.Sent(3700);
+Check(batch.UnavailableMenu(4200) && batch.Tick(slots,5400),"second retry");
+batch.Sent(5400);
+Check(!batch.UnavailableMenu(5900) && !batch.Running && batch.Done==1,"bounded retries");
+batch.Review([b],Operation.Retainer,false);
+batch.Confirm(0);
+batch.Sent(0);
+batch.UnavailableMenu(500);
+slots[139]=b with {Count=2};
+Check(!batch.Tick(slots,1100) && !batch.Running,"changed stack cancels retry");
 Console.WriteLine($"{checks} checks passed");

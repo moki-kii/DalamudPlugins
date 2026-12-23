@@ -213,6 +213,10 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
                 return;
             }
         }
-        batch.Stop($"没有可用的“{batch.MenuText}”选项。");
+        if(batch.UnavailableMenu(now))
+        {
+            log.Information($"[BagBatch] {batch.Status} slot={item.Index}");
+            menu->Close(true);
+        }
     }
 }

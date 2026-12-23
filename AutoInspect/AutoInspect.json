@@ -2,7 +2,7 @@
   "Author": "moki-kii",
   "Name": "连续鉴定与开箱",
   "InternalName": "AutoInspect",
-  "AssemblyVersion": "1.4.4.0",
+  "AssemblyVersion": "1.4.5.0",
   "DalamudApiLevel": 15,
   "ApplicableVersion": "any",
   "Punchline": "自动连续鉴定、开箱，支持普通背包箱子与可精选收藏品。",

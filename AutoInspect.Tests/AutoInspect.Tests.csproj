@@ -6,4 +6,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup><Compile Include="../AutoInspect/Batch.cs" Link="Batch.cs" /><Compile Include="../AutoInspect/BagBatch.cs" Link="BagBatch.cs" /></ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/InventoryLayout.cs" Link="InventoryLayout.cs" />
+  </ItemGroup>
 </Project>

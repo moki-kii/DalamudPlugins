@@ -43,7 +43,8 @@ internal sealed class Batch
     public StackItem Current => Plan[Done];
     public string Message = "";
     internal const int SaleGapMs = 300;
-    private long deadline, nextSale;
+    private long deadline, nextSale, openedAt;
+    private int menuRetries;
     public string Status { get; private set; } = "";
 
     public void Stop(string reason)
@@ -74,6 +75,7 @@ internal sealed class Batch
         if (State != Phase.Review) return;
         State = Phase.Ready;
         nextSale = now;
+        menuRetries = 0;
         Status = "准备处理";
         deadline = now + 5000;
     }
@@ -83,6 +85,7 @@ internal sealed class Batch
         if (State == Phase.Ready && Mode != Operation.Discard)
         {
             State = Phase.Menu;
+            openedAt = now;
             Status = "等待出售菜单";
             deadline = now + 2500;
         }
@@ -94,6 +97,29 @@ internal sealed class Batch
         }
     }
 
+    // Called only after validating the active retainer, stack and menu target.
+    // A menu can be rebuilt, but a submitted transaction must never be retried.
+    public bool UnavailableMenu(long now)
+    {
+        if (State != Phase.Menu) return false;
+        if (Mode == Operation.Retainer && now - openedAt < 450)
+        {
+            Status = "等待雇员出售选项就绪";
+            return false;
+        }
+        if (Mode != Operation.Retainer || menuRetries >= 2)
+        {
+            Stop($"没有可用的“{MenuText}”选项。");
+            return false;
+        }
+        menuRetries++;
+        State = Phase.Ready;
+        Status = $"等待重开雇员菜单（{menuRetries}/2）";
+        nextSale = now + 600 * menuRetries;
+        deadline = nextSale + 5000;
+        return true;
+    }
+
     // Only permit a new request after the last stack disappears.
     public bool Tick(StackItem?[] slots, long now, bool uiBlocked = false, bool pending = false)
     {
@@ -103,6 +129,7 @@ internal sealed class Batch
         {
             if (++Done == Plan.Length) { Stop("处理完成。"); return false; }
             State = Phase.Ready;
+            menuRetries = 0;
             nextSale = now + (Mode == Operation.Discard ? 0 : SaleGapMs);
             deadline = now + 5000;
         }
@@ -116,7 +143,7 @@ internal sealed class Batch
         if (pending && Mode != Operation.Discard) { Status = "等待上一笔背包操作完成"; return false; }
         if (State == Phase.Waiting) { Status = "等待背包更新"; return false; }
         if (now < nextSale) { Status = "等待下一组出售"; return false; }
-        Status = State == Phase.Menu ? "等待出售菜单" : "准备处理";
+        if (State != Phase.Menu) Status = "准备处理";
         return true;
     }
 }

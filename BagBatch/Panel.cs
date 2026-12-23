@@ -52,13 +52,17 @@ public sealed unsafe partial class Plugin
 
     private void Toolbar(AtkUnitBase* bag,long now)
     {
+        if(!selecting)
+        {
+            if(InventoryButton.Draw(bag,true,"框选")) { selecting=true; batch.Message=""; }
+            if(batch.Message.Length==0) return;
+        }
         var viewport=ImGui.GetMainViewport();
         var font=ImGui.GetFontSize();
         var origin=viewport.Pos+new Vector2(bag->X,bag->Y);
         var extent=new Vector2(bag->GetScaledWidth(true),bag->GetScaledHeight(true));
         var size=font*(batch.State==Phase.Review ? new Vector2(30,23) :
-            batch.Running ? new Vector2(28,12) : selecting ? new Vector2(32,8) :
-            batch.Message.Length>0 ? new Vector2(29,4) : new Vector2(5,3.2f));
+            batch.Running ? new Vector2(28,12) : selecting ? new Vector2(32,8) : new Vector2(29,4));
         size=Vector2.Min(viewport.Size,size);
         var pos=origin+new Vector2(0,extent.Y+2);
         if(pos.Y+size.Y>viewport.Pos.Y+viewport.Size.Y)
@@ -74,8 +78,7 @@ public sealed unsafe partial class Plugin
         {
             if(!selecting)
             {
-                if(ImGui.Button("框选")) { selecting=true; batch.Message=""; }
-                if(batch.Message.Length>0) { ImGui.SameLine(); ImGui.TextWrapped(batch.Message); }
+                ImGui.TextWrapped(batch.Message);
                 return;
             }
             if(batch.Running)

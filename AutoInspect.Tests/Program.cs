@@ -307,6 +307,21 @@ Check(hint.Count == 2 && hint[36635] == 5 && hint[36636] == 1);
 Check(BagBatch.HintText(hint.Values.Sum(), 1) == "连续开箱 · 6 箱");
 Check(BagBatch.HintText(6, 0) == "背包已满 · 6 箱");
 Check(BagBatch.HintText(6, -1) == "");
+var title = InventoryLayout.Position(false, new(27, 33), 998, 1.5f, new(190, 40), 80, new(0, 0), new(1210, 1063));
+Check(title.X == 431 && title.Y == 52);
+var compact = InventoryLayout.Position(false, new(120, 180), 260, 1, new(180, 30), 65, new(0, 0), new(800, 600));
+Check(compact.Y + 30 < 180);
+var corner = InventoryLayout.Position(false, new(640, 0), 160, 1, new(180, 40), 65, new(0, 0), new(800, 600));
+Check(corner.X + 180 < 640 && corner.X >= 0 && corner.Y == 0);
+foreach (float scale in new[] { .8f, 1f, 1.5f, 2f })
+foreach (int width in new[] { 260, 500, 998 })
+foreach (int x in new[] { 0, 120, 640 })
+foreach (int y in new[] { 0, 180 })
+{
+    var pick = InventoryLayout.Position(true, new(x, y), width, scale, new(80, 40), 80, new(0, 0), new(1000, 800));
+    var box = InventoryLayout.Position(false, new(x, y), width, scale, new(190, 40), 80, new(0, 0), new(1000, 800));
+    Check(pick.X >= x + 64 * scale && (box.X >= pick.X + 80 || box.X + 190 <= pick.X || Math.Abs(box.Y - pick.Y) >= 40));
+}
 var extra = new Batch();
 extra.Start(17341, 0, singleItemRow: true);
 Check(extra.Tick(new(1, 2, true, false, false), 1) == Step.Select);

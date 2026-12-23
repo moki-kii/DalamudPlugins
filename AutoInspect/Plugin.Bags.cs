@@ -210,41 +210,24 @@ public sealed unsafe partial class Plugin
         }
         if (hintLabel.Length == 0 || bag->NumBlockingAddons != 0 || Find("ContextMenu") != null) return;
 
-        var viewport = ImGui.GetMainViewport();
-        var origin = viewport.Pos + new Vector2(bag->X, bag->Y);
-        var edge = origin + new Vector2(bag->GetScaledWidth(true), bag->GetScaledHeight(true));
-        var style = ImGui.GetStyle();
-        var size = ImGui.CalcTextSize(hintLabel) + 2 * (style.FramePadding + style.WindowPadding);
-        var limit = viewport.Pos + viewport.Size - size;
-        var pos = new Vector2(edge.X + 3, origin.Y);
-        if (pos.X > limit.X) pos.X = origin.X - size.X - 3;
-        if (pos.X < viewport.Pos.X)
-            pos = new Vector2(edge.X - size.X, origin.Y - size.Y - 3 >= viewport.Pos.Y
-                ? origin.Y - size.Y - 3 : edge.Y + 3);
-        ImGui.SetNextWindowPos(Vector2.Clamp(pos, viewport.Pos, Vector2.Max(viewport.Pos, limit)));
-        ImGui.SetNextWindowSize(size);
-        bool draw = ImGui.Begin("###AutoInspectBoxHint", ImGuiWindowFlags.NoDecoration |
-            ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing |
-            ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoBackground);
+        if (InventoryButton.Draw(bag, false, hintLabel, DrawBoxTooltip))
+        {
+            showBags = false;
+            choices.Clear();
+            OpenPanel();
+        }
+    }
+
+    private void DrawBoxTooltip()
+    {
+        ImGui.BeginTooltip();
         try
         {
-            if (!draw) return;
-            if (ImGui.Button(hintLabel))
-            {
-                showBags = false;
-                choices.Clear();
-                OpenPanel();
-            }
-            if (ImGui.IsItemHovered())
-            {
-                ImGui.BeginTooltip();
-                foreach (var (id, count) in hintBoxes)
-                    ImGui.TextUnformatted($"{names[id]} × {count}");
-                ImGui.TextDisabled("点击选择箱子，手动开始开箱");
-                ImGui.EndTooltip();
-            }
+            foreach (var (id, count) in hintBoxes)
+                ImGui.TextUnformatted($"{names[id]} × {count}");
+            ImGui.TextDisabled("点击选择箱子，手动开始开箱");
         }
-        finally { ImGui.End(); }
+        finally { ImGui.EndTooltip(); }
     }
 
     private void DrawBags()
