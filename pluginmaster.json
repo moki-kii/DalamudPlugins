@@ -244,7 +244,7 @@
     "Name": "深宫挖宝·内置战斗",
     "Punchline": "单人深层迷宫寻宝，内置 RSR 职业循环与战斗诊断。",
     "InternalName": "DeepHoardEmbedded",
-    "AssemblyVersion": "1.0.7.0",
+    "AssemblyVersion": "1.0.8.0",
     "ApplicableVersion": "any",
     "DalamudApiLevel": 15,
     "LoadRequiredState": 0,
@@ -256,11 +256,11 @@
       "挖宝",
       "FSD"
     ],
-    "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/eb3215e5705b30b81d4379a2cd7d8a37fad48c4e/DeepHoard",
-    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50978533953.1/DeepHoardEmbedded-1.0.7.0.zip",
-    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50978533953.1/DeepHoardEmbedded-1.0.7.0.zip",
-    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50978533953.1/DeepHoardEmbedded-1.0.7.0.zip",
-    "LastUpdate": "1797916305"
+    "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/5bb154e7f5dad013cd3b5875e569194771ffc919/DeepHoard",
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v51267251731.1/DeepHoardEmbedded-1.0.8.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v51267251731.1/DeepHoardEmbedded-1.0.8.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v51267251731.1/DeepHoardEmbedded-1.0.8.0.zip",
+    "LastUpdate": "1798007964"
   },
   {
     "Author": "moki-kii",
