@@ -142,6 +142,7 @@ namespace DeepDungeon.Fsd.Dalamud
             return nav.StayInRegion(Region, target.GameObjectId, target.Position, Range.Radius, Range.Radius);
         }
 
+        internal bool HasPendingInteraction => _pending != null;
         internal bool Awaiting(ChestAttempts attempts) => _pending?.History == attempts;
 
         internal bool RetryDue(ChestAttempts attempts, DateTime now) =>

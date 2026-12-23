@@ -6,17 +6,18 @@ internal sealed class TravelPolicy
 {
     private long nextMeal, nextSpeed, nextAction;
     private bool awaitingMeal;
+    public bool AwaitingMeal => awaitingMeal;
+    public bool ActionLocked(long now) => now < nextAction;
     public bool CanCheckFood(long now, bool fed)
     {
         if (fed) awaitingMeal = false;
-        return !fed && !awaitingMeal && now >= nextMeal;
+        return !fed && !awaitingMeal && now >= nextMeal && !ActionLocked(now);
     }
 
-    public TravelAction Choose(long now, bool mealReady, bool moving,
+    public TravelAction ChooseSpeed(long now, bool moving,
         bool boosted, bool sprintReady, bool pelotonReady)
     {
         if (now < nextAction) return TravelAction.None;
-        if (mealReady && !awaitingMeal && now >= nextMeal) return TravelAction.Meal;
         if (!moving || boosted || now < nextSpeed) return TravelAction.None;
         return sprintReady ? TravelAction.Sprint : pelotonReady ? TravelAction.Peloton : TravelAction.None;
     }
