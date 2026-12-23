@@ -31,6 +31,8 @@ patch("Engine/State/DataCenter.JobAndGcd.cs",
     public static float DefaultGCDRemain => global::RotationSolver.RotationCore.DecisionRemaining ?? EstimatedGcdRemaining;""")
 patch("Updaters/ActionUpdater.cs", 'EzIPC.Init(typeof(ActionUpdater), "RotationSolverReborn.ActionUpdater")', '[]')
 patch("Configuration/Configs.cs", "public void Save()", "public void Save() { }\n\tprivate void StandaloneSaveDisabled()")
+# The host schedules travel buffs outside the combat-target loop.
+patch("Updaters/StateUpdater.cs", "if (ShouldAddSpeed())", "if (DataCenter.IsPvP && ShouldAddSpeed())")
 patch("Updaters/RotationUpdater.cs", "UpdateDutyRotation();", "// Duty logic belongs to FSD.")
 patch("Engine/Watcher.cs", "public static void Enable()", """internal static void ObserveSelf() => ActionEffect.ActionEffectEvent += ActionFromSelf;
     public static void Enable()""")

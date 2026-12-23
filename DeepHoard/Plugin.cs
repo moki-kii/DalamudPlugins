@@ -34,7 +34,7 @@ public sealed class Plugin : IDalamudPlugin, IDisposable
         IPluginLog pluginLog,
         IObjectTable objectTable,
         IPartyList partyList,
-        ISigScanner sigScanner, ITargetManager targets, ICondition conditions)
+        ISigScanner sigScanner, ITargetManager targets, ICondition conditions, IDataManager data)
     {
         _pluginInterface = pluginInterface ?? throw new ArgumentNullException(nameof(pluginInterface));
         _commandManager = commandManager ?? throw new ArgumentNullException(nameof(commandManager));
@@ -94,7 +94,7 @@ public sealed class Plugin : IDalamudPlugin, IDisposable
             _application = application;
 
             _watch = new CombatWatch(_application, _configuration, _yAxis, pluginInterface, pluginLog,
-                objectTable, partyList, targets, conditions, this);
+                objectTable, partyList, targets, conditions, this, data);
             _window = new FsdWindow(_application, _yAxis, _watch, _configuration);
             _windows.AddWindow(_window);
 

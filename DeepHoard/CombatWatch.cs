@@ -16,8 +16,9 @@ namespace DeepHoard;
 
 internal sealed class CombatWatch(FsdApplication app, Configuration cfg, YAxisAdjustController axis,
     IDalamudPluginInterface pi, IPluginLog log, IObjectTable objects, IPartyList party,
-    ITargetManager targets, ICondition condition, Plugin host) : IDisposable
+    ITargetManager targets, ICondition condition, Plugin host, IDataManager data) : IDisposable
 {
+    internal readonly TravelAssist Travel = new(app, cfg, pi, log, objects, party, condition, data);
     private readonly EmbeddedCombat embedded = new(app, cfg, pi, log, objects, party, targets, condition, host);
     public void Dispose() => embedded.Dispose();
     private string Engine => cfg.Mode == CombatMode.BuiltIn ? "内置循环" :
@@ -125,6 +126,8 @@ internal sealed class CombatWatch(FsdApplication app, Configuration cfg, YAxisAd
         embedded.Tick(now);
         if (now < nextTick) return;
         nextTick = now + 250;
+        try { Travel.Tick(now, embedded.Active); }
+        catch (Exception e) { Travel.Suspend(now); Report(e); }
         try { Observe(now); }
         catch (Exception e)
         {

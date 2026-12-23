@@ -91,6 +91,7 @@ internal sealed class FsdWindow : Window
             ImGui.Text("通用辅助");
             _application.DrawGeneralAssistantSettings();
             _yAxis.DrawSettings();
+            _watch.Travel.Draw();
             ImGui.EndTabItem();
         }
 

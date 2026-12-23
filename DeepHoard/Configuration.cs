@@ -15,6 +15,10 @@ public sealed class Configuration : IPluginConfiguration, IFsdSettingsStore
     public FsdSettings Fsd { get; set; } = new();
     public float MovementYSubtract { get; set; }
     public CombatMode Mode { get; set; } = CombatMode.BuiltIn;
+    public bool TravelSpeed { get; set; } = true;
+    public bool AutoMeal { get; set; }
+    public uint MealId { get; set; }
+    public bool MealHq { get; set; }
     public bool CombatDiagnostics { get; set; } = true;
     public bool SingleGcdRecovery { get; set; }
     public bool RestartRsrInAuto { get; set; }
