@@ -5,7 +5,7 @@ namespace EventRoster;
 
 public sealed partial class Plugin
 {
-    private int race = -1, sex = -1;
+    private int race = -1, tribe = -1, sex = -1;
     private string team = "", search = "";
     private long copiedUntil;
 
@@ -31,7 +31,7 @@ public sealed partial class Plugin
     private void Draw()
     {
         if (!open) return;
-        ImGui.SetNextWindowSize(new Vector2(49, 36) * Unit, ImGuiCond.FirstUseEver);
+        ImGui.SetNextWindowSize(new Vector2(54, 36) * Unit, ImGuiCond.FirstUseEver);
         var visible = ImGui.Begin("活动车点名册###EventRoster", ref open);
         try
         {
@@ -74,6 +74,9 @@ public sealed partial class Plugin
             if (exportStatus.Length > 0) ImGui.TextWrapped(exportStatus);
             ImGui.Separator();
             Filter("种族", Roster.Races, ref race);
+            if (race > 0 && tribe > 0 && (tribe + 1) / 2 != race) tribe = -1;
+            ImGui.SameLine();
+            FilterTribe(race, ref tribe);
             ImGui.SameLine();
             Filter("性别", Roster.Sexes, ref sex);
             ImGui.SameLine();
@@ -86,11 +89,11 @@ public sealed partial class Plugin
                 ImGui.EndCombo();
             }
             ImGui.SameLine();
-            if (ImGui.Button("重置筛选")) { race = sex = -1; search = team = ""; }
+            if (ImGui.Button("重置筛选")) { race = tribe = sex = -1; search = team = ""; }
 
             ImGui.SetNextItemWidth(11 * Unit);
             ImGui.InputTextWithHint("##search", "角色或原服", ref search, 80);
-            var shown = entries.Where(e => e.Matches(race, sex, team, search)).ToArray();
+            var shown = entries.Where(e => e.Matches(race, sex, team, search, tribe)).ToArray();
             var pool = shown.Where(e => !e.Excluded).ToArray();
             ImGui.SameLine();
             ImGui.BeginDisabled(pool.Length == 0);
@@ -143,12 +146,31 @@ public sealed partial class Plugin
         ImGui.EndCombo();
     }
 
+    private static void FilterTribe(int race, ref int selected)
+    {
+        ImGui.SetNextItemWidth(Unit * 7);
+        if (!ImGui.BeginCombo("部族", selected == -1 ? "全部" : Roster.TribeName(selected))) return;
+        if (ImGui.Selectable("全部", selected == -1)) selected = -1;
+        if (race is >= 1 and <= 8)
+        {
+            for (int i = race * 2 - 1; i <= race * 2; i++)
+                if (ImGui.Selectable(Roster.Tribes[i], selected == i)) selected = i;
+            if (ImGui.Selectable(Roster.Tribes[0], selected == 0)) selected = 0;
+        }
+        else
+        {
+            for (int i = 0; i < Roster.Tribes.Length; i++)
+                if (ImGui.Selectable(Roster.Tribes[i], selected == i)) selected = i;
+        }
+        ImGui.EndCombo();
+    }
+
     private void DrawRows(Entry[] shown)
     {
-        if (!ImGui.BeginTable("players", 7, ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY |
+        if (!ImGui.BeginTable("players", 8, ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY |
             ImGuiTableFlags.Resizable | ImGuiTableFlags.BordersInnerV)) return;
         ImGui.TableSetupScrollFreeze(0, 1);
-        foreach (var (title, width) in new[] { ("入选",3), ("角色@原服",14), ("种族",7), ("性别",3), ("小队",8), ("依据",10), ("距离",4) })
+        foreach (var (title, width) in new[] { ("入选",3), ("角色@原服",14), ("种族",7), ("部族",6), ("性别",3), ("小队",8), ("依据",10), ("距离",4) })
             ImGui.TableSetupColumn(title, ImGuiTableColumnFlags.WidthStretch, width);
         ImGui.TableHeadersRow();
         foreach (var e in shown)
@@ -165,6 +187,7 @@ public sealed partial class Plugin
             }
             Cell(p.Key);
             Cell(Roster.Races[p.Race]);
+            Cell(Roster.TribeName(p.Tribe));
             Cell(Roster.Sexes[p.Sex]);
             ImGui.TableNextColumn();
             ImGui.SetNextItemWidth(-1);

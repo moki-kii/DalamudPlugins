@@ -135,9 +135,10 @@ public sealed partial class Plugin : IDalamudPlugin
                 foreach (var status in p.StatusList)
                     roster.TrackStatus(status.SourceId, p.EntityId, status.StatusId);
             int r = (byte)p.CustomizeData.Race;
+            int t = (byte)p.CustomizeData.Tribe;
             int s = (byte)p.CustomizeData.Sex;
             nearby.Add(new(p.EntityId, key, r is >= 1 and <= 8 ? r : 0, r > 0 && s < 2 ? s : 2,
-                distance, direct.GetValueOrDefault(p.EntityId, "")));
+                distance, direct.GetValueOrDefault(p.EntityId, ""), r > 0 && t is >= 1 and <= 16 ? t : 0));
         }
         partyEffects.Collect(roster, names);
         roster.CollectStatuses(names, now);
@@ -181,7 +182,7 @@ public sealed partial class Plugin : IDalamudPlugin
         players = [];
         entries = [];
         team = search = exportStatus = "";
-        race = sex = -1;
+        race = tribe = sex = -1;
         confirmClear = false;
         loadFailed = false;
         persistenceError = "";

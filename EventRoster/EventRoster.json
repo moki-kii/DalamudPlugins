@@ -2,7 +2,7 @@
   "Author":"moki-kii",
   "Name":"活动车点名册",
   "InternalName":"EventRoster",
-  "AssemblyVersion":"1.7.0.0",
+  "AssemblyVersion":"1.8.0.0",
   "DalamudApiLevel":15,
   "ApplicableVersion":"any",
   "Punchline":"按种族、性别和小队统计附近玩家，冻结抽奖名单。",

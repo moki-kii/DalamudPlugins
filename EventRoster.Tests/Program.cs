@@ -15,8 +15,8 @@ void Five(Roster r, string caster, string target, long at, Evidence kind = Evide
 }
 var roster = new Roster();
 Player[] rows = [
-    new(1,"南瓜@甲",4,1,5), new(2,"南瓜@乙",4,0,6), new(3,"治疗@甲",3,1,2),
-    new(4,"治疗@乙",3,1,1), new(5,"队员@乙",1,0,7), new(6,"本队@甲",0,2,8,"本队")
+    new(1,"南瓜@甲",4,1,5,"",7), new(2,"南瓜@乙",4,0,6,"",8), new(3,"治疗@甲",3,1,2,"",6),
+    new(4,"治疗@乙",3,1,1,"",5), new(5,"队员@乙",1,0,7,"",1), new(6,"本队@甲",0,2,8,"本队")
 ];
 Check(roster.Resolve([.. rows,rows[0]],0).Length == 6, "跨服和去重");
 Check(roster.Resolve(rows,0).Count(e => e.Team == Roster.Unknown) == 5, "无依据");
@@ -29,6 +29,8 @@ string Team(int i) => result.Single(e => e.Player == rows[i]).Team;
 Check(Team(0) == Team(1) && Team(0) == Team(2) && Team(0) != Team(3), "独立小队");
 Check(Team(5) == "本队" && Team(3) == Team(4), "直读优先");
 Check(result.Single(e => e.Matches(4,1,Team(0),"南瓜")).Player == rows[0], "女猫筛选");
+Check(result.Single(e => e.Matches(4,1,Team(0),"南瓜",7)).Player == rows[0], "部族筛选");
+Check(!result.Any(e => e.Matches(4,1,Team(0),"南瓜",8)), "部族不匹配");
 var old = Team(0);
 result = roster.Resolve(rows.Reverse(),400);
 Check(Team(0) == old, "顺序变化");
@@ -42,7 +44,7 @@ roster.Excluded.Add(rows[0].Key);
 result = roster.Resolve(rows,91000);
 Check(Team(1) == "第 01 队" && Team(0) == old, "手动");
 var tab = Roster.Export(result);
-Check(!tab.Contains(rows[0].Key) && tab.Contains("南瓜@乙\t猫魅族\t男") && tab.Split('\n').Length == 6, "排除与导出");
+Check(!tab.Contains(rows[0].Key) && tab.Contains("角色@原服\t种族\t部族\t性别\t小队\t依据\t距离(m)") && tab.Contains("南瓜@乙\t猫魅族\t护月之民\t男") && tab.Split('\n').Length == 6, "排除与导出");
 var gang = Enumerable.Range(1,9).Select(n => new Player((uint)n,$"P{n}",1,1,3)).ToArray();
 roster.Clear();
 foreach (var p in gang) Five(roster,"P1",p.Key,100000);
@@ -54,10 +56,10 @@ Check(new uint[]{124,186,3600,24286}.All(Roster.IsPartyHeal) && !Roster.IsPartyH
 Entry[] sample = [
     new(rows[0],"第 10 队","手动",false),
     new(rows[1],Roster.Unknown,"无依据",false),
-    new(rows[2] with {Race=4},"第 02 队","手动",false),
+    new(rows[2] with {Race=4,Tribe=8},"第 02 队","手动",false),
     new(rows[3],"推测 01","群疗",false),
     new(rows[4],"本队","直读",true),
-    new(rows[5] with {Race=8,Sex=1},"本队","直读",false)
+    new(rows[5] with {Race=8,Sex=1,Tribe=16},"本队","直读",false)
 ];
 Dictionary<string,string>[] ReadExport(Entry[] input, bool accept)
 {
@@ -75,15 +77,34 @@ Dictionary<string,string>[] ReadExport(Entry[] input, bool accept)
 var pages = ReadExport(sample,false);
 var detail = pages[0];
 var cats = pages[1];
-Check(pages.Length == 2 && cats.Keys.Count(k => k.EndsWith("1")) == 16,"16列");
-Check(detail["A2"] == "第 01 队" && detail["A3"] == "第 02 队" && detail["A4"] == "第 10 队","队号排序");
-Check(detail["B4"] == "南瓜" && detail["C4"] == "甲" && detail["D4"] == "猫魅族" && detail["E4"] == "女","明细");
+var tribes = pages[2];
+Check(pages.Length == 3 && cats.Keys.Count(k => k.EndsWith("1")) == 16 &&
+      tribes.Keys.Count(k => int.Parse(new string(k.Where(char.IsDigit).ToArray())) == 1) == 32,"三工作表与16/32列");
+Check(detail["A2"] == "第 01 队" && !detail.ContainsKey("A3") && detail["A4"] == "第 02 队" && !detail.ContainsKey("A5") && detail["A6"] == "第 10 队","队号排序与小队空行");
+Check(detail["B6"] == "南瓜" && detail["C6"] == "甲" && detail["D6"] == "猫魅族" && detail["E6"] == "逐日之民" && detail["F6"] == "女","明细含部族");
+var multiTeam = ReadExport([
+    new(new(1,"甲一@甲",3,1,1,"本队",5),"本队","直读",false),
+    new(new(2,"甲二@甲",3,0,2,"本队",6),"本队","直读",false),
+    new(new(3,"乙一@甲",4,1,3,"友队 1",7),"友队 1","直读",false),
+    new(new(4,"乙二@甲",4,0,4,"友队 1",8),"友队 1","直读",false)
+], false)[0];
+Check(multiTeam["A2"] == "第 01 队" && multiTeam["A3"] == "第 01 队" && !multiTeam.ContainsKey("A4") &&
+      multiTeam["A5"] == "第 02 队" && multiTeam["A6"] == "第 02 队" && !multiTeam.ContainsKey("A7"),"同队紧挨不同队空一行且末尾不空");
 Check(cats["H2"] == "第 02 队  治疗@甲" && cats["H3"] == "第 10 队  南瓜@甲" && cats["P2"].Contains("本队@甲"),"分列顺序");
+Check(tribes["N2"] == "第 10 队  南瓜@甲" && tribes["O2"] == "（未确认）  南瓜@乙" &&
+      tribes["P2"] == "第 02 队  治疗@甲" && tribes["AF1"] == "维埃拉族·山林之民 女" &&
+      tribes["AF2"] == "第 01 队  本队@甲","部族分列与32列列名");
 foreach (var key in new[]{"南瓜@乙","治疗@乙"})
-    Check(detail.Single(p => p.Value.Contains(key)).Key.StartsWith("H") && cats.Values.Single(v => v.Contains(key)) == $"（未确认）  {key}","待确认同步分类");
+    Check(detail.Single(p => p.Value.Contains(key)).Key.StartsWith("I") && cats.Values.Single(v => v.Contains(key)) == $"（未确认）  {key}","待确认同步分类");
+Check(detail.Values.Single(v => v.Contains("治疗@乙")).Contains("拉拉菲尔族·平原之民 女"),"待确认含部族");
 Check(!pages.Any(page => page.Values.Any(v => v.Contains("队员@乙") || v == "队员")),"取消入选");
-Check(ReadExport(sample,true)[1]["F2"] == "第 03 队  治疗@乙","确认推测");
+Check(ReadExport(sample,true)[1]["F2"] == "第 03 队  治疗@乙" && ReadExport(sample,true)[2]["J2"] == "第 03 队  治疗@乙","确认推测");
 Check(ReadExport([sample[1]],false)[1]["G2"] == "（未确认）  南瓜@乙","全部待确认");
+var noTribe = ReadExport([new Entry(new Player(98,"旧档@甲",3,1,5),Roster.Unknown,"无依据",false)],false);
+Check(noTribe[0]["I2"].Contains("拉拉菲尔族 女") && !noTribe[0]["I2"].Contains("未知") &&
+      noTribe[1]["F2"] == "（未确认）  旧档@甲" && !noTribe[2].Values.Any(v => v.Contains("旧档@甲")),"未知部族降级处理");
+Check(Roster.TribeName(5) == "平原之民" && Roster.TribeName(6) == "沙漠之民" &&
+      Roster.TribeName(0) == "未知" && Roster.TribeName(99) == "未知","部族映射与越界保护");
 var mixed = ReadExport([..sample, new Entry(new Player(99,"一号@甲",4,1,5),Roster.Unknown,"无依据",false)],false);
 Check(mixed[1]["H4"] == "（未确认）  一号@甲","未确认排在已分队玩家之后");
 
@@ -110,7 +131,7 @@ Check(inferred.Count(e => e.Source == "群疗+增益") == 3 && inferred.Count(e 
       inferred.Where(e => e.Inferred).Select(e => e.Team).Distinct().Count() == 2,"混合证据、独立增益队");
 var unconfirmed = ReadExport(inferred,false);
 Check(unconfirmed[1].Values.Count(s => s.StartsWith("（未确认）")) == 5 &&
-      unconfirmed[0].Keys.Count(k => k.StartsWith("H")) == 6,"混合推测待核实");
+      unconfirmed[0].Keys.Count(k => k.StartsWith("I")) == 6,"混合推测待核实");
 var confirmed = ReadExport(inferred,true);
 Check(confirmed[1].Values.All(s => !s.StartsWith("（未确认）")) &&
       confirmed[0].Values.Contains("群疗+增益") && confirmed[0].Values.Contains("增益"),"确认混合推测导出");
@@ -212,9 +233,13 @@ try
     var legacy = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!.AsObject();
     legacy.Remove("Collecting");
     legacy["Frozen"] = false;
+    foreach (var node in legacy["Players"]!.AsArray()) node!.AsObject().Remove("Tribe");
     File.WriteAllText(path,legacy.ToJsonString());
     var migrated = Roster.Load(path);
-    Check(!migrated.Collecting && migrated.Resolve([],0).Length==9,"旧版名单升级保留数据且不自行开启");
+    Check(!migrated.Collecting && migrated.Resolve([],0).Length==9 &&
+          migrated.Resolve([],0).All(e=>e.Player.Tribe==0),"旧版名单升级保留数据且不自行开启");
+    var enriched = migrated.Resolve([gang[0] with {Race=3,Tribe=6}],10);
+    Check(enriched.Single(e=>e.Player.Key=="P1").Player.Tribe==6 && migrated.Dirty,"旧档重扫可补齐部族");
     trip.SetCollecting(true);
     trip.ObserveCast("P2",13002,125,100,eight,Evidence.Buff);
     var complete = trip.Resolve(gang,101);

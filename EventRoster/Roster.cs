@@ -3,20 +3,32 @@ namespace EventRoster;
 [Flags]
 internal enum Evidence { None = 0, Heal = 1, Buff = 2 }
 
-internal record Player(uint Id, string Key, int Race, int Sex, float Distance, string Direct = "");
+internal record Player(uint Id, string Key, int Race, int Sex, float Distance, string Direct = "", int Tribe = 0);
 internal record Entry(Player Player, string Team, string Source, bool Excluded)
 {
     internal bool Visible { get; init; }
     internal int SharedCasts { get; init; }
     internal bool Inferred => Source is "群疗" or "增益" or "群疗+增益";
-    internal bool Matches(int race, int sex, string team, string search) =>
-        (race < 0 || race == Player.Race) && (sex < 0 || sex == Player.Sex) &&
+    internal bool Matches(int race, int sex, string team, string search, int tribe = -1) =>
+        (race < 0 || race == Player.Race) && (tribe < 0 || tribe == Player.Tribe) && (sex < 0 || sex == Player.Sex) &&
         (team == "" || team == Team) && Player.Key.Contains(search, StringComparison.OrdinalIgnoreCase);
 }
 
 internal sealed class Roster
 {
     internal static readonly string[] Races = ["未知", "人族", "精灵族", "拉拉菲尔族", "猫魅族", "鲁加族", "敖龙族", "硌狮族", "维埃拉族"];
+    internal static readonly string[] Tribes = [
+        "未知",
+        "中原之民", "高地之民",
+        "森林之民", "黑影之民",
+        "平原之民", "沙漠之民",
+        "逐日之民", "护月之民",
+        "北洋之民", "红焰之民",
+        "晨曦之民", "暮晖之民",
+        "掠日之民", "迷踪之民",
+        "密林之民", "山林之民"
+    ];
+    internal static string TribeName(int tribe) => tribe is >= 1 and <= 16 ? Tribes[tribe] : Tribes[0];
     internal static readonly string[] Sexes = ["男", "女", "未知"];
     internal readonly Dictionary<string,string> Manual = [];
     internal readonly HashSet<string> Excluded = [];
@@ -274,8 +286,10 @@ internal sealed class Roster
                 saved is { Direct.Length: > 0 } ? saved.Direct : p.Direct;
             var updated = p with { Direct = direct,
                 Race = p.Race == 0 && saved != null ? saved.Race : p.Race,
+                Tribe = p.Tribe == 0 && saved != null ? saved.Tribe : p.Tribe,
                 Sex = p.Sex == 2 && saved != null ? saved.Sex : p.Sex };
-            if (saved == null || saved.Direct != direct || saved.Race != updated.Race || saved.Sex != updated.Sex)
+            if (saved == null || saved.Direct != direct || saved.Race != updated.Race ||
+                saved.Tribe != updated.Tribe || saved.Sex != updated.Sex)
                 Dirty = true;
             history[p.Key] = updated;
         }
@@ -343,9 +357,9 @@ internal sealed class Roster
     }
 
     internal static string Export(IEnumerable<Entry> entries) =>
-        "角色@原服\t种族\t性别\t小队\t依据\t距离(m)\r\n" +
+        "角色@原服\t种族\t部族\t性别\t小队\t依据\t距离(m)\r\n" +
         string.Join("\r\n", entries.Where(e => !e.Excluded).Select(e =>
-            $"{e.Player.Key}\t{Races[e.Player.Race]}\t{Sexes[e.Player.Sex]}\t{e.Team}\t{e.Source}\t{(e.Visible ? e.Player.Distance.ToString("F1") : "离视野")}"));
+            $"{e.Player.Key}\t{Races[e.Player.Race]}\t{TribeName(e.Player.Tribe)}\t{Sexes[e.Player.Sex]}\t{e.Team}\t{e.Source}\t{(e.Visible ? e.Player.Distance.ToString("F1") : "离视野")}"));
 }
 
 
