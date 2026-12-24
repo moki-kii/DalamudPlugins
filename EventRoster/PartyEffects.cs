@@ -12,7 +12,9 @@ internal sealed unsafe class PartyEffects : IDisposable
 {
     private readonly Hook<Delegates.Receive>? hook;
     private sealed record Hit(uint Caster, uint Action, uint Sequence, long At, List<uint> Targets, Evidence Kind);
+    private sealed record SprintHit(uint Caster, uint Sequence, long At);
     private volatile ConcurrentQueue<Hit>? queue;
+    private volatile ConcurrentQueue<SprintHit>? sprintQueue;
     internal bool Available => hook?.IsEnabled == true;
 
     internal PartyEffects(IGameInteropProvider provider, IPluginLog log)
@@ -32,7 +34,7 @@ internal sealed unsafe class PartyEffects : IDisposable
         }
     }
 
-    internal void Pause() => queue = null;
+    internal void Pause() { queue = null; sprintQueue = null; }
 
     internal void Collect(Roster roster, Dictionary<uint,string> names)
     {
@@ -41,6 +43,10 @@ internal sealed unsafe class PartyEffects : IDisposable
             if (names.TryGetValue(hit.Caster, out var caster))
                 roster.ObserveCast(caster, hit.Action, hit.Sequence, hit.At,
                     hit.Targets.Where(names.ContainsKey).Select(id => names[id]), hit.Kind);
+        var sprintPending = sprintQueue ??= new();
+        while (sprintPending.TryDequeue(out var hit))
+            if (names.TryGetValue(hit.Caster, out var caster))
+                roster.ObserveSprint(caster, hit.Sequence, hit.At);
     }
 
     private void Receive(uint actor, Character* caster, Vector3* pos, Header* header,
@@ -49,6 +55,12 @@ internal sealed unsafe class PartyEffects : IDisposable
         var original = hook!.OriginalDisposeSafe;
         try
         {
+            var sprintPending = sprintQueue;
+            if (sprintPending != null && caster != null && caster->ObjectKind == ObjectKind.Pc &&
+                header != null && header->ActionType == 1 && header->ActionId == Roster.SprintAction &&
+                targets != null && effects != null && header->NumTargets is > 0 and <= 32 &&
+                sprintPending.Count < 512 && HasSprintEffect(actor, header->NumTargets, targets, effects))
+                sprintPending.Enqueue(new(actor, header->GlobalSequence, Environment.TickCount64));
             var pending = queue;
             if (pending != null && caster != null && caster->ObjectKind == ObjectKind.Pc &&
                 header != null && header->ActionType == 1 &&
@@ -76,6 +88,18 @@ internal sealed unsafe class PartyEffects : IDisposable
         }
         catch (Exception) { Pause(); }
         finally { original(actor, caster, pos, header, effects, targets); }
+    }
+
+    private static bool HasSprintEffect(uint actor, byte numTargets, GameObjectId* targets, TargetEffects* effects)
+    {
+        for (int i = 0; i < numTargets; i++)
+        {
+            if ((uint)targets[i].Id != actor) continue;
+            foreach (var effect in effects[i].Effects)
+                if (Roster.IsSprintEffect(effect.Type, effect.Value))
+                    return true;
+        }
+        return false;
     }
 
     public void Dispose()

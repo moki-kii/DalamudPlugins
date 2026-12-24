@@ -31,7 +31,7 @@ public sealed partial class Plugin
     private void Draw()
     {
         if (!open) return;
-        ImGui.SetNextWindowSize(new Vector2(54, 36) * Unit, ImGuiCond.FirstUseEver);
+        ImGui.SetNextWindowSize(new Vector2(57, 36) * Unit, ImGuiCond.FirstUseEver);
         var visible = ImGui.Begin("活动车点名册###EventRoster", ref open);
         try
         {
@@ -167,10 +167,10 @@ public sealed partial class Plugin
 
     private void DrawRows(Entry[] shown)
     {
-        if (!ImGui.BeginTable("players", 8, ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY |
+        if (!ImGui.BeginTable("players", 9, ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY |
             ImGuiTableFlags.Resizable | ImGuiTableFlags.BordersInnerV)) return;
         ImGui.TableSetupScrollFreeze(0, 1);
-        foreach (var (title, width) in new[] { ("入选",3), ("角色@原服",14), ("种族",7), ("部族",6), ("性别",3), ("小队",8), ("依据",10), ("距离",4) })
+        foreach (var (title, width) in new[] { ("入选",3), ("角色@原服",14), ("种族",7), ("部族",6), ("性别",3), ("小队",8), ("依据",10), ("疾跑",4), ("距离",4) })
             ImGui.TableSetupColumn(title, ImGuiTableColumnFlags.WidthStretch, width);
         ImGui.TableHeadersRow();
         foreach (var e in shown)
@@ -214,6 +214,7 @@ public sealed partial class Plugin
                 ImGui.EndCombo();
             }
             Cell(e.Inferred ? $"{e.Source} {e.SharedCasts}次" : e.Source);
+            Cell(e.Sprints.ToString());
             Cell(e.Visible ? $"{p.Distance:F1}" : "离视野");
             ImGui.PopID();
         }

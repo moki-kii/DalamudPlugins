@@ -27,7 +27,7 @@ internal static class ExcelExport
             ids[t] = next++;
         }
         var ordered = assigned.OrderBy(e => ids[e.Team]).ToArray();
-        var details = new List<string[]> { new[] {"小队队号","队员 ID","区服","种族","部族","性别","分队依据","","小队待确认"} };
+        var details = new List<string[]> { new[] {"小队队号","队员 ID","区服","种族","部族","性别","分队依据","疾跑次数","","小队待确认"} };
         string Label(Entry e) => Assigned(e) ? $"第 {ids[e.Team]:D2} 队" : "（未确认）";
         var columns = (from race in Roster.Races.Skip(1)
                        from sex in Roster.Sexes.Take(2)
@@ -46,7 +46,7 @@ internal static class ExcelExport
         }
         for (int i = 0; i < Math.Max(leftRows.Count, pending.Length); i++)
         {
-            var row = new string[9];
+            var row = new string[10];
             if (i < leftRows.Count && leftRows[i] is { } left)
             {
                 var p = left.Player;
@@ -58,6 +58,7 @@ internal static class ExcelExport
                 row[4] = Roster.TribeName(p.Tribe);
                 row[5] = Roster.Sexes[p.Sex];
                 row[6] = left.Inferred ? left.Source : left.Source == "手动" ? "手动" : left.Team;
+                row[7] = left.Sprints.ToString();
             }
             if (i < pending.Length)
             {
@@ -66,7 +67,7 @@ internal static class ExcelExport
                 var raceText = p.Tribe is >= 1 and <= 16
                     ? $"{Roster.Races[p.Race]}·{Roster.TribeName(p.Tribe)}"
                     : Roster.Races[p.Race];
-                row[8] = $"{p.Key}  {raceText} {Roster.Sexes[p.Sex]}  ({(e.Inferred ? e.Team : e.Source)})";
+                row[9] = $"{p.Key}  {raceText} {Roster.Sexes[p.Sex]}  疾跑 {e.Sprints}次  ({(e.Inferred ? e.Team : e.Source)})";
             }
             details.Add(row);
         }
@@ -123,7 +124,7 @@ internal static class ExcelExport
               <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
             </styleSheet>
             """));
-        Add("xl/worksheets/sheet1.xml", Sheet(details,[16,28,21,17,15,11,17,3,76],8));
+        Add("xl/worksheets/sheet1.xml", Sheet(details,[16,28,21,17,15,11,17,12,3,84],9,7));
         Add("xl/worksheets/sheet2.xml", Sheet(categories,Enumerable.Repeat(48,16).ToArray()));
         Add("xl/worksheets/sheet3.xml", Sheet(tribeCategories,Enumerable.Repeat(48,32).ToArray()));
     }
@@ -136,7 +137,7 @@ internal static class ExcelExport
         return name;
     }
 
-    private static XElement Sheet(List<string[]> rows, int[] widths, int pendingCol = -1) => new(S+"worksheet",
+    private static XElement Sheet(List<string[]> rows, int[] widths, int pendingCol = -1, int numericCol = -1) => new(S+"worksheet",
         new XElement(S+"sheetViews", new XElement(S+"sheetView",new XAttribute("workbookViewId",0),
             new XElement(S+"pane",new XAttribute("ySplit",1),new XAttribute("topLeftCell","A2"),
                 new XAttribute("activePane","bottomLeft"),new XAttribute("state","frozen")))),
@@ -144,8 +145,11 @@ internal static class ExcelExport
             new XAttribute("max",i+1),new XAttribute("width",w),new XAttribute("customWidth",1)))),
         new XElement(S+"sheetData", rows.Select((row,i) => new XElement(S+"row",new XAttribute("r",i+1),
             new XAttribute("ht",i == 0 ? 24 : 19),new XAttribute("customHeight",1),
-            row.Select((v,j) => string.IsNullOrEmpty(v) ? null : new XElement(S+"c",
-                new XAttribute("r",$"{ColName(j)}{i+1}"),new XAttribute("t","inlineStr"),
-                new XAttribute("s",i != 0 ? 0 : j == pendingCol ? 2 : 1),
-                new XElement(S+"is",new XElement(S+"t",v))))))));
+            row.Select((v,j) => string.IsNullOrEmpty(v) ? null :
+                i != 0 && j == numericCol && int.TryParse(v, out _)
+                    ? new XElement(S+"c", new XAttribute("r",$"{ColName(j)}{i+1}"), new XAttribute("s",0), new XElement(S+"v",v))
+                    : new XElement(S+"c",
+                        new XAttribute("r",$"{ColName(j)}{i+1}"),new XAttribute("t","inlineStr"),
+                        new XAttribute("s",i != 0 ? 0 : j == pendingCol ? 2 : 1),
+                        new XElement(S+"is",new XElement(S+"t",v))))))));
 }

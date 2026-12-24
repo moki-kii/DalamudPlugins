@@ -131,9 +131,15 @@ public sealed partial class Plugin : IDalamudPlugin
             if (p.EntityId == me.EntityId) roster.Self = key;
             if (distance > roster.Radius || (!roster.IncludeSelf && p.EntityId == me.EntityId)) continue;
             names[p.EntityId] = key;
-            if (!direct.ContainsKey(p.EntityId))
-                foreach (var status in p.StatusList)
+            bool trackParty = !direct.ContainsKey(p.EntityId);
+            foreach (var status in p.StatusList)
+            {
+                if (status.StatusId == Roster.SprintStatus)
+                    roster.TrackSprintStatus(p.EntityId);
+                if (trackParty)
                     roster.TrackStatus(status.SourceId, p.EntityId, status.StatusId);
+            }
+
             int r = (byte)p.CustomizeData.Race;
             int t = (byte)p.CustomizeData.Tribe;
             int s = (byte)p.CustomizeData.Sex;

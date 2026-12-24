@@ -8,6 +8,7 @@ internal record Entry(Player Player, string Team, string Source, bool Excluded)
 {
     internal bool Visible { get; init; }
     internal int SharedCasts { get; init; }
+    internal int Sprints { get; init; }
     internal bool Inferred => Source is "群疗" or "增益" or "群疗+增益";
     internal bool Matches(int race, int sex, string team, string search, int tribe = -1) =>
         (race < 0 || race == Player.Race) && (tribe < 0 || tribe == Player.Tribe) && (sex < 0 || sex == Player.Sex) &&
@@ -33,7 +34,12 @@ internal sealed class Roster
     internal readonly Dictionary<string,string> Manual = [];
     internal readonly HashSet<string> Excluded = [];
     internal const int Required = 5;
+    internal const uint SprintAction = 3;
+    internal const ushort SprintStatus = 50;
     private const long DedupWindow = 90_000;
+    private const long SprintStatusDedupWindow = 25_000;
+    private const long SprintPacketMergeWindow = 3_000;
+    private sealed record SprintRecord(uint Sequence, long At, bool FromPacket);
     private sealed record Cast(string Caster, uint Action, uint Sequence, ushort Status, long At)
     {
         // Preserve insertion order for late packets that add new targets.
@@ -49,10 +55,13 @@ internal sealed class Roster
     private readonly Dictionary<string,Player> history = [];
     private readonly Dictionary<(string A,string B), Pair> totals = [];
     private readonly Dictionary<string,int> numbers = [];
+    private readonly Dictionary<string,int> sprints = [];
+    private readonly Dictionary<string,SprintRecord> recentSprints = [];
     private sealed record Pair(string A, string B, int Count, Evidence Kind);
     private sealed record Snapshot(Player[] Players, Pair[] Totals, Dictionary<string,int> Locks,
         Dictionary<string,string> Overrides, HashSet<string> Exclusions, bool IncludeSelf,
-        string Self, int Radius, bool AcceptInferred, string[] ActiveStatuses, bool Collecting = false);
+        string Self, int Radius, bool AcceptInferred, string[] ActiveStatuses, bool Collecting = false,
+        Dictionary<string,int>? Sprints = null, string[]? ActiveSprintStatuses = null);
     internal bool IncludeSelf = true, AcceptInferred = true;
     internal bool Collecting { get; private set; }
     private long nextScan;
@@ -73,6 +82,7 @@ internal sealed class Roster
     internal int Radius = 40;
     internal bool Dirty { get; private set; }
     private HashSet<string> activeKeys = [];
+    private HashSet<string> activeSprintKeys = [];
     private int serial;
     internal const string Unknown = "待确认";
 
@@ -130,7 +140,33 @@ internal sealed class Roster
     // Some party auras arrive separately from the cast. Never accept a shared
     // status such as Galvanize here: a single-target cast can also apply it.
 
+    internal static bool IsSprintEffect(byte type, ushort value) => type is 14 or 15 && value == SprintStatus;
+
     private HashSet<(uint Caster, uint Target, uint Status)> observed = [];
+    private readonly HashSet<uint> observedSprintActors = [];
+
+    internal void TrackSprintStatus(uint actor)
+    {
+        if (actor is not (0 or 0xE0000000)) observedSprintActors.Add(actor);
+    }
+
+    internal void ObserveSprint(string key, uint sequence, long now)
+    {
+        if (recentSprints.TryGetValue(key, out var last))
+        {
+            if (last.FromPacket &&
+                (sequence != 0 ? last.Sequence == sequence && now - last.At < DedupWindow : now - last.At < 500))
+                return;
+            if (!last.FromPacket && Math.Abs(now - last.At) <= SprintPacketMergeWindow)
+            {
+                recentSprints[key] = new(sequence, now, true);
+                return;
+            }
+        }
+        sprints[key] = sprints.GetValueOrDefault(key) + 1;
+        recentSprints[key] = new(sequence, now, true);
+        Dirty = true;
+    }
 
     internal void TrackStatus(uint caster, uint target, uint status)
     {
@@ -169,6 +205,20 @@ internal sealed class Roster
         if (!currentKeys.SetEquals(activeKeys)) Dirty = true;
         activeKeys = currentKeys;
         observed.Clear();
+        var currentSprintKeys = new HashSet<string>();
+        foreach (var actor in observedSprintActors)
+        {
+            if (!names.TryGetValue(actor, out var key)) continue;
+            currentSprintKeys.Add(key);
+            if (activeSprintKeys.Contains(key)) continue;
+            if (recentSprints.TryGetValue(key, out var last) && now - last.At < SprintStatusDedupWindow) continue;
+            sprints[key] = sprints.GetValueOrDefault(key) + 1;
+            recentSprints[key] = new(0, now, false);
+            Dirty = true;
+        }
+        if (!currentSprintKeys.SetEquals(activeSprintKeys)) Dirty = true;
+        activeSprintKeys = currentSprintKeys;
+        observedSprintActors.Clear();
     }
 
     // All targets of one action share its sequence. Coalesce packets with no
@@ -211,6 +261,9 @@ internal sealed class Roster
         // Keep the active status baseline so a lingering buff cannot count again.
         casts.Clear();
         observed.Clear();
+        observedSprintActors.Clear();
+        sprints.Clear();
+        recentSprints.Clear();
         totals.Clear();
         history.Clear();
         numbers.Clear();
@@ -227,7 +280,9 @@ internal sealed class Roster
     {
         var data = new Snapshot(history.Values.ToArray(), totals.Values.ToArray(), numbers,
             Manual, Excluded, IncludeSelf, Self, Radius, AcceptInferred,
-            history.Count == 0 ? [] : activeKeys.ToArray(), Collecting);
+            history.Count == 0 ? [] : activeKeys.ToArray(), Collecting,
+            history.Count == 0 ? [] : new Dictionary<string,int>(sprints),
+            history.Count == 0 ? [] : activeSprintKeys.ToArray());
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temp = path + ".tmp";
         File.WriteAllBytes(temp, System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(data));
@@ -248,6 +303,11 @@ internal sealed class Roster
         roster.serial = roster.numbers.Values.DefaultIfEmpty().Max();
         foreach (var (key,label) in data.Overrides) roster.Manual.Add(key,label);
         roster.Excluded.UnionWith(data.Exclusions);
+        if (data.Sprints != null)
+            foreach (var (key, count) in data.Sprints)
+                if (count > 0) roster.sprints[key] = count;
+        if (data.ActiveSprintStatuses != null)
+            roster.activeSprintKeys = [..data.ActiveSprintStatuses];
         return roster;
     }
 
@@ -351,15 +411,15 @@ internal sealed class Roster
             }
             else if (p.Direct != "") { label = p.Direct; source = "直读"; }
             if (Manual.TryGetValue(k,out var team)) { label = team; source = "手动"; }
-            result.Add(new(p,label,source,Excluded.Contains(k)) { SharedCasts = progress[k], Visible = visible.Contains(k) });
+            result.Add(new(p,label,source,Excluded.Contains(k)) { SharedCasts = progress[k], Sprints = sprints.GetValueOrDefault(k), Visible = visible.Contains(k) });
         }
         return result.OrderBy(e => e.Team).ThenBy(e => e.Player.Key).ToArray();
     }
 
     internal static string Export(IEnumerable<Entry> entries) =>
-        "角色@原服\t种族\t部族\t性别\t小队\t依据\t距离(m)\r\n" +
+        "角色@原服\t种族\t部族\t性别\t小队\t依据\t疾跑次数\t距离(m)\r\n" +
         string.Join("\r\n", entries.Where(e => !e.Excluded).Select(e =>
-            $"{e.Player.Key}\t{Races[e.Player.Race]}\t{TribeName(e.Player.Tribe)}\t{Sexes[e.Player.Sex]}\t{e.Team}\t{e.Source}\t{(e.Visible ? e.Player.Distance.ToString("F1") : "离视野")}"));
+            $"{e.Player.Key}\t{Races[e.Player.Race]}\t{TribeName(e.Player.Tribe)}\t{Sexes[e.Player.Sex]}\t{e.Team}\t{e.Source}\t{e.Sprints}\t{(e.Visible ? e.Player.Distance.ToString("F1") : "离视野")}"));
 }
 
 
