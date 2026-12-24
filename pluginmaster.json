@@ -286,21 +286,21 @@
     "Author": "moki-kii",
     "Name": "活动车点名册",
     "InternalName": "EventRoster",
-    "AssemblyVersion": "1.8.0.0",
+    "AssemblyVersion": "1.9.0.0",
     "DalamudApiLevel": 15,
     "ApplicableVersion": "any",
     "Punchline": "按种族、性别和小队统计附近玩家，冻结抽奖名单。",
-    "Description": "输入 /carlist 打开窗口。点击“开始采集”后每约 0.75 秒统计附近玩家，关窗不影响采集；点“停止采集”冻结抽奖名单。支持团队直读、按共同群疗或小队增益推测同队、手动分队、排除路人和按种族、性别、小队筛选，并可复制候选表格或导出 Excel。只在本机整理数据，种族与性别取自外观，请按实际名单核对。",
+    "Description": "输入 /carlist 打开窗口。点击“开始采集”后每约 0.75 秒统计附近玩家，关窗不影响采集；点“停止采集”冻结抽奖名单。支持团队直读、按共同群疗或小队增益推测同队、统计每人战斗与非战斗疾跑次数、手动分队、排除路人和按种族、部族、性别、小队筛选，并可复制候选表格或导出 Excel。只在本机整理数据，种族与性别取自外观，请按实际名单核对。",
     "Tags": [
       "活动",
       "统计",
       "抽奖"
     ],
     "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/EventRoster",
-    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v51515128344.1/EventRoster-1.8.0.0.zip",
-    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v51515128344.1/EventRoster-1.8.0.0.zip",
-    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v51515128344.1/EventRoster-1.8.0.0.zip",
-    "LastUpdate": "1798088996"
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v51561849316.1/EventRoster-1.9.0.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v51561849316.1/EventRoster-1.9.0.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v51561849316.1/EventRoster-1.9.0.0.zip",
+    "LastUpdate": "1798106800"
   },
   {
     "Author": "moki-kii",
