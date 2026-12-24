@@ -33,7 +33,7 @@ internal sealed class Roster
     internal static readonly string[] Sexes = ["男", "女", "未知"];
     internal readonly Dictionary<string,string> Manual = [];
     internal readonly HashSet<string> Excluded = [];
-    internal const int Required = 5;
+    internal const int Required = 1;
     internal const uint SprintAction = 3;
     internal const ushort SprintStatus = 50;
     private const long DedupWindow = 90_000;

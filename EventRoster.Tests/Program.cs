@@ -166,9 +166,9 @@ void RefreshStatuses(long now)
 }
 
 RefreshStatuses(100);
-Check(statusRoster.Resolve(gang,100).Count(e=>e.SharedCasts==1)==7,"醒神状态补录，忽略单体盾和未知来源");
+Check(statusRoster.Resolve(gang,100).Count(e=>e.Inferred && e.SharedCasts==1)==7,"醒神状态补录1次即成队，忽略单体盾和未知来源");
 RefreshStatuses(200);
-Check(statusRoster.Resolve(gang,200).All(e=>!e.Inferred && e.SharedCasts<=1),"重复扫描只计一次");
+Check(statusRoster.Resolve(gang,200).Count(e=>e.Inferred && e.SharedCasts==1)==7 && statusRoster.Resolve(gang,200).Count(e=>!e.Inferred && e.SharedCasts==0)==2,"重复扫描只计一次");
 statusRoster.Clear();
 RefreshStatuses(300);
 Check(statusRoster.Resolve(gang,300).All(e=>e.SharedCasts==0),"清空后不重复录入残留状态");
@@ -184,16 +184,18 @@ car.ObserveCast("P1",13002,10,1000,eight,Evidence.Buff);
 car.ObserveCast("P1",13002,10,1100,eight,Evidence.Buff);
 for(uint i=2;i<=8;i++) car.TrackStatus(1,i,1651);
 car.CollectStatuses(map,1250);
-Check(car.Resolve(gang,1250).Count(e=>e.SharedCasts==1)==8,"八人醒神结算、重复包和状态补录只算一次");
+Check(car.Resolve(gang,1250).Count(e=>e.Inferred && e.SharedCasts==1)==8,"八人醒神结算、重复包和状态补录只算一次并立即成队");
 car.ObserveCast("P2",186,11,2000,[..eight,"P3"],Evidence.Heal|Evidence.Buff);
 car.ObserveCast("P3",124,12,3000,eight,Evidence.Heal);
 car.ObserveCast("P4",7557,13,4000,eight,Evidence.Buff);
-var four = car.Resolve(gang,4000);
-Check(four.Count(e=>e.Source=="共同 4/5")==8 && four.All(e=>e.Team==Roster.Unknown),"四次仍未确认");
-Check(ReadExport(four,true)[1].Values.Count(v=>v.StartsWith("（未确认）"))==9,"四次导出无队号");
+var one = car.Resolve(gang,4000);
+Check(one.Count(e=>e.Inferred && e.SharedCasts==1)==8 && one.Select(e=>e.Team).Distinct().Count()==2,"单次群疗或小队增益覆盖即成队");
+Check(ReadExport(one,true)[1].Values.Count(v=>v.StartsWith("（未确认）"))==1,"单次达标自动导出");
+
+
 car.ObserveCast("P5",124,14,5000,eight,Evidence.Heal);
 var five = car.Resolve(gang,5000);
-Check(five.Count(e=>e.Inferred && e.SharedCasts==5)==8 && five.Select(e=>e.Team).Distinct().Count()==2,"五次不同施法者共同覆盖即成队");
+Check(five.Count(e=>e.Inferred && e.SharedCasts==1)==8 && five.Select(e=>e.Team).Distinct().Count()==2,"后续施法保持同一锁定小队");
 Check(ReadExport(five,true)[1].Values.Count(v=>v.StartsWith("（未确认）"))==1,"达标自动导出");
 car.ObserveCast("P1",124,15,6000,["P9"],Evidence.Heal);
 Check(car.Resolve(gang,6000).Single(e=>e.Player.Key=="P9").Team==Roster.Unknown,"一次交叉不能并入达标小队");
@@ -204,8 +206,12 @@ reversed.CollectStatuses(map,500);
 reversed.ObserveCast("P1",13002,20,550,["P2"],Evidence.Buff);
 Check(reversed.Resolve(gang,600).First(e=>e.Player.Key=="P2").SharedCasts==1,"先收到状态再收到结算");
 var partial = new Roster();
-for(uint i=0;i<5;i++) partial.ObserveCast("P1",124,i+1,1000*i,i<4?eight:eight[..7],Evidence.Heal);
-Check(partial.Resolve(gang,5000).Count(e=>e.Inferred)==7 && partial.Resolve(gang,5000).Single(e=>e.Player.Key=="P8").SharedCasts==4,"漏掉一次的人保留进度");
+partial.ObserveCast("P1",124,1,1000,eight[..7],Evidence.Heal);
+var partialSeven = partial.Resolve(gang,1000);
+Check(partialSeven.Count(e=>e.Inferred)==7 && partialSeven.Single(e=>e.Player.Key=="P8").Team==Roster.Unknown,"漏掉的人暂未入队");
+partial.ObserveCast("P1",124,2,2000,["P8"],Evidence.Heal);
+Check(partial.Resolve(gang,2000).Count(e=>e.Inferred)==8 && partial.Resolve(gang,2000).Where(e=>e.Inferred).Select(e=>e.Team).Distinct().Count()==1,"补放一次群疗即可并入有空位的锁定小队");
+
 
 var trip = new Roster();
 var path = Path.Combine(Path.GetTempPath(), $"EventRoster-{Guid.NewGuid():N}.json");
@@ -224,12 +230,12 @@ try
     Check(resumed.TryBeginScan(2), "再次启动立即采集");
     resumed.Clear();
     Check(!resumed.Collecting && !resumed.TryBeginScan(3000), "清空后不自动重新采集");
-    for(uint i=1;i<=4;i++) trip.ObserveCast("P1",124,i,i*3600000L,eight,Evidence.Heal);
+    trip.ObserveCast("P1",124,1,3600000L,eight[..7],Evidence.Heal);
     var first = trip.Resolve(gang,15000000);
-    Check(first.Count(e=>e.SharedCasts==4)==8, "跨小时进度");
+    Check(first.Count(e=>e.Inferred && e.SharedCasts==1)==7, "单次跨小时锁队");
     trip.Save(path);
     trip = Roster.Load(path);
-    Check(trip.Resolve([],0).Count(e=>!e.Visible && e.SharedCasts==4)==8,"重载后视野外进度");
+    Check(trip.Resolve([],0).Count(e=>!e.Visible && e.Inferred && e.SharedCasts==1)==7,"重载后保留视野外锁队状态");
     var legacy = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!.AsObject();
     legacy.Remove("Collecting");
     legacy["Frozen"] = false;
@@ -244,7 +250,7 @@ try
     trip.ObserveCast("P2",13002,125,100,eight,Evidence.Buff);
     var complete = trip.Resolve(gang,101);
     string locked = complete.Single(e=>e.Player.Key=="P1").Team;
-    Check(complete.Count(e=>e.Inferred && e.Team==locked)==8,"重载后第五次锁队");
+    Check(complete.Count(e=>e.Inferred && e.Team==locked)==8,"重载后补齐第八人仍归属原锁定队");
     Five(trip,"P1","P9",200);
     var extra = trip.Resolve([gang[8]],201);
     Check(extra.Count(e=>e.Team==locked)==8 && extra.Single(e=>e.Visible).Team==Roster.Unknown,"第九人不能拆队");
