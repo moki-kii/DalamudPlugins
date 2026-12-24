@@ -286,7 +286,7 @@
     "Author": "moki-kii",
     "Name": "活动车点名册",
     "InternalName": "EventRoster",
-    "AssemblyVersion": "1.7.0.0",
+    "AssemblyVersion": "1.8.0.0",
     "DalamudApiLevel": 15,
     "ApplicableVersion": "any",
     "Punchline": "按种族、性别和小队统计附近玩家，冻结抽奖名单。",
@@ -297,10 +297,10 @@
       "抽奖"
     ],
     "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/EventRoster",
-    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50978533953.1/EventRoster-1.7.0.0.zip",
-    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50978533953.1/EventRoster-1.7.0.0.zip",
-    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50978533953.1/EventRoster-1.7.0.0.zip",
-    "LastUpdate": "1797916308"
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v51515128344.1/EventRoster-1.8.0.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v51515128344.1/EventRoster-1.8.0.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v51515128344.1/EventRoster-1.8.0.0.zip",
+    "LastUpdate": "1798088996"
   },
   {
     "Author": "moki-kii",
