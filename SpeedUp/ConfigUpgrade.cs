@@ -33,6 +33,74 @@ public static class ConfigUpgrade
             changed = true;
         }
 
+        if (!(config.OpenWorldMaxMultiplier >= 0.1f && config.OpenWorldMaxMultiplier <= 10f))
+        {
+            config.OpenWorldMaxMultiplier = TerritorySpeedPolicy.DefaultMaxMultiplier;
+            changed = true;
+        }
+
+        if (config.CustomLimitedTerritories == null)
+        {
+            config.CustomLimitedTerritories = new List<LimitedTerritoryEntry>();
+            changed = true;
+        }
+        else
+        {
+            var cleanedTerritories = new List<LimitedTerritoryEntry>();
+            var removedTerritory = false;
+            foreach (var entry in config.CustomLimitedTerritories)
+            {
+                if (entry == null || entry.TerritoryId == 0)
+                {
+                    removedTerritory = true;
+                    continue;
+                }
+
+                if (entry.Name == null)
+                {
+                    entry.Name = string.Empty;
+                    changed = true;
+                }
+
+                var trimmedName = entry.Name.Trim();
+                if (!ReferenceEquals(trimmedName, entry.Name))
+                {
+                    entry.Name = trimmedName;
+                    changed = true;
+                }
+
+                LimitedTerritoryEntry? existing = null;
+                foreach (var kept in cleanedTerritories)
+                {
+                    if (kept.TerritoryId == entry.TerritoryId)
+                    {
+                        existing = kept;
+                        break;
+                    }
+                }
+
+                if (existing != null)
+                {
+                    if (string.IsNullOrEmpty(existing.Name) && !string.IsNullOrEmpty(entry.Name))
+                    {
+                        existing.Name = entry.Name;
+                        changed = true;
+                    }
+
+                    removedTerritory = true;
+                    continue;
+                }
+
+                cleanedTerritories.Add(entry);
+            }
+
+            if (removedTerritory)
+            {
+                config.CustomLimitedTerritories = cleanedTerritories;
+                changed = true;
+            }
+        }
+
         if (!(config.PlayerCheckRadius >= 1f && config.PlayerCheckRadius <= 200f))
         {
             config.PlayerCheckRadius = 100f;

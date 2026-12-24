@@ -2,8 +2,8 @@
   "Author": "moki-kii",
   "Name": "SpeedUp",
   "InternalName": "SpeedUp",
-  "AssemblyVersion": "0.4.0.0",
-  "Description": "输入 /speedup 开窗，/speedup on、off、toggle 控制总开关。默认按住左 Shift 加速，可重绑或改为常驻；移速可调 0.1–10 倍（默认 2 倍）。附近有未忽略的玩家时会自动恢复原速，可调范围并设白名单。修改客户端有封号风险，游戏更新后可能失效。",
+  "AssemblyVersion": "0.5.0.0",
+  "Description": "输入 /speedup 开窗，/speedup on、off、toggle 控制总开关。默认按住左 Shift 加速，可重绑或改为常驻；移速支持滑块与精确输入（0.1–10 倍，默认 2 倍），默认在大世界野外自动限速 1.12 倍防掉线，也可自行勾选其他地图类别或当前地图单独限速。附近有未忽略的玩家时会自动恢复原速，可调范围并设白名单。修改客户端有封号风险，游戏更新后可能失效。",
   "ApplicableVersion": "any",
   "Tags": [
     "speed",
@@ -15,6 +15,6 @@
   "LoadSync": false,
   "CanUnloadAsync": false,
   "LoadPriority": 0,
-  "Punchline": "可调移速：按住加速、常驻加速，带附近玩家检测与白名单。",
+  "Punchline": "可调移速：按住/常驻加速，支持精确输入、大世界野外限速与白名单。",
   "AcceptsFeedback": true
 }

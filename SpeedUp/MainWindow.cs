@@ -3,6 +3,7 @@ using Dalamud.Game.ClientState.Keys;
 using Dalamud.Interface.Windowing;
 using Dalamud.Plugin.Services;
 using System;
+using System.Globalization;
 using System.Numerics;
 
 namespace SpeedUp;
@@ -17,6 +18,11 @@ public sealed class MainWindow : Window
 
     private bool awaitingKey;
     private bool confirmClearWhitelist;
+    private bool confirmClearTerritories;
+    private string multiplierInput = string.Empty;
+    private string openWorldMaxInput = string.Empty;
+    private bool editingMultiplierInput;
+    private bool editingOpenWorldMaxInput;
 
     public MainWindow(Configuration config, SpeedManager speedManager, IClientState clientState, IKeyState keyState, Action saveConfig)
         : base("移速插件 SpeedUp###SpeedUpMain")
@@ -94,10 +100,10 @@ public sealed class MainWindow : Window
         }
 
         var multiplier = this.config.Multiplier;
-        ImGui.SetNextItemWidth(220);
-        if (ImGui.SliderFloat("加速倍率", ref multiplier, 0.1f, 10.0f, "%.2fx"))
+        ImGui.SetNextItemWidth(200);
+        if (ImGui.SliderFloat("##multiplierSlider", ref multiplier, TerritorySpeedPolicy.MinMultiplier, TerritorySpeedPolicy.MaxMultiplier, "%.2fx"))
         {
-            this.config.Multiplier = Math.Clamp(multiplier, 0.1f, 10.0f);
+            this.config.Multiplier = Math.Clamp(multiplier, TerritorySpeedPolicy.MinMultiplier, TerritorySpeedPolicy.MaxMultiplier);
         }
 
         if (ImGui.IsItemDeactivatedAfterEdit())
@@ -105,7 +111,23 @@ public sealed class MainWindow : Window
             this.saveConfig();
         }
 
-        ImGui.Text($"当前基础速度: {this.speedManager.BaseSpeed:0.00}    加速后: {this.speedManager.BoostSpeed:0.00}");
+        ImGui.SameLine();
+        if (this.DrawMultiplierInput("##multiplierInput", "加速倍率", ref this.multiplierInput, ref this.editingMultiplierInput, this.config.Multiplier, out var typedMultiplier))
+        {
+            this.config.Multiplier = typedMultiplier;
+            this.saveConfig();
+        }
+
+        if (this.speedManager.TerritorySpeedLimited)
+        {
+            var reasonText = TerritorySpeedPolicy.GetReasonLabel(this.speedManager.MatchedLimitReason);
+            ImGui.Text($"当前基础速度: {this.speedManager.BaseSpeed:0.00}    实际倍率: {this.speedManager.EffectiveMultiplier:0.00}x（{reasonText}限速，原 {this.config.Multiplier:0.00}x）    加速后: {this.speedManager.BoostSpeed:0.00}");
+        }
+        else
+        {
+            ImGui.Text($"当前基础速度: {this.speedManager.BaseSpeed:0.00}    加速后: {this.speedManager.BoostSpeed:0.00}");
+        }
+
         ImGui.TextDisabled("基础速度自动取游戏当前值（坐骑等会更高）；Hook 在游戏自己的移速倍率上再乘加速倍率，不写入内存，坐骑/冲刺等其他倍率会保留。");
 
         ImGui.Separator();
@@ -122,6 +144,8 @@ public sealed class MainWindow : Window
         }
 
         ImGui.NewLine();
+
+        this.DrawTerritoryLimitSection();
 
         ImGui.Separator();
 
@@ -370,6 +394,12 @@ public sealed class MainWindow : Window
 
         if (this.speedManager.Applied)
         {
+            if (this.speedManager.TerritorySpeedLimited)
+            {
+                var reasonText = TerritorySpeedPolicy.GetReasonLabel(this.speedManager.MatchedLimitReason);
+                return $"加速中（{reasonText}限速 {this.speedManager.EffectiveMultiplier:0.00}x）";
+            }
+
             return "加速中";
         }
 
@@ -378,7 +408,215 @@ public sealed class MainWindow : Window
             return "附近有其他玩家，已恢复正常速度";
         }
 
+        if ((this.config.BoostWithoutKey || this.speedManager.HotkeyHeld) && this.speedManager.TerritorySpeedLimited && Math.Abs(this.speedManager.EffectiveMultiplier - 1f) <= 0.0001f)
+        {
+            var reasonText = TerritorySpeedPolicy.GetReasonLabel(this.speedManager.MatchedLimitReason);
+            return $"{reasonText}已限速为 1.00x";
+        }
+
         return this.config.BoostWithoutKey ? "常驻加速待机" : "待机（未按加速键）";
+    }
+
+    private void DrawTerritoryLimitSection()
+    {
+        ImGui.Separator();
+        ImGui.Text("地图自动限速（防超速掉线）");
+
+        var maxCap = this.config.OpenWorldMaxMultiplier;
+        ImGui.SetNextItemWidth(200);
+        if (ImGui.SliderFloat("##openWorldCapSlider", ref maxCap, TerritorySpeedPolicy.MinMultiplier, TerritorySpeedPolicy.MaxMultiplier, "%.2fx"))
+        {
+            this.config.OpenWorldMaxMultiplier = Math.Clamp(maxCap, TerritorySpeedPolicy.MinMultiplier, TerritorySpeedPolicy.MaxMultiplier);
+        }
+
+        if (ImGui.IsItemDeactivatedAfterEdit())
+        {
+            this.saveConfig();
+        }
+
+        ImGui.SameLine();
+        if (this.DrawMultiplierInput("##openWorldCapInput", "限速上限", ref this.openWorldMaxInput, ref this.editingOpenWorldMaxInput, this.config.OpenWorldMaxMultiplier, out var typedMaxCap))
+        {
+            this.config.OpenWorldMaxMultiplier = typedMaxCap;
+            this.saveConfig();
+        }
+
+        ImGui.SameLine();
+        if (ImGui.Button("默认 1.12x##resetOpenWorldCap"))
+        {
+            this.config.OpenWorldMaxMultiplier = TerritorySpeedPolicy.DefaultMaxMultiplier;
+            this.saveConfig();
+        }
+
+        var limitOpenWorld = this.config.LimitOpenWorldSpeed;
+        if (ImGui.Checkbox("大世界野外（默认）", ref limitOpenWorld))
+        {
+            this.config.LimitOpenWorldSpeed = limitOpenWorld;
+            this.saveConfig();
+        }
+
+        ImGui.SameLine();
+        var limitCity = this.config.LimitCitySpeed;
+        if (ImGui.Checkbox("主城/城镇", ref limitCity))
+        {
+            this.config.LimitCitySpeed = limitCity;
+            this.saveConfig();
+        }
+
+        ImGui.SameLine();
+        var limitHousing = this.config.LimitHousingSpeed;
+        if (ImGui.Checkbox("住宅区", ref limitHousing))
+        {
+            this.config.LimitHousingSpeed = limitHousing;
+            this.saveConfig();
+        }
+
+        var limitFieldOp = this.config.LimitFieldOpSpeed;
+        if (ImGui.Checkbox("特殊探索区（优雷卡/博兹雅/新月/宇宙）", ref limitFieldOp))
+        {
+            this.config.LimitFieldOpSpeed = limitFieldOp;
+            this.saveConfig();
+        }
+
+        ImGui.SameLine();
+        var limitGoldSaucer = this.config.LimitGoldSaucerSpeed;
+        if (ImGui.Checkbox("金碟", ref limitGoldSaucer))
+        {
+            this.config.LimitGoldSaucerSpeed = limitGoldSaucer;
+            this.saveConfig();
+        }
+
+        ImGui.SameLine();
+        var limitPvp = this.config.LimitPvpSpeed;
+        if (ImGui.Checkbox("PvP", ref limitPvp))
+        {
+            this.config.LimitPvpSpeed = limitPvp;
+            this.saveConfig();
+        }
+
+        if (this.clientState.IsLoggedIn && this.speedManager.CurrentTerritoryId != 0)
+        {
+            var territoryLabel = string.IsNullOrEmpty(this.speedManager.CurrentTerritoryName)
+                ? $"ID {this.speedManager.CurrentTerritoryId}"
+                : $"{this.speedManager.CurrentTerritoryName} (ID {this.speedManager.CurrentTerritoryId})";
+            var limitNote = this.speedManager.TerritorySpeedLimited
+                ? $" · 已限速至 {this.speedManager.EffectiveMultiplier:0.00}x"
+                : this.speedManager.MatchedLimitReason != SpeedLimitReason.None
+                    ? " · 已在限速范围"
+                    : string.Empty;
+            ImGui.Text($"当前地图: {territoryLabel} [{this.speedManager.CurrentTerritoryCategory}]{limitNote}");
+
+            var customLimited = this.speedManager.IsCurrentTerritoryCustomLimited();
+            if (ImGui.Checkbox("对当前地图单独启用限速##customCurrentTerritory", ref customLimited))
+            {
+                if (this.speedManager.SetCurrentTerritoryCustomLimited(customLimited))
+                {
+                    this.saveConfig();
+                }
+            }
+
+            if (this.speedManager.MatchedLimitReason is not (SpeedLimitReason.None or SpeedLimitReason.CustomTerritory))
+            {
+                ImGui.SameLine();
+                ImGui.TextDisabled($"（已由「{TerritorySpeedPolicy.GetReasonLabel(this.speedManager.MatchedLimitReason)}」限速）");
+            }
+        }
+
+        var customList = this.config.CustomLimitedTerritories;
+        var customCount = customList?.Count ?? 0;
+        if (customCount > 0)
+        {
+            ImGui.Text($"自选限速地图（{customCount} 张）");
+            ImGui.SameLine();
+            if (this.confirmClearTerritories)
+            {
+                if (ImGui.Button("确认清空##terrClearConfirm"))
+                {
+                    customList!.Clear();
+                    this.confirmClearTerritories = false;
+                    this.saveConfig();
+                }
+
+                ImGui.SameLine();
+                if (ImGui.Button("取消##terrClearCancel"))
+                {
+                    this.confirmClearTerritories = false;
+                }
+            }
+            else if (ImGui.Button("清空自选地图##terrClear"))
+            {
+                this.confirmClearTerritories = true;
+            }
+
+            LimitedTerritoryEntry? toRemove = null;
+            for (var i = 0; i < customList!.Count; i++)
+            {
+                var entry = customList[i];
+                if (entry == null)
+                {
+                    continue;
+                }
+
+                ImGui.PushID($"terr_{i}");
+                ImGui.BulletText(entry.DisplayName);
+                ImGui.SameLine();
+                if (ImGui.Button("移除##terrRemove"))
+                {
+                    toRemove = entry;
+                }
+
+                ImGui.PopID();
+            }
+
+            if (toRemove != null && this.speedManager.RemoveCustomLimitedTerritory(toRemove))
+            {
+                this.saveConfig();
+            }
+        }
+        else
+        {
+            this.confirmClearTerritories = false;
+        }
+
+        ImGui.TextDisabled("命中上方勾选的类别或自选地图时，若上方加速倍率高于限速上限，会自动压低至上限；离开后自动恢复原倍率。");
+    }
+
+    private bool DrawMultiplierInput(string id, string label, ref string buffer, ref bool editing, float currentValue, out float parsedValue)
+    {
+        parsedValue = currentValue;
+        if (!editing)
+        {
+            buffer = currentValue.ToString("0.00", CultureInfo.InvariantCulture);
+        }
+
+        ImGui.SetNextItemWidth(76);
+        var entered = ImGui.InputTextWithHint(id, "如 1.12", ref buffer, 16, ImGuiInputTextFlags.CharsDecimal | ImGuiInputTextFlags.EnterReturnsTrue);
+        editing = ImGui.IsItemActive();
+        var committed = entered || ImGui.IsItemDeactivatedAfterEdit();
+
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("可直接输入倍率（0.10–10.00），回车或点击空白处生效");
+        }
+
+        ImGui.SameLine();
+        ImGui.TextUnformatted(label);
+
+        if (!committed)
+        {
+            return false;
+        }
+
+        editing = false;
+        if (TerritorySpeedPolicy.TryParseMultiplier(buffer, out var parsed))
+        {
+            parsedValue = parsed;
+            buffer = parsed.ToString("0.00", CultureInfo.InvariantCulture);
+            return Math.Abs(parsed - currentValue) > 0.0001f;
+        }
+
+        buffer = currentValue.ToString("0.00", CultureInfo.InvariantCulture);
+        return false;
     }
 
     private string GetHotkeyName()

@@ -45,6 +45,7 @@ internal static class Program
         // ---------- 默认值与升级 ----------
         var fresh = new Configuration();
         Check(fresh.Version == 1, "新配置 Version=1");
+        Check(fresh.LimitOpenWorldSpeed && Math.Abs(fresh.OpenWorldMaxMultiplier - 1.12f) < 1e-5f, "新配置默认开启大世界野外限速 1.12x");
         Check(!fresh.IgnorePartyMembers, "新配置默认不忽略小队队员");
         Check(fresh.Whitelist != null && fresh.Whitelist.Count == 0, "新配置白名单为空列表");
         Check(!ConfigUpgrade.Upgrade(fresh), "新配置无需升级/保存");
@@ -67,21 +68,100 @@ internal static class Program
         Check(!ConfigUpgrade.Upgrade(optedIn) && optedIn.IgnorePartyMembers, "新版用户主动开启的小队忽略不会被重置");
 
         // ---------- 数值校正 ----------
-        var bad = new Configuration { Multiplier = float.NaN, PlayerCheckRadius = float.NaN, HotkeyKey = 999, Offset = 0x214A218 };
+        var bad = new Configuration { Multiplier = float.NaN, OpenWorldMaxMultiplier = float.NaN, PlayerCheckRadius = float.NaN, HotkeyKey = 999, Offset = 0x214A218 };
         Check(ConfigUpgrade.Upgrade(bad), "损坏/旧值配置会升级并请求保存");
         Check(bad.Multiplier == 2.0f, "NaN 倍率重置为 2.0");
+        Check(Math.Abs(bad.OpenWorldMaxMultiplier - 1.12f) < 1e-5f, "NaN 野外限速上限重置为 1.12");
         Check(bad.PlayerCheckRadius == 100f, "NaN 半径重置为 100");
         Check(bad.HotkeyKey == 16, "越界热键重置为 SHIFT");
         Check(bad.Offset == 0x2AA7B98, "旧 6.4 偏移迁移到 0x2AA7B98");
 
-        var high = new Configuration { Multiplier = 99f, PlayerCheckRadius = 0f, HotkeyKey = -3 };
+        var high = new Configuration { Multiplier = 99f, OpenWorldMaxMultiplier = 99f, PlayerCheckRadius = 0f, HotkeyKey = -3 };
         ConfigUpgrade.Upgrade(high);
-        Check(high.Multiplier == 2.0f && high.PlayerCheckRadius == 100f && high.HotkeyKey == 16, "越界倍率/半径/热键被校正");
+        Check(high.Multiplier == 2.0f && Math.Abs(high.OpenWorldMaxMultiplier - 1.12f) < 1e-5f && high.PlayerCheckRadius == 100f && high.HotkeyKey == 16, "越界倍率/野外上限/半径/热键被校正");
 
-        var boundaries = new Configuration { Multiplier = 0.1f, PlayerCheckRadius = 1f, HotkeyKey = 0 };
-        Check(!ConfigUpgrade.Upgrade(boundaries), "边界值（倍率 0.1、半径 1、热键 0）不被误改");
-        boundaries = new Configuration { Multiplier = 10f, PlayerCheckRadius = 200f, HotkeyKey = 254 };
-        Check(!ConfigUpgrade.Upgrade(boundaries), "边界值（倍率 10、半径 200、热键 254）不被误改");
+        var boundaries = new Configuration { Multiplier = 0.1f, OpenWorldMaxMultiplier = 0.1f, PlayerCheckRadius = 1f, HotkeyKey = 0 };
+        Check(!ConfigUpgrade.Upgrade(boundaries), "边界值（倍率 0.1、野外上限 0.1、半径 1、热键 0）不被误改");
+        boundaries = new Configuration { Multiplier = 10f, OpenWorldMaxMultiplier = 10f, PlayerCheckRadius = 200f, HotkeyKey = 254 };
+        Check(!ConfigUpgrade.Upgrade(boundaries), "边界值（倍率 10、野外上限 10、半径 200、热键 254）不被误改");
+
+        // ---------- 地图自动限速策略 ----------
+        Check(TerritorySpeedPolicy.IsOpenWorld(1, false), "TerritoryIntendedUse=1 且非 PvP 判定为大世界野外");
+        Check(!TerritorySpeedPolicy.IsOpenWorld(1, true), "狼狱停船场（Use=1 且 PvP=true）不按大世界野外处理");
+        Check(TerritorySpeedPolicy.IsCity(0) && TerritorySpeedPolicy.IsHousing(13) && TerritorySpeedPolicy.IsHousing(14) &&
+              TerritorySpeedPolicy.IsFieldOperation(41) && TerritorySpeedPolicy.IsFieldOperation(48) && TerritorySpeedPolicy.IsFieldOperation(61) &&
+              TerritorySpeedPolicy.IsGoldSaucer(23), "主城/住宅区/探索区/金碟分类判定正确");
+        Check(!TerritorySpeedPolicy.IsOpenWorld(0, false) && !TerritorySpeedPolicy.IsOpenWorld(3, false) &&
+              !TerritorySpeedPolicy.IsOpenWorld(13, false) && !TerritorySpeedPolicy.IsOpenWorld(41, false) &&
+              !TerritorySpeedPolicy.IsOpenWorld(null, false), "主城/副本/住宅区/优雷卡/空值不按大世界野外处理");
+
+        var owCfg = new Configuration { Multiplier = 3.0f, LimitOpenWorldSpeed = true, OpenWorldMaxMultiplier = 1.12f };
+        Check(Math.Abs(TerritorySpeedPolicy.ResolveMultiplier(owCfg, 134, 1, false, out var reason, out var owLimited) - 1.12f) < 1e-5f && owLimited && reason == SpeedLimitReason.OpenWorld, "大世界野外且高于上限时压低至 1.12x");
+        Check(Math.Abs(TerritorySpeedPolicy.ResolveMultiplier(owCfg, 159, 3, false, out reason, out owLimited) - 3.0f) < 1e-5f && !owLimited && reason == SpeedLimitReason.None, "非限速地图保持原倍率 3.0x");
+        Check(Math.Abs(TerritorySpeedPolicy.ResolveMultiplier(owCfg, 795, 41, false, out reason, out owLimited) - 3.0f) < 1e-5f && !owLimited && reason == SpeedLimitReason.None, "默认不勾选探索区时优雷卡保持原倍率");
+
+        owCfg.LimitFieldOpSpeed = true;
+        Check(Math.Abs(TerritorySpeedPolicy.ResolveMultiplier(owCfg, 795, 41, false, out reason, out owLimited) - 1.12f) < 1e-5f && owLimited && reason == SpeedLimitReason.FieldOperation, "勾选特殊探索区后优雷卡自动限速至 1.12x");
+        owCfg.LimitFieldOpSpeed = false;
+
+        owCfg.LimitCitySpeed = true;
+        Check(Math.Abs(TerritorySpeedPolicy.ResolveMultiplier(owCfg, 129, 0, false, out reason, out owLimited) - 1.12f) < 1e-5f && owLimited && reason == SpeedLimitReason.City, "勾选主城后自动限速");
+        owCfg.LimitCitySpeed = false;
+
+        owCfg.LimitHousingSpeed = true;
+        Check(Math.Abs(TerritorySpeedPolicy.ResolveMultiplier(owCfg, 339, 13, false, out reason, out owLimited) - 1.12f) < 1e-5f && owLimited && reason == SpeedLimitReason.Housing, "勾选住宅区后自动限速");
+        owCfg.LimitHousingSpeed = false;
+
+        owCfg.LimitGoldSaucerSpeed = true;
+        Check(Math.Abs(TerritorySpeedPolicy.ResolveMultiplier(owCfg, 144, 23, false, out reason, out owLimited) - 1.12f) < 1e-5f && owLimited && reason == SpeedLimitReason.GoldSaucer, "勾选金碟后自动限速");
+        owCfg.LimitGoldSaucerSpeed = false;
+
+        owCfg.LimitPvpSpeed = true;
+        Check(Math.Abs(TerritorySpeedPolicy.ResolveMultiplier(owCfg, 250, 1, true, out reason, out owLimited) - 1.12f) < 1e-5f && owLimited && reason == SpeedLimitReason.Pvp, "勾选 PvP 后狼狱停船场自动限速");
+        owCfg.LimitPvpSpeed = false;
+
+        owCfg.CustomLimitedTerritories.Add(new LimitedTerritoryEntry { TerritoryId = 561, Name = "死者宫殿" });
+        Check(Math.Abs(TerritorySpeedPolicy.ResolveMultiplier(owCfg, 561, 31, false, out reason, out owLimited) - 1.12f) < 1e-5f && owLimited && reason == SpeedLimitReason.CustomTerritory, "自选单图勾选后自动限速至 1.12x");
+        Check(Math.Abs(TerritorySpeedPolicy.ResolveMultiplier(owCfg, 562, 31, false, out reason, out owLimited) - 3.0f) < 1e-5f && !owLimited && reason == SpeedLimitReason.None, "未勾选的其他同类型地图不受影响");
+
+        owCfg.Multiplier = 1.10f;
+        Check(Math.Abs(TerritorySpeedPolicy.ResolveMultiplier(owCfg, 134, 1, false, out reason, out owLimited) - 1.10f) < 1e-5f && !owLimited && reason == SpeedLimitReason.OpenWorld, "限速地图但原倍率低于上限时不抬高");
+        owCfg.Multiplier = 0.5f;
+        Check(Math.Abs(TerritorySpeedPolicy.ResolveMultiplier(owCfg, 134, 1, false, out reason, out owLimited) - 0.5f) < 1e-5f && !owLimited, "限速地图减速模式保持 0.5x");
+        owCfg.Multiplier = 3.0f;
+        owCfg.LimitOpenWorldSpeed = false;
+        Check(Math.Abs(TerritorySpeedPolicy.ResolveMultiplier(owCfg, 134, 1, false, out reason, out owLimited) - 3.0f) < 1e-5f && !owLimited, "关闭野外限速开关后恢复原倍率");
+        owCfg.LimitOpenWorldSpeed = true;
+        owCfg.OpenWorldMaxMultiplier = 1.0f;
+        Check(Math.Abs(TerritorySpeedPolicy.ResolveMultiplier(owCfg, 134, 1, false, out reason, out owLimited) - 1.0f) < 1e-5f && owLimited, "限速上限设为 1.0x 时生效倍率为 1.0x");
+
+        // ---------- 自选地图清理 ----------
+        var dirtyTerr = new Configuration
+        {
+            Version = 1,
+            CustomLimitedTerritories = new List<LimitedTerritoryEntry>
+            {
+                null,
+                new LimitedTerritoryEntry { TerritoryId = 0, Name = "无效" },
+                new LimitedTerritoryEntry { TerritoryId = 795, Name = "" },
+                new LimitedTerritoryEntry { TerritoryId = 795, Name = " 优雷卡涌火之地 " },
+                new LimitedTerritoryEntry { TerritoryId = 159, Name = null },
+            },
+        };
+        Check(ConfigUpgrade.Upgrade(dirtyTerr) && dirtyTerr.CustomLimitedTerritories.Count == 2 &&
+              dirtyTerr.CustomLimitedTerritories[0].TerritoryId == 795 && dirtyTerr.CustomLimitedTerritories[0].Name == "优雷卡涌火之地" &&
+              dirtyTerr.CustomLimitedTerritories[1].TerritoryId == 159 && dirtyTerr.CustomLimitedTerritories[1].Name == "", "自选限速地图清理空项、去重并补全地图名");
+        Check(!ConfigUpgrade.Upgrade(dirtyTerr), "自选限速地图清理后稳定不再重复保存");
+
+        // ---------- 倍率手动输入解析 ----------
+        Check(TerritorySpeedPolicy.TryParseMultiplier("1.12", out var parsedVal) && Math.Abs(parsedVal - 1.12f) < 1e-5f, "输入 1.12 解析正确");
+        Check(TerritorySpeedPolicy.TryParseMultiplier(" 1.12x ", out parsedVal) && Math.Abs(parsedVal - 1.12f) < 1e-5f, "输入带空格和 x 后缀解析正确");
+        Check(TerritorySpeedPolicy.TryParseMultiplier("0.01", out parsedVal) && Math.Abs(parsedVal - 0.1f) < 1e-5f, "过小输入自动钳位到 0.1");
+        Check(TerritorySpeedPolicy.TryParseMultiplier("25", out parsedVal) && Math.Abs(parsedVal - 10.0f) < 1e-5f, "过大输入自动钳位到 10.0");
+        Check(!TerritorySpeedPolicy.TryParseMultiplier("", out _) &&
+              !TerritorySpeedPolicy.TryParseMultiplier("abc", out _) &&
+              !TerritorySpeedPolicy.TryParseMultiplier("NaN", out _) &&
+              !TerritorySpeedPolicy.TryParseMultiplier("Infinity", out _), "非法倍率输入被拒绝");
 
         // ---------- 匹配规则 ----------
         var withId = new WhitelistEntry { ContentId = 0x1122334455667788UL, Name = "阿野藤", HomeWorldId = 1042, HomeWorldName = "白银乡" };
@@ -161,6 +241,11 @@ internal static class Program
         Check(migrated != null && migrated.Whitelist != null, "反序列化旧版 JSON：Whitelist 字段缺省为空列表");
         Check(ConfigUpgrade.Upgrade(migrated) && migrated.Version == 1 && !migrated.IgnorePartyMembers && migrated.Whitelist.Count == 0, "旧版 JSON 升级为 v1：不忽略小队、白名单为空");
         Check(Math.Abs(migrated.Multiplier - 1.68f) < 1e-5f && migrated.Enabled == false && migrated.BoostWithoutKey, "旧版 JSON 升级保留其余设置");
+        Check(migrated.LimitOpenWorldSpeed && Math.Abs(migrated.OpenWorldMaxMultiplier - 1.12f) < 1e-5f, "旧版 JSON 缺省野外限速字段时默认开启 1.12x");
+
+        var v1Json = "{\"Version\":1,\"Enabled\":true,\"Multiplier\":3.0,\"LimitOpenWorldSpeed\":true,\"OpenWorldMaxMultiplier\":1.15,\"Whitelist\":[]}";
+        var v1Loaded = JsonConvert.DeserializeObject<Configuration>(v1Json);
+        Check(v1Loaded != null && v1Loaded.LimitOpenWorldSpeed && Math.Abs(v1Loaded.OpenWorldMaxMultiplier - 1.15f) < 1e-5f && !ConfigUpgrade.Upgrade(v1Loaded), "新版 JSON 保留自定义野外限速上限");
 
         Console.WriteLine($"\n结果：{passed} 通过，{failed} 失败");
         return failed == 0 ? 0 : 1;

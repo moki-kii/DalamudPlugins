@@ -11,6 +11,7 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IDalamudPluginInterface PluginInterface { get; private set; } = null!;
     [PluginService] internal static ICommandManager CommandManager { get; private set; } = null!;
     [PluginService] internal static IClientState ClientState { get; private set; } = null!;
+    [PluginService] internal static IDataManager DataManager { get; private set; } = null!;
     [PluginService] internal static IObjectTable ObjectTable { get; private set; } = null!;
     [PluginService] internal static IPartyList PartyList { get; private set; } = null!;
     [PluginService] internal static IKeyState KeyState { get; private set; } = null!;
@@ -36,7 +37,7 @@ public sealed class Plugin : IDalamudPlugin
             PluginInterface.SavePluginConfig(this.configuration);
         }
 
-        this.speedManager = new SpeedManager(this.configuration, GameInteropProvider, ClientState, ObjectTable, PartyList, KeyState, Log);
+        this.speedManager = new SpeedManager(this.configuration, GameInteropProvider, ClientState, DataManager, ObjectTable, PartyList, KeyState, Log);
         this.mainWindow = new MainWindow(this.configuration, this.speedManager, ClientState, KeyState, this.SaveConfig);
 
         this.windowSystem.AddWindow(this.mainWindow);
@@ -52,7 +53,7 @@ public sealed class Plugin : IDalamudPlugin
 
         Framework.Update += this.OnFrameworkUpdate;
 
-        Log.Information($"[SpeedUp] 已加载（Hook 方式），移速 Hook {(this.speedManager.HookAvailable ? $"已安装于 0x{this.speedManager.HookAddress.ToInt64():X}" : "未安装")}，按住加速倍率 {this.configuration.Multiplier:0.00}x，附近玩家检测半径 {this.configuration.PlayerCheckRadius:0} 米，忽略小队队员 {this.configuration.IgnorePartyMembers}，白名单 {this.configuration.Whitelist.Count} 人。");
+        Log.Information($"[SpeedUp] 已加载（Hook 方式），移速 Hook {(this.speedManager.HookAvailable ? $"已安装于 0x{this.speedManager.HookAddress.ToInt64():X}" : "未安装")}，按住加速倍率 {this.configuration.Multiplier:0.00}x，大世界野外限速 {(this.configuration.LimitOpenWorldSpeed ? $"{this.configuration.OpenWorldMaxMultiplier:0.00}x" : "关闭")}，附近玩家检测半径 {this.configuration.PlayerCheckRadius:0} 米，忽略小队队员 {this.configuration.IgnorePartyMembers}，白名单 {this.configuration.Whitelist.Count} 人。");
     }
 
     private void OnCommand(string command, string args)

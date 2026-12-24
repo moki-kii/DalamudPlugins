@@ -3,6 +3,7 @@ using Dalamud.Game.ClientState.Objects.SubKinds;
 using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Game.ClientState.Party;
 using Dalamud.Plugin.Services;
+using Lumina.Excel.Sheets;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -23,6 +24,7 @@ public sealed unsafe class SpeedManager : IDisposable
     private readonly Configuration config;
     private readonly IPluginLog log;
     private readonly IClientState clientState;
+    private readonly IDataManager dataManager;
     private readonly IObjectTable objectTable;
     private readonly IPartyList partyList;
     private readonly IKeyState keyState;
@@ -34,19 +36,23 @@ public sealed unsafe class SpeedManager : IDisposable
 
     private bool applied;
     private float lastKnownValue;
+    private uint lastTerritoryId = uint.MaxValue;
     private bool warnedInvalid;
     private bool warnedNearbyCheck;
     private bool warnedPartyCheck;
+    private bool warnedTerritoryCheck;
     private IReadOnlyList<NearbyPlayerInfo> nearbyPlayers = Array.Empty<NearbyPlayerInfo>();
 
-    public SpeedManager(Configuration config, IGameInteropProvider gameInteropProvider, IClientState clientState, IObjectTable objectTable, IPartyList partyList, IKeyState keyState, IPluginLog log)
+    public SpeedManager(Configuration config, IGameInteropProvider gameInteropProvider, IClientState clientState, IDataManager dataManager, IObjectTable objectTable, IPartyList partyList, IKeyState keyState, IPluginLog log)
     {
         this.config = config;
         this.clientState = clientState;
+        this.dataManager = dataManager;
         this.objectTable = objectTable;
         this.partyList = partyList;
         this.keyState = keyState;
         this.log = log;
+        this.EffectiveMultiplier = config.Multiplier;
         this.speedHook = new SpeedHook(gameInteropProvider, log);
         ResolveModule();
     }
@@ -77,13 +83,40 @@ public sealed unsafe class SpeedManager : IDisposable
     /// </summary>
     public IReadOnlyList<NearbyPlayerInfo> NearbyPlayers => this.nearbyPlayers;
 
+    /// <summary>当前地图 ID（未登录时为 0）。</summary>
+    public uint CurrentTerritoryId { get; private set; }
+
+    /// <summary>当前地图中文名（读取不到时为空字符串）。</summary>
+    public string CurrentTerritoryName { get; private set; } = string.Empty;
+
+    /// <summary>当前地图的 TerritoryIntendedUse（读取不到时为 null）。</summary>
+    public uint? CurrentTerritoryIntendedUse { get; private set; }
+
+    /// <summary>当前地图是否标记为 PvP 区域。</summary>
+    public bool CurrentTerritoryIsPvp { get; private set; }
+
+    /// <summary>当前地图的分类名称（大世界野外/主城/住宅区/特殊探索区/金碟/PvP/其他地图）。</summary>
+    public string CurrentTerritoryCategory => TerritorySpeedPolicy.GetCategoryLabel(this.CurrentTerritoryIntendedUse, this.CurrentTerritoryIsPvp);
+
+    /// <summary>当前地图是否属于大世界野外（TerritoryIntendedUse = 1 且非 PvP）。</summary>
+    public bool IsOpenWorldTerritory => TerritorySpeedPolicy.IsOpenWorld(this.CurrentTerritoryIntendedUse, this.CurrentTerritoryIsPvp);
+
+    /// <summary>当前地图命中的限速规则（未命中为 None）。</summary>
+    public SpeedLimitReason MatchedLimitReason { get; private set; }
+
+    /// <summary>当前是否正在因地图限速规则而压低倍率。</summary>
+    public bool TerritorySpeedLimited { get; private set; }
+
+    /// <summary>当前地图实际生效的加速倍率。</summary>
+    public float EffectiveMultiplier { get; private set; }
+
     /// <summary>
     /// 游戏当前基础速度（只读，仅用于界面显示）；读不到有效值时回退显示 6.0。
     /// </summary>
     public float BaseSpeed => IsValidBaseSpeed(this.lastKnownValue) ? this.lastKnownValue : 6.0f;
 
-    /// <summary>开启加速后的预计速度 = 基础速度 × 倍率（由 Hook 在游戏移速倍率上再乘）。</summary>
-    public float BoostSpeed => this.BaseSpeed * this.config.Multiplier;
+    /// <summary>开启加速后的预计速度 = 基础速度 × 实际生效倍率（由 Hook 在游戏移速倍率上再乘）。</summary>
+    public float BoostSpeed => this.BaseSpeed * this.EffectiveMultiplier;
 
     private static bool IsValidBaseSpeed(float value)
     {
@@ -116,6 +149,18 @@ public sealed unsafe class SpeedManager : IDisposable
     {
         var loggedIn = this.clientState.IsLoggedIn;
         var localPlayer = loggedIn ? this.objectTable.LocalPlayer : null;
+
+        this.RefreshTerritory(loggedIn);
+        var effectiveMultiplier = TerritorySpeedPolicy.ResolveMultiplier(
+            this.config,
+            this.CurrentTerritoryId,
+            this.CurrentTerritoryIntendedUse,
+            this.CurrentTerritoryIsPvp,
+            out var matchedReason,
+            out var speedLimited);
+        this.EffectiveMultiplier = effectiveMultiplier;
+        this.MatchedLimitReason = matchedReason;
+        this.TerritorySpeedLimited = speedLimited;
 
         var hotkeyHeld = false;
         if (loggedIn && this.config.HotkeyKey != 0)
@@ -153,16 +198,105 @@ public sealed unsafe class SpeedManager : IDisposable
                           boostRequested &&
                           !(this.config.PauseNearPlayers && this.NearbyPlayerDetected);
 
-        // 只有 Hook 安装成功、且倍率确实不是 1x 才算“加速中”。
+        // 只有 Hook 安装成功、且实际生效倍率确实不是 1x 才算“加速中”。
         var active = shouldBoost &&
                      this.speedHook.Available &&
-                     Math.Abs(this.config.Multiplier - 1f) > 0.0001f;
+                     Math.Abs(effectiveMultiplier - 1f) > 0.0001f;
 
-        this.speedHook.SetFactor(active ? this.config.Multiplier : 1f);
+        this.speedHook.SetFactor(active ? effectiveMultiplier : 1f);
         this.applied = active;
 
         // 基础速度字段只用于界面显示（上下坐骑、状态变化等），不再写入。
         this.RefreshKnownValue();
+    }
+
+    private void RefreshTerritory(bool loggedIn)
+    {
+        var territoryId = loggedIn ? this.clientState.TerritoryType : 0u;
+        if (territoryId == this.lastTerritoryId)
+        {
+            return;
+        }
+
+        this.lastTerritoryId = territoryId;
+        this.CurrentTerritoryId = territoryId;
+        this.CurrentTerritoryName = string.Empty;
+        this.CurrentTerritoryIntendedUse = null;
+        this.CurrentTerritoryIsPvp = false;
+
+        if (territoryId == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            var sheet = this.dataManager.GetExcelSheet<TerritoryType>();
+            if (sheet != null && sheet.TryGetRow(territoryId, out var row))
+            {
+                this.CurrentTerritoryName = row.PlaceName.ValueNullable?.Name.ToString() ?? string.Empty;
+                this.CurrentTerritoryIntendedUse = row.TerritoryIntendedUse.RowId;
+                this.CurrentTerritoryIsPvp = row.IsPvpZone;
+            }
+        }
+        catch (Exception ex)
+        {
+            if (!this.warnedTerritoryCheck)
+            {
+                this.warnedTerritoryCheck = true;
+                this.log.Warning(ex, $"[SpeedUp] 读取地图 {territoryId} 信息失败");
+            }
+        }
+    }
+
+    public bool IsCurrentTerritoryCustomLimited()
+    {
+        return TerritorySpeedPolicy.IsCustomLimited(this.config, this.CurrentTerritoryId);
+    }
+
+    public bool SetCurrentTerritoryCustomLimited(bool limited)
+    {
+        var territoryId = this.CurrentTerritoryId;
+        if (territoryId == 0)
+        {
+            return false;
+        }
+
+        this.config.CustomLimitedTerritories ??= new List<LimitedTerritoryEntry>();
+
+        if (limited)
+        {
+            foreach (var existing in this.config.CustomLimitedTerritories)
+            {
+                if (existing != null && existing.TerritoryId == territoryId)
+                {
+                    if (string.IsNullOrEmpty(existing.Name) && !string.IsNullOrEmpty(this.CurrentTerritoryName))
+                    {
+                        existing.Name = this.CurrentTerritoryName;
+                        return true;
+                    }
+
+                    return false;
+                }
+            }
+
+            this.config.CustomLimitedTerritories.Add(new LimitedTerritoryEntry
+            {
+                TerritoryId = territoryId,
+                Name = this.CurrentTerritoryName,
+            });
+            return true;
+        }
+
+        var removed = this.config.CustomLimitedTerritories.RemoveAll(e => e == null || e.TerritoryId == territoryId);
+        return removed > 0;
+    }
+
+    public bool RemoveCustomLimitedTerritory(LimitedTerritoryEntry entry)
+    {
+        return entry != null &&
+               this.config.CustomLimitedTerritories != null &&
+               this.config.CustomLimitedTerritories.Remove(entry);
     }
 
     private void RefreshKnownValue()

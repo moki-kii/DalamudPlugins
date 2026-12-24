@@ -10,6 +10,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\SpeedUp\Configuration.cs" Link="Configuration.cs" />
+    <Compile Include="..\SpeedUp\LimitedTerritoryEntry.cs" Link="LimitedTerritoryEntry.cs" />
+    <Compile Include="..\SpeedUp\TerritorySpeedPolicy.cs" Link="TerritorySpeedPolicy.cs" />
     <Compile Include="..\SpeedUp\WhitelistEntry.cs" Link="WhitelistEntry.cs" />
     <Compile Include="..\SpeedUp\ConfigUpgrade.cs" Link="ConfigUpgrade.cs" />
     <Reference Include="Dalamud"><HintPath>$(DalamudLibPath)\Dalamud.dll</HintPath></Reference>

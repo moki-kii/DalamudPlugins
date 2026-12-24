@@ -24,6 +24,30 @@ public sealed class Configuration : IPluginConfiguration
     /// </summary>
     public float Multiplier { get; set; } = 2.0f;
 
+    /// <summary>在大世界野外地图（TerritoryIntendedUse = 1）自动限制最高加速倍率，避免超速掉线。</summary>
+    public bool LimitOpenWorldSpeed { get; set; } = true;
+
+    /// <summary>在主城 / 城镇地图自动限制最高加速倍率（默认关闭）。</summary>
+    public bool LimitCitySpeed { get; set; } = false;
+
+    /// <summary>在住宅区地图自动限制最高加速倍率（默认关闭）。</summary>
+    public bool LimitHousingSpeed { get; set; } = false;
+
+    /// <summary>在特殊探索区（优雷卡/博兹雅/新月岛/宇宙探索/云冠群岛/无人岛）自动限制最高加速倍率（默认关闭）。</summary>
+    public bool LimitFieldOpSpeed { get; set; } = false;
+
+    /// <summary>在金碟游乐场相关地图自动限制最高加速倍率（默认关闭）。</summary>
+    public bool LimitGoldSaucerSpeed { get; set; } = false;
+
+    /// <summary>在 PvP 区域自动限制最高加速倍率（默认关闭）。</summary>
+    public bool LimitPvpSpeed { get; set; } = false;
+
+    /// <summary>限速地图允许的最高加速倍率（默认 1.12x，大世界野外坐骑开 1.12 倍不掉线）。</summary>
+    public float OpenWorldMaxMultiplier { get; set; } = TerritorySpeedPolicy.DefaultMaxMultiplier;
+
+    /// <summary>用户手动勾选的其他限速地图（按 TerritoryId 匹配）。</summary>
+    public List<LimitedTerritoryEntry> CustomLimitedTerritories { get; set; } = new();
+
     /// <summary>
     /// 基础跑速字段相对模块基址的偏移（仅用于读取并显示当前基础速度，不再用于写入）。
     /// 国服 7.x (2026.11.25) 为 0x2AA7B98：移动控制静态对象 0x2AA7B40 的 +0x58 字段（基础跑速 6.0）。
