@@ -17,6 +17,7 @@ foreach ($name in ($Plugin | Sort-Object -Unique)) {
     if ($name -cnotin $catalog) { throw "Unknown plugin $name" }
     $project="$PSScriptRoot/$name"
     $tests=if ($name -eq 'AutoLogos') {'Tests'} else {"$name.Tests"}
+    if ($name -eq 'DeepReadDuo') { $tests='DeepReadDuo/tests/DeepReadDuo.Tests' }
     $pos=[array]::IndexOf($index.InternalName,$name)
     $old=if ($pos -lt 0) { [version]'0.0.0.0' } else { [version]$index[$pos].AssemblyVersion }
     $csproj="$project/$name.csproj"
@@ -96,6 +97,13 @@ foreach ($name in ($Plugin | Sort-Object -Unique)) {
         } else {
             $contents=@($dll,$json)
             if (Test-Path "$project/THIRD-PARTY-NOTICES.txt") { $contents+="$project/THIRD-PARTY-NOTICES.txt" }
+            if ($name -eq 'DeepReadDuo') {
+                $extras=@('README.md','THIRD-PARTY-NOTICES.md','lib/DeepHoard.RotationCore.dll','lib/ECommons.dll',
+                    'lib/RebornMaterial.dll','lib/TerraFX.Interop.Windows.dll','lib/BossModReborn.LICENSE',
+                    'lib/ECommons.LICENSE.md','lib/LICENSE','lib/LICENSE.DeepHoard-Native','lib/RebornMaterial.LICENSE.md',
+                    'lib/RSR.COPYING','lib/RSR.COPYING.LESSER','lib/TerraFX.LICENSE.md')
+                $contents+=@($extras | ForEach-Object { "$project/$_" })
+            }
             Compress-Archive -LiteralPath $contents -DestinationPath "$out/$zip" -Force
         }
     }
@@ -109,6 +117,12 @@ foreach ($name in ($Plugin | Sort-Object -Unique)) {
         finally { $stream.Dispose() }
         if ($packedHash -ne (Get-FileHash -LiteralPath $json).Hash) {
             throw "$name packaged manifest differs from validated build"
+        }
+        if ($name -eq 'DeepReadDuo') {
+            foreach ($file in $contents) {
+                $entry=$archive.GetEntry([IO.Path]::GetFileName($file))
+                if (!$entry -or $entry.Length -ne (Get-Item -LiteralPath $file).Length) { throw "Missing or incomplete $file" }
+            }
         }
         if ($name -eq 'GlamAtlas') {
             $names=@($archive.Entries | ForEach-Object { $_.FullName -replace '\\','/' })

@@ -1,0 +1,15 @@
+{
+  "Author": "moki-kii",
+  "Name": "双人深读",
+  "InternalName": "DeepReadDuo",
+  "AssemblyVersion": "1.0.0.0",
+  "DalamudApiLevel": 15,
+  "ApplicableVersion": "any",
+  "Punchline": "商客奇谭双人深读，自动走位、战斗、开箱、投点与修理。",
+  "Description": "输入 /duodr 打开面板。两人分别选择一号位和二号位，设置两份奖励的投点方式后启动。支持跨服双人小队、连续排本和海都修理。修理会消耗金币并发送队频同步消息。观察日志默认关闭。输入 /duodr stop 停止。自动操作存在风险，请留意游戏状态。",
+  "Tags": [
+    "商客奇谭",
+    "深读",
+    "双人"
+  ]
+}

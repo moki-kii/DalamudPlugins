@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <Version>1.0.0.0</Version>
+    <DalamudLibPath Condition="'$(DalamudLibPath)' == ''">$(APPDATA)\XIVLauncherCN\addon\Hooks\dev</DalamudLibPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(DalamudLibPath)\Dalamud.dll;$(DalamudLibPath)\Dalamud.Bindings.ImGui.dll;$(DalamudLibPath)\FFXIVClientStructs.dll;$(DalamudLibPath)\Lumina.dll;$(DalamudLibPath)\Lumina.Excel.dll;$(DalamudLibPath)\InteropGenerator.Runtime.dll" Private="false" />
+    <None Update="DeepReadDuo.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- 核心只在用户显式开启自动模式或手动初始化后按路径延迟加载；本程序集不直接引用它。 -->
+    <None Update="lib\*;THIRD-PARTY-NOTICES.md" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Remove="tests\**\*.cs" />
+    <Compile Remove="Services\BossModBridge.cs" />
+    <Compile Remove="Core\Policy.cs" />
+    <Compile Remove="Core\Network.cs" />
+    <None Remove="tests\**\*" />
+  </ItemGroup>
+</Project>

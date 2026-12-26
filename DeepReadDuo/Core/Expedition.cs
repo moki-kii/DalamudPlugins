@@ -1,0 +1,55 @@
+namespace DeepReadDuo.Core;
+
+public enum RewardChoice { Manual, Need, Greed, Pass }
+public enum Room { Unknown, Start, Pari, Sword, Sea, Vault }
+public sealed record RoomInfo(Room Id,Planar Gate,BossProfile? Boss,uint Chest,Planar Box,string[] Labels)
+{
+    public Planar Entry => new(Gate.X,Gate.Z+13);
+    public bool Contains(Planar p) => Boss==null ? p.DistanceTo(Gate)<(Id==Room.Start?30:17) :
+        p.Inside(Boss,-2) || Math.Abs(p.X-Gate.X)<9 && p.Z-Gate.Z is >=19 and <38;
+}
+
+public static class Expedition
+{
+    public const uint Book=(uint)Encounters.Pari.OID.TheMerchantsTaleAbridged;
+    public const uint Shared=0x7A2;
+    public static readonly Planar BigBox=new(-513.5f,871);
+    public static readonly RoomInfo[] Rooms=[
+        new(Room.Start,new(-583.3f,754.6f),null,0,default,[]),
+        new(Room.Pari,new(-760,-805),BossCatalog.Pari,0x79F,new(-760,-801),["睡火之间","火仙女佩莉"]),
+        new(Room.Sword,new(170,-815),BossCatalog.Swordmaster,0x7A1,new(170,-810),["刚剑试炼场","剑术大师"]),
+        new(Room.Sea,new(375,530),BossCatalog.Darya,0x7A0,new(375,534),["人鱼的石舞台","人鱼达莉娅"]),
+        new(Room.Vault,new(-515,871),null,0x79D,new(-516.5f,871),["宝物库","宝库","领取报酬","领取奖励","宝箱房间"])
+    ];
+    public static RoomInfo? Locate(Planar p)=>Rooms.FirstOrDefault(r=>r.Contains(p));
+
+    public static int Vote(IEnumerable<string> labels,HashSet<Room> done)
+    {
+        var options=labels.ToArray();
+        foreach(var r in Rooms.Skip(1))
+        {
+            if(done.Contains(r.Id)) continue;
+            if(r.Id==Room.Vault && !Rooms.Where(q=>q.Boss!=null).All(q=>done.Contains(q.Id))) return -1;
+            var matches=Enumerable.Range(0,options.Length).Where(i=>r.Labels.Any(options[i].Contains)).ToArray();
+            if(matches.Length>1) return -1;
+            if(matches.Length==1) return matches[0];
+        }
+        return -1;
+    }
+
+    public static RewardChoice Resolve(RewardChoice choice,bool need,bool greed,bool pass) =>
+        choice switch {
+            RewardChoice.Need when need=>choice,
+            RewardChoice.Greed when greed=>choice,
+            RewardChoice.Pass when pass=>choice,
+            _=>RewardChoice.Manual
+        };
+    public static bool Pair(uint chest,IReadOnlyList<(uint chest,uint index,uint item)> rows,out uint first,out uint second)
+    {
+        first=second=0;
+        if(chest is 0 or 0xE0000000) return false;
+        var ids=rows.Where(x=>x.chest==chest && x.item!=0).Select(x=>x.index).Order().ToArray();
+        if(ids.Length!=2 || ids[0]==ids[1] || ids[1]>255) return false;
+        first=ids[0]; second=ids[1]; return true;
+    }
+}
