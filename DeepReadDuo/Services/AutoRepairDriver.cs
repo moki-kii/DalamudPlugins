@@ -10,6 +10,7 @@ using FFXIVClientStructs.FFXIV.Client.Game.Control;
 using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using FFXIVClientStructs.FFXIV.Client.System.String;
 using FFXIVClientStructs.FFXIV.Client.UI;
+using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using FFXIVClientStructs.FFXIV.Common.Component.BGCollision;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using Lumina.Excel.Sheets;
@@ -56,8 +57,9 @@ internal sealed unsafe class AutoRepairDriver
     private Planar stuckOrigin;
     private int turnSign = 1;
     private long repairClickedAt, menderUntil;
-    private bool clickedRepairAll;
-    private bool allowSkipIfFull;
+    private int attempts, quote;
+    private ulong vendorId;
+    private bool confirmed;
 
     public bool Active { get; private set; }
     public bool TestMode { get; private set; }
@@ -75,12 +77,13 @@ internal sealed unsafe class AutoRepairDriver
     {
         Active = true;
         TestMode = testMode;
-        allowSkipIfFull = !testMode;
         wpIndex = -1;
         nextTeleport = nextInteract = nextUiClick = nextSprint = 0;
         stuckSince = avoidUntil = 0;
         turnSign = 1;
-        clickedRepairAll = false;
+        attempts = quote = 0;
+        vendorId = 0;
+        confirmed = false;
         repairClickedAt = menderUntil = 0;
         Status = testMode ? "测试模式：准备传送至海都修理" : "准备传送至海都修理装备";
         EnsureLimsaWaypoints();
@@ -91,7 +94,9 @@ internal sealed unsafe class AutoRepairDriver
         Active = false;
         TestMode = false;
         wpIndex = -1;
-        clickedRepairAll = false;
+        attempts = quote = 0;
+        vendorId = 0;
+        confirmed = false;
         repairClickedAt = menderUntil = 0;
         Status = "";
     }
@@ -109,7 +114,7 @@ internal sealed unsafe class AutoRepairDriver
         {
             var item = eq->GetInventorySlot(i);
             if (item == null || item->ItemId == 0) continue;
-            int pct = item->GetConditionPercentage();
+            int pct = item->GetCondition() / 300; // 29999/30000 must not count as fully repaired
             if (pct < min) min = pct;
         }
         return min == int.MaxValue ? null : min;
@@ -214,6 +219,7 @@ internal sealed unsafe class AutoRepairDriver
                 {
                     nextInteract = now + 1300;
                     menderUntil = now + 30000;
+                    vendorId = mender.GameObjectId;
                     trace.Add(new("repair", $"interact-mender/{mender.Name.TextValue}", mender.BaseId, Value: (long)(distToMender * 100)));
                     targetSys->InteractWithObject((NativeObject*)mender.Address);
                 }
@@ -301,47 +307,70 @@ internal sealed unsafe class AutoRepairDriver
         var repair = gui.GetAddonByName<AddonRepair>("Repair", 1);
         bool visible = repair != null && repair->IsVisible && repair->IsReady;
         bool own = client.TerritoryType == LimsaLowerTerritoryId && menderUntil > now;
-        if (yesno != null && yesno->IsVisible)
+        bool dialog = yesno != null && yesno->IsVisible;
+        if (!dialog && (attempts > 0 || (visible && own)) && RepairSync.IsRepaired(ReadMinEquippedConditionPercent()))
         {
-            Status = "等待确认窗口关闭";
-            if (!own || !yesno->IsReady || now < nextUiClick) return true;
-            var prompt = yesno->PromptText != null ? yesno->PromptText->NodeText.ExtractText() : "";
-            if (RepairSync.CanConfirm(repairClickedAt, now, visible, prompt) &&
-                ClickButton((AtkUnitBase*)yesno, yesno->YesButton))
-            {
-                repairClickedAt = 0;
-                nextUiClick = now + 1200;
-                trace.Add(new("repair", "confirm-yes"));
-                Status = "正在核对修理结果";
-            }
+            if (now < nextUiClick) return true;
+            if (visible && own) ((AtkUnitBase*)repair)->Close(true);
+            done = true;
+            trace.Add(new("repair", "repair-done", Value: 100));
             return true;
         }
-        if (clickedRepairAll || (visible && own))
+        if (visible || dialog || attempts > 0)
         {
+            if (!visible || !own || vendorId == 0 || Plugin.ObjectTable.SearchById(vendorId) == null)
+            {
+                Status = "等待本次修理工窗口，若已关闭或超时请重新启动修理";
+                return true;
+            }
+            var agent = AgentRepair.Instance();
+            var mgr = RepairManager.Instance();
+            var inv = InventoryManager.Instance();
+            if (agent == null || mgr == null || inv == null || agent->UseSelfRepair || agent->IsSelfRepairOpen ||
+                agent->NpcRepairCallback == null || agent->Filter != AgentRepair.ItemFilter.Equipped)
+            {
+                Status = "请在修理工窗口选择当前装备";
+                return true;
+            }
+            if (confirmed)
+            {
+                Status = "已确认一次付款，等待装备满耐久，未生效请手动检查";
+                return true;
+            }
+            if (now < nextUiClick) return true;
+            if (dialog)
+            {
+                Status = "等待核对本次修理金额，请检查确认窗口";
+                if (!yesno->IsReady || yesno->PromptText == null || yesno->YesButton == null ||
+                    !yesno->YesButton->IsEnabled || (agent->DialogAddonId > 0 && yesno->Id != agent->DialogAddonId) ||
+                    quote > inv->GetGil() || !RepairSync.CanConfirm(repairClickedAt, now, quote,
+                        yesno->PromptText->NodeText.ExtractText())) return true;
+                confirmed = true;
+                nextUiClick = now + 1200;
+                yesno->FireCallbackInt(0);
+                trace.Add(new("repair", "confirm-yes"));
+                return true;
+            }
             int? minimum = ReadMinEquippedConditionPercent();
-            bool empty = visible && repair->NothingToRepairText != null && repair->NothingToRepairText->IsVisible();
-            if (RepairSync.IsRepaired(minimum) && (clickedRepairAll || empty || allowSkipIfFull))
+            if (minimum == null || agent->IsAddonRefreshPending || agent->ShownRepairEntryAmount < 1 || agent->TotalRepairCost <= 0)
             {
-                if (now < nextUiClick) return true;
-                if (visible && own) ((AtkUnitBase*)repair)->Close(true);
-                done = true;
-                trace.Add(new("repair", "repair-done", Value: minimum.GetValueOrDefault()));
+                Status = $"等待装备修理报价（耐久 {minimum}%，可修 {agent->ShownRepairEntryAmount} 件，费用 {agent->TotalRepairCost}）";
                 return true;
             }
-            if (!visible || !own || minimum == null || empty || repair->RepairAllButton == null ||
-                !repair->RepairAllButton->IsEnabled || clickedRepairAll)
+            if (!RepairSync.MayRequest(minimum, attempts, repairClickedAt, now, confirmed))
             {
-                Status = "尚未确认装备已修好，暂停排本。请检查耐久、金币或手动修理";
+                Status = attempts >= 3 ? "三次请求后仍未见确认框，请手动检查" : "等待修理确认框";
                 return true;
             }
-            if (now >= nextUiClick && ClickButton((AtkUnitBase*)repair, repair->RepairAllButton))
-            {
-                repairClickedAt = now;
-                nextUiClick = now + 500;
-                clickedRepairAll = true;
-                trace.Add(new("repair", "click-repair-all", Value: minimum.Value));
-            }
-            Status = "正在点击全部修理...";
+            int cost = agent->TotalRepairCost;
+            if (cost > inv->GetGil()) { Status = "修理金币不足"; return true; }
+            attempts++;
+            repairClickedAt = now;
+            nextUiClick = now + 400;
+            bool accepted = mgr->RepairEquipped(true);
+            quote = accepted ? cost : 0;
+            Status = accepted ? $"已申请修理当前装备（{attempts}/3），等待确认" : $"修理请求未受理（{attempts}/3）";
+            trace.Add(new("repair", accepted ? "repair-request" : "repair-rejected", Value: attempts));
             return true;
         }
         if (!own) return false;
@@ -409,17 +438,6 @@ internal sealed unsafe class AutoRepairDriver
                 return i;
         }
         return -1;
-    }
-
-    private static bool ClickButton(AtkUnitBase* addon, AtkComponentButton* button)
-    {
-        if (addon == null || button == null || !button->IsEnabled) return false;
-        var owner = button->OwnerNode;
-        if (owner == null) return false;
-        var evt = owner->AtkResNode.AtkEventManager.Event;
-        if (evt == null) return false;
-        addon->ReceiveEvent(evt->State.EventType, (int)evt->Param, evt);
-        return true;
     }
 
     private IGameObject? FindMenderNpc()

@@ -8,8 +8,11 @@ internal static class RepairSyncTests
 
         var sync = new RepairSync();
         check(sync.OnPartyChat("测试乙","1")==0 && sync.OnPartyChat("测试乙","2")==0 && sync.CanLeaderQueue,"普通队聊不影响自动修理");
-        check(!RepairSync.CanConfirm(0, 1200, true, "修理") && !RepairSync.CanConfirm(1000,1200,true,"支付100金币？") && !RepairSync.CanConfirm(1000,1200,true,"pay 30 gil?"), "无操作或仅金额的对话不点确认");
-        check(!RepairSync.CanConfirm(1000,10000,true,"修理") && !RepairSync.CanConfirm(1000,1500,false,"修理") && RepairSync.CanConfirm(1000,1500,true,"修理装备？"), "仅本次修理窗口限时确认");
+        const string question="要修理当前所有装备吗？费用：123金币";
+        check(!RepairSync.CanConfirm(0,1200,123,question) && !RepairSync.CanConfirm(1000,1200,123,"支付123金币？"), "无操作或仅金额的对话不点确认");
+        check(!RepairSync.CanConfirm(1000,10000,123,question) && !RepairSync.CanConfirm(1000,1500,12,question) && RepairSync.CanConfirm(1000,1500,123,question), "仅本次修理窗口限时同价确认");
+        check(RepairSync.MayRequest(99,0,0,100,false) && !RepairSync.MayRequest(100,0,0,100,false) && !RepairSync.MayRequest(null,0,0,100,false), "99% 可以修，满耐久与未读到耐久不发请求");
+        check(!RepairSync.MayRequest(99,1,100,2599,false) && RepairSync.MayRequest(99,1,100,2600,false) && !RepairSync.MayRequest(99,3,100,5000,false) && !RepairSync.MayRequest(99,1,100,5000,true), "无响应限次退避，付款后禁止重试");
         check(!RepairSync.IsRepaired(null) && !RepairSync.IsRepaired(20) && !RepairSync.IsRepaired(99) && RepairSync.IsRepaired(100),"修理后必须读到满耐久");
         var dev=System.Text.Json.JsonSerializer.Deserialize<DuoConfig>("""{"Version":5,"LogEnabled":true,"PreferredSlot":1}""")!;
         check(!new DuoConfig().LogEnabled && !dev.LogEnabled && dev.PreferredSlot==DuoSlot.One, "新角色与开发版升级均默认关闭记录");

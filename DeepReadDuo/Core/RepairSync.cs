@@ -12,10 +12,13 @@ public sealed class RepairSync
     public const string Request = "[DRD] 1";
     public const string Complete = "[DRD] 2";
     public static bool IsRepaired(int? minimum) => minimum is >= 100;
-    public static bool CanConfirm(long clickedAt, long now, bool repairVisible, string prompt) =>
-        clickedAt > 0 && now - clickedAt is >= 0 and <= 8000 && repairVisible &&
-        (prompt.Contains("修理") || prompt.Contains("修补") ||
-         prompt.Contains("repair", StringComparison.OrdinalIgnoreCase));
+    public static bool MayRequest(int? minimum, int count, long last, long now, bool confirmed) =>
+        minimum is >= 0 and < 100 && !confirmed && count < 3 && (count == 0 || now - last >= 2500);
+
+    public static bool CanConfirm(long clickedAt, long now, int quote, string prompt) =>
+        clickedAt > 0 && now - clickedAt is >= 0 and <= 8000 && quote > 0 &&
+        prompt.StartsWith("要修理当前所有装备吗？", StringComparison.Ordinal) && prompt.Contains("费用") &&
+        int.TryParse(string.Concat(prompt.Where(char.IsAsciiDigit)), out var amount) && amount == quote;
 
     public const int DurabilityThresholdPercent = 30;
     public const long ResendTwoIntervalMs = 20_000;
