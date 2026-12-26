@@ -4,6 +4,21 @@ internal static class ExpeditionTests
 {
     public static void Run(Action<bool,string> check)
     {
+        var repair=new RepairSync();
+        repair.OnVaultDurability(29,"local");
+        check(repair.NeedLocalRepair && !repair.CanLeaderQueue && Expedition.VaultRosterReady(1,1,2,0,1),
+            "队友先退且已发修理信号，本端仍可完成宝库");
+        check(Expedition.VaultRosterReady(1,1,2,0,0) && Expedition.VaultRosterReady(1,1,2,2,2),"本轮已确认，跨服列表消失允许收尾");
+        check(!Expedition.VaultRosterReady(1,0,0,0,1) && !Expedition.VaultRosterReady(1,1,2,3,2) &&
+            !Expedition.VaultRosterReady(1,1,2,0,4) && !Expedition.VaultRosterReady(3,1,2,0,1),"无本轮记录、换搭档、多人或换号均拦截");
+        long since=0;
+        bool Ready(long t,bool empty=true,bool paired=false,bool shared=true,bool personal=true)
+            =>Expedition.VaultReadyToLeave(personal,shared,paired,empty,t,ref since);
+        check(!Ready(100) && !Ready(9900) && !Ready(10000,false) && !Ready(11000) && Ready(21000),
+            "错过双件列表需连续空十秒，期间有战利品则重新计时");
+        check(!Ready(22000,shared:false) && !Ready(33000,personal:false) && !Ready(34000,paired:true) &&
+              Ready(36500,paired:true),"两个箱都开，正常结算空列表两秒半才能退本");
+        check(repair.NeedLocalRepair && !repair.CanLeaderQueue,"退本后仍应修理并阻止抢排");
         check(Expedition.Locate(new(-596.6f,773))?.Id==Room.Start,"入口");
         check(Expedition.Locate(new(0,0))==null,"拒绝未知位置");
         check(Expedition.Locate(new(-515,880))?.Id==Room.Vault,"宝库");

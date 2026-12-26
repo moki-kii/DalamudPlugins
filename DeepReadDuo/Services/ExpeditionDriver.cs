@@ -27,14 +27,14 @@ internal unsafe sealed class ExpeditionDriver(IGameGui gui,ISigScanner scanner,I
     private long next,entered,lastVote,vaultDoneAt,nextLeave,leftAt,nextQueue,nextConfirm;
     private bool personal,shared,clicked,wasHere,matchBlocked;
     private uint sharedId;
-    private ulong partner;
+    private ulong partner, dutyLocal, dutyPartner;
     public bool PartyChanged {get;private set;}
     public string Status {get;private set;}="";
     public void Reset()
     {
         current=Room.Unknown; next=entered=lastVote=vaultDoneAt=nextLeave=leftAt=nextQueue=nextConfirm=0;
         personal=shared=clicked=wasHere=matchBlocked=false;
-        PartyChanged=false; partner=sharedId=0; done.Clear(); rewards.Reset(); Repair.Stop(); RepairSync.ResetAll(); Status="";
+        PartyChanged=false; partner=dutyLocal=dutyPartner=sharedId=0; done.Clear(); rewards.Reset(); Repair.Stop(); RepairSync.ResetAll(); Status="";
     }
     public void OnPartyChat(string senderName,string messageText)
     {
@@ -47,7 +47,7 @@ internal unsafe sealed class ExpeditionDriver(IGameGui gui,ISigScanner scanner,I
         current=Room.Unknown; next=entered=lastVote=vaultDoneAt=nextLeave=0;
         personal=shared=clicked=wasHere=matchBlocked=false;
         sharedId=0; done.Clear(); rewards.Reset();
-        leftAt=now; nextQueue=now+2500;
+        dutyLocal=dutyPartner=0; leftAt=now; nextQueue=now+2500;
     }
 
     private static IGameObject? Find(uint oid,Planar spot,Kind kind)
@@ -140,13 +140,16 @@ internal unsafe sealed class ExpeditionDriver(IGameGui gui,ISigScanner scanner,I
             partnerCid=vaultOther;
         if(partnerCid!=0 && partner!=0 && partner!=partnerCid) PartyChanged=true;
         if(PartyChanged) {Status="搭档已变更，需重启全自动"; return null;}
+        if (localContentId!=0 && partnerCid!=0 && partnerCid!=localContentId && dutyLocal==0)
+        { dutyLocal=localContentId; dutyPartner=partnerCid; }
         if(combat) { Status="战斗中"; return null; }
 
         Planar pos;
         if(inVault)
         {
-            if(manual || localObj==null || localObj.IsDead || !localObj.IsTargetable || localPos==null ||
-                s.Players.FirstOrDefault(p=>p.IsLocal) is { IsCasting:true } || partnerCid==0)
+            if(!Expedition.VaultRosterReady(localContentId,dutyLocal,dutyPartner,partnerCid,partyList?.Length ?? 0))
+            { Status="宝库等待本轮身份确认"; return null; }
+            if(manual || localObj==null || localObj.IsDead || !localObj.IsTargetable || localPos==null || localObj.IsCasting)
             { Status="等待本机可操作"; return null; }
             pos=localPos.Value;
         }
@@ -193,6 +196,12 @@ internal unsafe sealed class ExpeditionDriver(IGameGui gui,ISigScanner scanner,I
             sharedId=big.EntityId;
             trace.Change("vault-big",new("chest",$"big-found/{big.BaseId:X}",big.BaseId,Value:big.EntityId),now);
         }
+        if(inVault)
+        {
+            rewards.Update(sharedId,cfg,now);
+            if(!shared && (Open(big) || rewards.Paired))
+            { shared=true; trace.Add(new("chest","opened",big?.BaseId??Expedition.Shared)); }
+        }
         if(room.Chest!=0 && !personal)
         {
             var box=Find(room.Chest,room.Box,Kind.Treasure);
@@ -218,13 +227,10 @@ internal unsafe sealed class ExpeditionDriver(IGameGui gui,ISigScanner scanner,I
                     trace.Add(new("repair","send-1",Value:minPct ?? -1));
                 }
             }
-            rewards.Update(sharedId,cfg,now);
-            if(!shared && (Open(big) || rewards.Paired)) { shared=true; trace.Add(new("chest","opened",big?.BaseId??Expedition.Shared)); }
             if(big!=null && !shared) return WalkOrUse(big,new(big.Position.X,big.Position.Z),"开启共享宝箱");
-            if(cfg.AutoRequeue && personal && shared && rewards.Completed && !VaultRewards.HasAnyLoot())
+            bool empty=VaultRewards.ConfirmedEmpty();
+            if(cfg.AutoRequeue && Expedition.VaultReadyToLeave(personal,shared,rewards.Completed,empty,now,ref vaultDoneAt))
             {
-                if(vaultDoneAt==0) vaultDoneAt=now;
-                if(now-vaultDoneAt<2500) { Status="奖励已全部领完，准备自动退本"; return null; }
                 if(!EventFramework.CanLeaveCurrentContent()) { Status="等待允许退本"; return null; }
                 if(now>=nextLeave)
                 {
@@ -235,8 +241,9 @@ internal unsafe sealed class ExpeditionDriver(IGameGui gui,ISigScanner scanner,I
                 Status="奖励已领完，自动退本中";
                 return null;
             }
-            vaultDoneAt=0;
-            Status=rewards.Status.Length>0 ? rewards.Status : "等待共享宝箱";
+            Status=!cfg.AutoRequeue ? "自动循环已关" :
+                shared && empty ? (rewards.Completed ? "奖励已领完，准备退本" : "已开箱，复核战利品清空后退本") :
+                rewards.Status.Length>0 ? rewards.Status : "等待共享宝箱";
             return null;
         }
         if(Vote(now,pos.DistanceTo(room.Gate))) return null;

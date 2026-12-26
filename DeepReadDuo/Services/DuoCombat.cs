@@ -59,7 +59,7 @@ internal unsafe class DuoCombat(RotationHost host,RunDiagnostics trace,Func<Time
         if (context!=key)
         {
             if(host.Adapter.Attached) host.Adapter.Reset();
-            context=key; idle=0; readySince=now; heal=dart=shield=shot=0;
+            context=key; idle=0; readySince=now; heal=dart=shot=0;
         }
         if (fighting) readySince=0;
         else if (readySince==0) readySince=now;
@@ -131,8 +131,34 @@ internal unsafe class DuoCombat(RotationHost host,RunDiagnostics trace,Func<Time
             if (!patient.IsLocal && DuoBattle.Hp(me)<=.65 && Use(DuoBattle.Cure,player,"自疗"))
             { heal=now+1500; return; }
         }
-        if (fighting && Has(DuoBattle.Rampart) && now>=shield && DuoBattle.Shield(t,me) &&
-            Use(DuoBattle.Rampart,player,"铁壁")) { shield=now+5000; return; }
+        if (fighting && now>=shield)
+        {
+            bool dutyRampart=Has(DuoBattle.Rampart);
+            bool stagger=s.Party.LocalSlot==DuoSlot.Two &&
+                (me.Job==ally.Job || (me.Job is 23 or 31 or 38 && ally.Job is 23 or 31 or 38));
+            var hit=DuoDefense.Detect(t,me,ally,movement.Scene,dutyRampart,stagger);
+            if (hit!=Incoming.None)
+            {
+                bool near=boss.IsTargetable && me.Position.DistanceTo(t.Position)<=boss.HitboxRadius+4.5f;
+                shield=now+300;
+                foreach (var action in DuoDefense.Options(hit,me,ally,dutyRampart,near))
+                {
+                    uint debuff=DuoDefense.Debuff(action.Id);
+                    if (debuff!=0 && boss.StatusList.Any(st=>st.StatusId==debuff && st.RemainingTime>4)) continue;
+                    IGameObject? recipient=action.Target switch
+                    {
+                        DefenseTarget.Self=>player,
+                        DefenseTarget.Partner=>Plugin.ObjectTable.SearchById(ally.GameObjectId),
+                        _=>boss
+                    };
+                    if (recipient==null || !Use(action.Id,recipient,action.Label)) continue;
+                    shield=now+9000;
+                    trace.Add(new("defense",hit.ToString(),action.Id,"L",action.Target.ToString()));
+                    return;
+                }
+            }
+        }
+        if (movement.Decision.HoldOffense) { Status="放圈避险，暂停输出"; return; }
         if (!boss.IsTargetable || !t.IsTargetable) { Status="首领不可选，保留治疗"; return; }
         if (Plugin.TargetManager.Target?.GameObjectId!=boss.GameObjectId)
         { Plugin.TargetManager.Target=boss; Status="选中首领"; return; }

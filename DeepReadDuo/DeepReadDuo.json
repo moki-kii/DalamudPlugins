@@ -2,7 +2,7 @@
   "Author": "moki-kii",
   "Name": "双人深读",
   "InternalName": "DeepReadDuo",
-  "AssemblyVersion": "1.0.1.0",
+  "AssemblyVersion": "1.0.2.0",
   "DalamudApiLevel": 15,
   "ApplicableVersion": "any",
   "Punchline": "商客奇谭双人深读，自动走位、战斗、开箱、投点与修理。",

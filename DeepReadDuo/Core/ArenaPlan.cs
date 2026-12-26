@@ -11,6 +11,7 @@ public sealed record SceneEvent(uint Kind,uint Id,ulong Source,Planar Pos);
 public sealed record ArenaFrame(IReadOnlyList<SceneActor> Actors,IReadOnlyList<SceneEvent> Events);
 public sealed record ArenaDecision(string Code,string Text,Planar? Goal = null)
 {
+    public bool HoldOffense { get; init; }
     public static readonly ArenaDecision Idle = new("", "等待机制");
 }
 
@@ -27,6 +28,7 @@ public sealed partial class ArenaPlan
     private int side;
     private long generation, time, last;
     private bool edgeFire;
+    private Planar? swordCorner;
     private ulong actor, localId, partnerId;
     private DuoSlot slot;
     private readonly Dictionary<uint,long> seen = new();
@@ -58,7 +60,7 @@ public sealed partial class ArenaPlan
         seen.Clear(); bubbles.Clear(); cracks.Clear(); song.Clear(); flight.Clear();
         last = opened = markerAt = tideEnd = shackleAt = lastSong = flightAt = 0;
         opener = tideFirst = flightCast = 0; flightPending = false;
-        phase = hits = slash = 0; edgeFire=false;
+        phase = hits = slash = 0; edgeFire=false; swordCorner=null;
         clones.Clear(); halves.Clear(); previousArrow=0; clonesAt=slashAt=0; curseGoal=null;
         fableCut=null; fableCutAt=0;
         tide = lastGoal = null;

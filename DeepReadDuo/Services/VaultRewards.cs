@@ -21,13 +21,13 @@ internal unsafe sealed class VaultRewards(ISigScanner scanner,RunDiagnostics tra
     {
         chest=first=second=0; paired=failed=Completed=false; sent.Clear(); next=0; Status="";
     }
-    public static bool HasAnyLoot()
+    public static bool ConfirmedEmpty()
     {
         var loot=Loot.Instance();
         if(loot==null) return false;
         foreach(ref readonly var item in loot->Items)
-            if(item.ItemId!=0) return true;
-        return false;
+            if(item.ItemId!=0) return false;
+        return true;
     }
     public void Update(uint id,DuoConfig cfg,long now)
     {

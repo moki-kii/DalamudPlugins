@@ -28,10 +28,6 @@ public static class DuoBattle
         return Hp(low)<=.65?low:null;
     }
 
-    public static bool Shield(ObservedTarget t,ObservedPlayer me) =>
-        Hp(me)<=.78 || t.IsCasting && (t.CastActionId is (uint)Encounters.Sea.AID.PiercingPlunge or (uint)Encounters.Sword.AID.SteelsbreathRelease or (uint)Encounters.Pari.AID.HeatBurst or (uint)Encounters.Pari.AID.ParisCurse or (uint)Encounters.Pari.AID.SpurningFlames or (uint)Encounters.Pari.AID.ScouringScorn or (uint)Encounters.Sword.AID.SteelsbreathReleaseArena ||
-        (t.CastTargetGameObjectId==me.GameObjectId && t.CastActionId is (uint)Encounters.Pari.AID.FireOfVictory or (uint)Encounters.Sword.AID.StingOfTheScorpion or (uint)Encounters.Sea.AID._Spell_Hydrocannon));
-
     public static bool Allowed(uint id,CoreCandidateTarget kind,ulong target,ulong boss,ulong self) =>
         id!=0 && id is not (Cure or Rampart or Dart or Shot) && target!=0 &&
         (kind==CoreCandidateTarget.CurrentBoss && target==boss || kind==CoreCandidateTarget.LocalPlayer && target==self);

@@ -19,6 +19,27 @@ public sealed partial class ArenaPlan
             46655 => o.Remaining>firstCone+.6f || o.Along(p)<Math.Abs(o.Side(p))-.8f,
             _=>true
         });
+        // Silent Eight snapshots the two circle origins AFTER the boss cast ends.
+        // Keep the corner until the helpers appear. Never resume approach in the cast gap.
+        if (Has(46671,46679,46680) && (swordCorner.HasValue || Recent(46677,14000)))
+        {
+            swordCorner=null;
+            return Escape("B6","离开落圈，躲八向线与半场",Gaps) with { HoldOffense=true };
+        }
+        if (Has(46677) || swordCorner.HasValue && Recent(46677,6000))
+        {
+            // Each slot owns two corners on its side. Prefer the opposite diagonal.
+            if (swordCorner is not {} locked || !Gaps(locked) || !Safe(locked))
+            {
+                var primary=At(18*side,-18*side);
+                var alternate=At(18*side,18*side);
+                swordCorner=Gaps(primary) && Safe(primary) ? primary :
+                    Gaps(alternate) && Safe(alternate) ? alternate : null;
+            }
+            return new ArenaDecision("B6",swordCorner.HasValue ? "固定角落放圈，等八向线出现" : "角落暂不可用，暂停输出",swordCorner)
+                { HoldOffense=true };
+        }
+        swordCorner=null;
         if (PairLine(163))
             return Find("B7","反向拉断锁链",p=>Gaps(p) && p.DistanceTo(other)>self.DistanceTo(other)+1,
                 self.DistanceTo(other)<.5f ? At(16*side,0) : Mix(other,self,1+25/self.DistanceTo(other)));
@@ -180,13 +201,6 @@ public sealed partial class ArenaPlan
                 return new("B6","躲最早一批圆，爆后换位");
             return Find("B6","靠向首批安全外缘，爆后换位",Clear1,w1Center);
         }
-        if (Has(46677) || Recent(46677,1200) && !Has(46671))
-        {
-            var p=At(18*side,-18*side);
-            return Gaps(p) && Safe(p) ? new("B6","对角放圈",p) : Point("B6","改走另一对角",At(18*side,18*side));
-        }
-        if (Has(46679,46680,46671) && Recent(46677,14000))
-            return Escape("B6","背面找八向线缝",Gaps);
         if (Has(46655,46654,48652)) return Escape("B2","等第一批扇形清空再进",Gaps);
         if (Has(46667,46747,46669,46671,46666,46670,46668))
         {

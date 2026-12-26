@@ -36,8 +36,8 @@ internal static class ArenaTests
             check(DuoBattle.Patient(me,ally)==null,"满血不奶");
             check(DuoBattle.Patient(me with {CurrentHp=65},ally)?.IsLocal==true,"自疗阈值");
             check(DuoBattle.Patient(me with {CurrentHp=35},ally with {CurrentHp=20})?.IsLocal==false,"优先救搭档");
-            check(DuoBattle.Shield(valid.Target! with {IsCasting=true,CastActionId=45837},me),"全屏预减伤");
-            check(!DuoBattle.Shield(valid.Target!,me),"平时不空放");
+            check(DuoDefense.Detect(valid.Target! with {IsCasting=true,CastActionId=45837},me,ally,null)==Incoming.Group,"全屏预减伤");
+            check(DuoDefense.Detect(valid.Target!,me,ally,null)==Incoming.None,"平时不空放");
             check(DuoBattle.Allowed(24,CoreCandidateTarget.CurrentBoss,33,33,11),"首领攻击");
             check(!DuoBattle.Allowed(24,CoreCandidateTarget.CurrentBoss,22,33,11),"拒绝错目标");
             check(!DuoBattle.Allowed(46939,CoreCandidateTarget.LocalPlayer,11,33,11),"深读技能独立检查");
@@ -196,7 +196,28 @@ internal static class ArenaTests
                 Cast(46676,13,-13,0,307) with {Remaining=6.6f},Cast(46676,13,0,0,308) with {Remaining=6.6f},Cast(46676,13,13,0,309) with {Remaining=6.6f}};
             var b6Move=Test("B6",Snap(x:-17.68f,z:-1.24f),b6ThreeWaves);
             check(b6Move.Goal is {} b6g && b6g.X>At(8).X,"B6 三穿一黄圈不滞留第二批圆内，主动移向第三批靠首批安全边缘");
-            Test("B6",Snap(),[Cast(46677)]);
+            var corner=Test("B6",Snap(),[Cast(46677)]);
+            check(corner.HoldOffense && corner.Goal==At(18*sign,-18*sign),"B6 固定对角并停输出");
+            var atCorner=Snap(x:18*sign,z:-18*sign);
+            for(int k=1;k<=7;k++)
+            {
+                var hold=Test("B6",atCorner with {CollectedAtMs=10000+500*k},[],reset:false);
+                check(hold.HoldOffense && hold.Goal==corner.Goal,"B6 读条结束后仍留角，不回攻击距离");
+            }
+            var crosses=new[]{Cast(46671,18,-18,0,51),Cast(46671,18,-18,MathF.PI/4,52),
+                Cast(46671,-18,18,0,53),Cast(46671,-18,18,MathF.PI/4,54)};
+            var dodge=Test("B6",atCorner with {CollectedAtMs=13600},crosses,reset:false);
+            check(dodge.HoldOffense && dodge.Goal is {} gap && crosses.All(o=>!o.Cross(gap,4.8f)),
+                "B6 八向线出现立刻离角，避开两组十字");
+            var combo=crosses.Append(Cast(46680,0,0,2.31f,55)).ToArray();
+            var overlap=Test("B6",Snap(x:13*sign,z:-6*sign) with {CollectedAtMs=14100},combo,require:false,reset:false);
+            var final=overlap.Goal ?? At(13*sign,-6*sign);
+            check(overlap.HoldOffense && combo[^1].Along(final)<-1 && crosses.All(o=>!o.Cross(final,4.8f)),
+                "B6 已安全可停留，否则必须走到半场与两组十字的共同安全点");
+            var freed=plan.Evaluate(Snap() with {CollectedAtMs=14200},new ArenaFrame([],[]),guard,_=>true);
+            check(!freed.HoldOffense && freed.Goal==null,"B6 结算后不再回角");
+            var alt=Test("B6",Snap(),[Cast(46677),Cast(46747,18*sign,-18*sign,0,52)]);
+            check(alt.Goal==At(18*sign,18*sign),"B6 原角被封只换同侧另一角");
             Test("B7",Snap(163),[]);
             var blocked=Test("B1",Snap(wire:358,status:4773,theirs:4773),[],require:false);
             check(blocked.Goal==null,"同面已红不接线");

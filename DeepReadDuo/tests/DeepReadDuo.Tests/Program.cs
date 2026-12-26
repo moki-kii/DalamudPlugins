@@ -1400,6 +1400,7 @@ P1ObservabilityTests.Run(Check);
 BossModPreferencePreflightTests.Run(Check);
 LiveGuidanceTests.Run(Check);
 ArenaTests.Run(Check);
+DefenseTests.Run(Check);
 ExpeditionTests.Run(Check);
 RepairSyncTests.Run(Check);
 CharacterProfileTests.Run(Check);

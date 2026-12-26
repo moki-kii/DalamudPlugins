@@ -23,6 +23,21 @@ public static class Expedition
     ];
     public static RoomInfo? Locate(Planar p)=>Rooms.FirstOrDefault(r=>r.Contains(p));
 
+    // Only the final room can finish with the original duo's other member already gone.
+    public static bool VaultRosterReady(ulong local, ulong boundLocal, ulong boundPartner, ulong visiblePartner, int count)
+        => local!=0 && count<=2 && (boundLocal==0 || boundLocal==local) &&
+           (visiblePartner!=0 ? visiblePartner!=local && (boundPartner==0 || visiblePartner==boundPartner)
+                              : boundLocal==local && boundPartner!=0 && boundPartner!=local);
+
+    // Empty means the game supplied a readable loot list containing no pending items.
+    // The second player can miss the short two-item window while opening their personal chest.
+    public static bool VaultReadyToLeave(bool personal, bool shared, bool pairedAndCleared, bool empty, long now, ref long emptySince)
+    {
+        if (!personal || !shared || !empty) { emptySince=0; return false; }
+        if (emptySince==0) emptySince=now;
+        return now-emptySince >= (pairedAndCleared ? 2500 : 10000);
+    }
+
     public static int Vote(IEnumerable<string> labels,HashSet<Room> done)
     {
         var options=labels.ToArray();
