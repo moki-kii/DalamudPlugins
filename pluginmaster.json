@@ -346,7 +346,7 @@
     "Author": "moki-kii",
     "Name": "双人深读",
     "InternalName": "DeepReadDuo",
-    "AssemblyVersion": "1.0.0.0",
+    "AssemblyVersion": "1.0.1.0",
     "DalamudApiLevel": 15,
     "ApplicableVersion": "any",
     "Punchline": "商客奇谭双人深读，自动走位、战斗、开箱、投点与修理。",
@@ -357,9 +357,9 @@
       "双人"
     ],
     "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/DeepReadDuo",
-    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v51981069184.1/DeepReadDuo-1.0.0.0.zip",
-    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v51981069184.1/DeepReadDuo-1.0.0.0.zip",
-    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v51981069184.1/DeepReadDuo-1.0.0.0.zip",
-    "LastUpdate": "1798305380"
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v51982291435.1/DeepReadDuo-1.0.1.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v51982291435.1/DeepReadDuo-1.0.1.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v51982291435.1/DeepReadDuo-1.0.1.0.zip",
+    "LastUpdate": "1798305977"
   }
 ]
