@@ -9,6 +9,7 @@ public class DuoConfig
     public RewardChoice FirstReward { get; set; }
     public RewardChoice SecondReward { get; set; }
     public bool AutoRequeue { get; set; } = true;
+    public bool ExclusiveEncounter { get; set; } = true;
     public bool ExclusiveSkills { get; set; } = true;
     public bool PauseExternalAutomation { get; set; } = true;
     public bool AutoRepair { get; set; } = true;

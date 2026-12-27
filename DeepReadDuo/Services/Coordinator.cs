@@ -341,6 +341,9 @@ public sealed class Coordinator : IDisposable
             Movement.Record(_captureId!=null && Movement.All && inDuty);
             var travelGoal=Movement.All && Combat.Pull ? Travel.Step(snap,fighting,Movement.Manual,_plugin.Configuration,_partyList,localContentId) : null;
             if(Travel.PartyChanged) { Stop("搭档已变更"); _plugin.Notice("搭档已变更，全自动已停止"); return; }
+            var cfg=_plugin.Configuration;
+            Movement.SyncControl(snap,inDuty && !DuoCombat.Loading && cfg.PauseExternalAutomation &&
+                cfg.ExclusiveEncounter && !Travel.Repair.Active,fighting,Combat.Pull,travelGoal!=null,boss);
             Movement.ShowMap=_plugin.Configuration.DrawLocalArena;
             Movement.Tick(snap,Guard,!DuoCombat.Loading && (fighting || Movement.All && Combat.CanApproach(snap)),boss?.HitboxRadius,local?.ClassJob.RowId ?? 0,travelGoal);
             if(trace.Enabled)

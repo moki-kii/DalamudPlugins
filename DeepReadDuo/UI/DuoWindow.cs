@@ -92,6 +92,7 @@ public sealed class DuoWindow
             ImGui.TextColored(Warn, "当前进度：" + (c.Travel.Status.Length > 0 ? c.Travel.Status : "准备中"));
         if (c.Movement.Enabled)
         {
+            if (c.Movement.ControlStatus is {Length:>0} control) ImGui.TextWrapped(control);
             var fight = c.Movement.All ? $"  |  {c.Combat.Status}" : "";
             ImGui.TextColored(Dim, $"走位状态：{c.Movement.Status}{fight}");
         }
@@ -210,6 +211,15 @@ public sealed class DuoWindow
             ImGui.SetTooltip("本内暂停 BossMod 和 vnavmesh，修理期间只暂停移动。关闭独占或独占失败时会尝试关闭外置 RSR，需手动恢复。");
         if (cfg.PauseExternalAutomation)
         {
+            bool encounter=cfg.ExclusiveEncounter;
+            if (ImGui.Checkbox("开怪准备和首领战独占步行与目标",ref encounter))
+            {
+                cfg.ExclusiveEncounter=encounter;
+                _plugin.SaveConfig();
+                _plugin.SyncExternal();
+            }
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("手动走位和切换目标也会受限。转场保留手动控制，输入 /duodr stop 解除。");
             bool exclusive=cfg.ExclusiveSkills;
             if (ImGui.Checkbox("独占出招（同时拦截手动战斗技能）",ref exclusive))
             {
@@ -217,6 +227,9 @@ public sealed class DuoWindow
                 _plugin.SaveConfig();
                 _plugin.SyncExternal();
             }
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("同时向运行中的 AEAssist4 请求短时禁读条。停止续发后最多 0.6 秒到期，不修改 AE 的开关。");
+            if (_plugin.External.Ae.Status.Length>0) ImGui.TextWrapped(_plugin.External.Ae.Status);
             if (_plugin.Exclusive.Status.Length>0) ImGui.TextWrapped(_plugin.Exclusive.Status);
         }
         if (_plugin.External.Status.Length>0) ImGui.TextWrapped(_plugin.External.Status);

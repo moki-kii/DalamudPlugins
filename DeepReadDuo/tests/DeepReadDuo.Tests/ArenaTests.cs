@@ -35,6 +35,25 @@ internal static class ArenaTests
                     DaryaCastObservation.Ok(2,0));
             }
             var valid=Snap();
+            var control=new EncounterControl();
+            bool Lock(bool fighting=false,bool pull=true,bool travel=false,bool enabled=true)
+                => control.Sync(valid,10000,enabled,fighting,pull,travel,123);
+            check(new DuoConfig().ExclusiveEncounter && Lock(),"全自动就绪时独占");
+            check(control.Allows(123,10000) && control.Allows(0,10000) && !control.Allows(124,10000),"允许首领和清除目标，拒绝切换他人");
+            float x=1,y=-1,turn=1;
+            check(control.FilterWalk(10001,ref x,ref y,ref turn) && x==0 && y==0 && turn==0,"站定也屏蔽外部步行");
+            check(!Lock(travel:true) && control.Allows(124,10000),"转场立即恢复目标");
+            x=1;
+            check(!control.FilterWalk(10000,ref x,ref y,ref turn) && x==1,"转场保留手动步行");
+            check(!Lock(pull:false) && Lock(fighting:true,pull:false),"进战辅助不开怪，战斗中接管");
+            check(!Lock(enabled:false) && !control.Active(10000),"关闭开关立即释放");
+            check(Lock() && !control.Active(10350) && control.Allows(124,10350),"帧超时恢复");
+            check(!control.Sync(valid,10201,true,true,true,false,123),"过期快照不接管");
+            check(!control.Sync(valid,10000,true,true,true,false,0),"首领消失不接管");
+            check(Lock() && control.Sync(valid with {Players=[valid.Players[0] with {IsCasting=true},valid.Players[1]]},
+                10001,true,false,true,false,123),"开怪读条期间维持独占");
+            control.Release();
+            check(!control.Active(10001),"停止立即释放");
             var me=valid.Players[0]; var ally=valid.Players[1];
             check(DuoBattle.Ready(valid,10000,true),"双人开怪");
             check(!DuoBattle.Ready(valid with {Players=[me,ally with {IsCasting=true}]},10000,true),"搭档读条期间不抢开怪");

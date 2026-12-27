@@ -13,7 +13,7 @@ namespace DeepReadDuo;
 public sealed class Plugin : IDalamudPlugin
 {
     public const string CommandName = "/duodr";
-    public const string VersionLabel = "1.0.3";
+    public const string VersionLabel = "1.0.4";
     public string Name => "DeepReadDuo";
 
     internal static ICondition Conditions { get; private set; } = null!;
@@ -113,7 +113,7 @@ public sealed class Plugin : IDalamudPlugin
         var id=CurrentId;
         // A territory transition can temporarily hide the player. Do not run actions or change
         // the profile while that happens. A logout or different positive ID always closes the old session.
-        if (DuoCombat.Loading) Exclusive.Release();
+        if (DuoCombat.Loading) { External.Ae.Sync(false,0); Exclusive.Release(); Coordinator.Movement.ReleaseControl(); }
         if(id==0 && client.IsLoggedIn && DuoCombat.Loading) return;
         profiles.Switch(id,() => {
             Coordinator.StopRepairTest();
@@ -134,9 +134,12 @@ public sealed class Plugin : IDalamudPlugin
         var duty=game!=null && game->CurrentContentFinderConditionId==BossCatalog.AdvancedGroupId;
         var scope=PauseScope.For(Ready && Configuration.PauseExternalAutomation,duty,
             Coordinator.Movement.Enabled,Coordinator.Movement.All,Coordinator.Travel.Repair.Active);
-        Exclusive.Sync(scope.Combat && Configuration.ExclusiveSkills && !DuoCombat.Loading &&
+        if (!scope.Combat || !Configuration.ExclusiveEncounter) Coordinator.Movement.ReleaseControl();
+        var requestSkills=scope.Combat && Configuration.ExclusiveSkills && !DuoCombat.Loading &&
             ObjectTable.LocalPlayer is { IsDead:false } && (Coordinator.Combat.Pull ||
-            Conditions[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat]));
+            Conditions[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat]);
+        Exclusive.Sync(requestSkills);
+        External.Ae.Sync(requestSkills,Environment.TickCount64);
         External.Sync(scope,!Configuration.ExclusiveSkills || Exclusive.Failed);
     }
 

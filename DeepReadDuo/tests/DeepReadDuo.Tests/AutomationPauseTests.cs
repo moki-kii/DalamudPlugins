@@ -4,6 +4,46 @@ internal static class AutomationPauseTests
 {
     public static void Run(Action<bool,string> check)
     {
+        bool? active=null;
+        int queries=0,requests=0;
+        float duration=0;
+        bool available=true;
+        var ae=new AeAssistPause(()=>{ queries++; return active; },seconds=>
+        {
+            if (!available) return false;
+            requests++; duration=seconds; return true;
+        });
+        ae.Sync(false,0);
+        check(queries==0,"未接管不访问 AE");
+        ae.Sync(true,1);
+        check(requests==0 && ae.Status=="","未安装 AE 不请求");
+        active=false;
+        ae.Sync(true,251);
+        check(requests==0 && ae.Status.Contains("未运行"),"不改变关闭的 AE");
+        active=true;
+        ae.Sync(true,501);
+        ae.Sync(true,750);
+        check(requests==1 && duration==0.6f && queries==3,"AE 短时请求及节流");
+        ae.Sync(true,751);
+        check(requests==2,"AE 续发禁读条");
+        ae.Sync(false,752);
+        check(requests==2 && ae.Status=="","解除时只停续发");
+        available=false;
+        ae.Sync(true,753);
+        check(requests==2 && ae.Status.Contains("不可用"),"缺少写接口不报告成功");
+        available=true;
+        ae.Sync(true,1003);
+        check(requests==3 && ae.Status.Contains("已请求"),"AE 热加载后恢复");
+        active=false;
+        ae.Sync(true,1253);
+        check(requests==3,"AE 关闭后停止续发");
+        int attempts=0;
+        var flaky=new AeAssistPause(()=>true,_=>{ if (++attempts==1) throw new Exception(); return true; });
+        flaky.Sync(true,10);
+        flaky.Sync(true,500);
+        check(attempts==1 && flaky.Status.Contains("失败"),"AE 异常隔离并退避");
+        flaky.Sync(true,1010);
+        check(attempts==2 && flaky.Status.Contains("已请求"),"AE 接口失败后重试");
         var gate=new ActionExclusivity();
         var permit=new SkillPermit(21,42,123);
         check(new DuoConfig().ExclusiveSkills && gate.Allows(1,21,123,default,false),"默认选中，未接管时手动放行");

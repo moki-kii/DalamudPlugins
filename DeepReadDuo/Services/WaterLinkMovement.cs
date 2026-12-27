@@ -8,7 +8,7 @@ using DeepReadDuo.Core;
 
 namespace DeepReadDuo.Services;
 
-// 每个框架帧重新授权。只补空白走路输入，不修改自动跑、视角、角色坐标或其他插件的配置。
+// 每个框架帧重新授权。独占时先清空普通步行，否则只补空白走路输入，不修改自动跑、视角、角色坐标或其他插件的配置。
 internal sealed unsafe class WaterLinkMovement(IGameInteropProvider interop, IGameConfig config, ISigScanner scanner) : IDisposable
 {
     private delegate void Walk(void* self, float* left, float* forward, float* turn, byte* strafe, byte* unknown, byte additive);
@@ -48,6 +48,26 @@ internal sealed unsafe class WaterLinkMovement(IGameInteropProvider interop, IGa
     private sealed record Command(Vector2 Input, long Until);
     private volatile Command? command;
     private long manualUntil;
+    private readonly EncounterControl encounter=new();
+    private EncounterTargets? targets;
+    private long rejectedWalk;
+    public string ControlStatus=>encounter.Active(Environment.TickCount64)
+        ? $"步行独占 · 拦截输入 {Interlocked.Read(ref rejectedWalk)} 次 · {targets?.Status} · /duodr stop 解除" : "";
+    public void ReleaseControl()=>encounter.Release();
+
+    public void SyncControl(ObservationSnapshot snap,bool enabled,bool fighting,bool pull,bool travel,
+        Dalamud.Game.ClientState.Objects.Types.IBattleNpc? boss)
+    {
+        if (!encounter.Sync(snap,Environment.TickCount64,enabled && Enabled && All,fighting,pull,travel,boss?.Address??0))
+            return;
+        Interlocked.Exchange(ref manualUntil,0);
+        (targets??=new(interop,encounter)).Start();
+        // Clear a stale soft selection. Reassert the bound boss even while casting or animation locked.
+        if (Plugin.TargetManager.SoftTarget is {} soft && soft.GameObjectId!=boss!.GameObjectId)
+            Plugin.TargetManager.SoftTarget=null;
+        if (boss!.IsTargetable && Plugin.TargetManager.Target?.GameObjectId!=boss.GameObjectId)
+            Plugin.TargetManager.Target=boss;
+    }
     public bool Manual=>Environment.TickCount64<Interlocked.Read(ref manualUntil);
     public bool IsWalking=>command!=null || Environment.TickCount64<Interlocked.Read(ref manualUntil) ||
         Decision.Goal!=null && Status!="到位";
@@ -88,8 +108,12 @@ internal sealed unsafe class WaterLinkMovement(IGameInteropProvider interop, IGa
     {
         hook!.Original(self, left, forward, turn, strafe, unknown, additive);
         var cmd = command;
-        if (cmd == null || additive != 0 || left == null || forward == null || turn == null) return;
+        if (left == null || forward == null || turn == null) return;
         var now = Environment.TickCount64;
+        bool input=*left!=0 || *forward!=0 || *turn!=0;
+        if (encounter.FilterWalk(now,ref *left,ref *forward,ref *turn) && input)
+            Interlocked.Increment(ref rejectedWalk);
+        if (cmd == null || additive != 0) return;
         if (*left != 0 || *forward != 0 || *turn != 0)
         {
             Interlocked.Exchange(ref manualUntil, now + 350);
@@ -153,6 +177,9 @@ internal sealed unsafe class WaterLinkMovement(IGameInteropProvider interop, IGa
 
     public void Stop()
     {
+        ReleaseControl();
+        targets?.Reset();
+        Interlocked.Exchange(ref rejectedWalk,0);
         command = null;
         CountInputs();
         Enabled = All = false; Overlay=null; Scene=null; Input=null;
@@ -168,7 +195,7 @@ internal sealed unsafe class WaterLinkMovement(IGameInteropProvider interop, IGa
         if (hook?.IsEnabled == true) hook.Disable();
     }
 
-    public void Dispose() { Stop(); reader.Dispose(); hook?.Dispose(); }
+    public void Dispose() { Stop(); targets?.Dispose(); reader.Dispose(); hook?.Dispose(); }
 
     public void Tick(ObservationSnapshot s, DisplacementGuard guard, bool inCombat,float? radius,uint job,Planar? travelGoal)
     {
