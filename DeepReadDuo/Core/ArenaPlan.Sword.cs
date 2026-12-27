@@ -37,7 +37,7 @@ public sealed partial class ArenaPlan
                     Gaps(alternate) && Safe(alternate) ? alternate : null;
             }
             return new ArenaDecision("B6",swordCorner.HasValue ? "固定角落放圈，等八向线出现" : "角落暂不可用，暂停输出",swordCorner)
-                { HoldOffense=true };
+                { HoldOffense=!swordCorner.HasValue, KeepPosition=true, CastWindow=0 };
         }
         swordCorner=null;
         if (PairLine(163))
@@ -116,8 +116,7 @@ public sealed partial class ArenaPlan
             if (opener==0 || (opener is 47562 or 47564)!=outside) return new("B3","剑数或首拍冲突");
             if (opener is 47564 or 47565)
                 return Find("B3","两剑集合",Legal,new(band.Pos.X,band.Pos.Z-(outside?10:4)),true);
-            return Find("B3","一剑分开",p=>Legal(p) && (p.X-band.Pos.X)*side>=3.5f,
-                new(band.Pos.X+(outside?10:5)*side,band.Pos.Z));
+            return SwordSpread(band.Pos,outside,Legal);
         }
         if (Has(46673,47762,46683))
         {
@@ -212,6 +211,32 @@ public sealed partial class ArenaPlan
         if (Has(46672,46674)) return new("B5","等剑墙来向");
         if (Has(46675)) return new("B6","等三批圆落点");
         return ArenaDecision.Idle;
+    }
+
+    // Both clients search the same boss-relative pairs. Rotate the split if a puddle
+    // covers one side, then allow asymmetric points without giving up the safe ring.
+    private ArenaDecision SwordSpread(Planar origin,bool outside,Func<Planar,bool> legal)
+    {
+        var points=new List<Planar>();
+        foreach (float radius in outside ? new[]{10f,12f,14f,16f} : new[]{5f,6.5f,3.5f})
+        for (int i=0;i<16;i++)
+        {
+            float angle=i*MathF.PI/16;
+            float dx=radius*MathF.Cos(angle), dz=radius*MathF.Sin(angle);
+            var a=new Planar(origin.X+dx,origin.Z+dz);
+            var b=new Planar(origin.X-dx,origin.Z-dz);
+            bool first=legal(a) && Safe(a), second=legal(b) && Safe(b);
+            if(first && second) return new("B3","一剑对侧分开",side>0?a:b);
+            if(first) points.Add(a);
+            if(second) points.Add(b);
+        }
+        for(int i=0;i<points.Count;i++)
+        for(int j=i+1;j<points.Count;j++)
+            if(points[i].DistanceTo(points[j])>=7)
+                return new("B3","绕开残圈分散",side>0?points[i]:points[j]);
+        if(points.Count>0)
+            return new("B3","先避内外圈，尽量远离搭档",points.MaxBy(p=>p.DistanceTo(other)));
+        return Find("B3","避开内外圈",legal,origin);
     }
 
     private ArenaDecision Bait(string code,Func<Planar,bool> ok,float radius,params uint[] ids)

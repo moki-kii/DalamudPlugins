@@ -12,6 +12,14 @@ public sealed record ArenaFrame(IReadOnlyList<SceneActor> Actors,IReadOnlyList<S
 public sealed record ArenaDecision(string Code,string Text,Planar? Goal = null)
 {
     public bool HoldOffense { get; init; }
+    public bool KeepPosition { get; init; }
+    public float CastWindow { get; init; }=float.PositiveInfinity;
+    public bool AllowsAction(uint id,float castSeconds) =>
+        castSeconds<=CastWindow && (!KeepPosition || id is not
+            (92 or 94 or 96 or 112 or 155 or 2262 or 7386 or 7419 or 7492 or 7493 or 7506 or 7515
+             or 11389 or 11401 or 16010 or 16461 or 16480 or 18325 or 24295 or 24401 or 24402
+             or 24403 or 25753 or 25762 or 25777 or 25835 or 34646 or 34684 or 36926 or 36934
+             or 36951 or 37008 or 44932));
     public static readonly ArenaDecision Idle = new("", "等待机制");
 }
 
@@ -61,7 +69,7 @@ public sealed partial class ArenaPlan
         last = opened = markerAt = tideEnd = shackleAt = lastSong = flightAt = 0;
         opener = tideFirst = flightCast = 0; flightPending = false;
         phase = hits = slash = 0; edgeFire=false; swordCorner=null;
-        clones.Clear(); halves.Clear(); previousArrow=0; clonesAt=slashAt=0; curseGoal=null;
+        clones.Clear(); carpetUntil=0; departed=false; halves.Clear(); previousArrow=0; clonesAt=slashAt=0; curseGoal=null;
         fableCut=null; fableCutAt=0;
         tide = lastGoal = null;
         lastCode = ""; marked = 0;
@@ -100,9 +108,9 @@ public sealed partial class ArenaPlan
                 if (c.Cast == 45812) cracks.Clear();
                 if (c.Cast == 45771) song.Clear();
                 if (c.Cast is 45461 or 45462) { hits=slash=0; halves.Clear(); previousArrow=0; }
-                if (c.Cast==47024) clones.Clear();
+                if (c.Cast==47024) { clones.Clear(); clonesAt=carpetUntil=0; departed=false; }
                 if (c.Cast is 45426 or 45427 or 47025 or 47026)
-                { flight.Clear(); flightCast = c.Cast; flightAt = time; flightPending = false; flight.Add(c.Pos); }
+                { departed=false; flight.Clear(); flightCast = c.Cast; flightAt = time; flightPending = false; flight.Add(c.Pos); }
             }
             seen[c.Cast] = time;
         }

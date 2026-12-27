@@ -7,7 +7,24 @@ public sealed partial class ArenaPlan
     private int slash;
     private long slashAt;
     private readonly List<(SceneActor Caster, Planar End)> clones = new();
-    private long clonesAt;
+    private long clonesAt,carpetUntil;
+    private bool departed;
+
+    private ArenaDecision TimeFlight(ArenaDecision move,float remaining)
+    {
+        move=move with { KeepPosition=true,CastWindow=0 };
+        if (departed || move.Goal is not {} goal || !float.IsFinite(remaining) ||
+            remaining<=0 || self.DistanceTo(goal)<.55f || !Safe(self)) return move;
+        // Normal walking speed only. Allow for turning, route corrections and a late frame.
+        float reserve=1.6f+self.DistanceTo(goal)*1.25f/5.5f;
+        if (remaining<=reserve)
+        {
+            departed=true;
+            return move;
+        }
+        return new(move.Code,"飞毯读条中，留在原位输出")
+            { KeepPosition=true,CastWindow=Math.Max(0,remaining-reserve-.65f) };
+    }
     private Planar? curseGoal;
     private SceneActor? fableCut;
     private long fableCutAt;
@@ -108,9 +125,13 @@ public sealed partial class ArenaPlan
             if (flight.Count<2) return new("C1","等待真实路线下一段");
             var a=flight[0]; var b=flight[1];
             bool left=flightCast is 45427 or 47026;
-            if (flight.Count==2)
-                return Find("C1","沿真路线避半场并靠向落点",p=>FlightClear(a,b,p,left),b);
-            return Escape("C1","沿真路线避半场",p=>FlightClear(a,b,p,left));
+            var move=flight.Count==2
+                ? Find("C1","沿真路线避半场并靠向落点",p=>FlightClear(a,b,p,left),b)
+                : Escape("C1","沿真路线避半场",p=>FlightClear(a,b,p,left));
+            if (flightCast is 47025 or 47026 && !Has(45432,45433) &&
+                casts.FirstOrDefault(o=>o.Cast==flightCast) is {} longCast)
+                return TimeFlight(move,longCast.Remaining);
+            return move;
         }
         var doubles=casts.Where(o=>o.Cast is 46946 or 46947).ToArray();
         if (doubles.Length>0)
@@ -122,22 +143,36 @@ public sealed partial class ArenaPlan
                 if (link.Length==1 && !clones.Any(x=>x.Caster.Id==c.Id)) clones.Add((c,link[0].End!.Pos));
             }
         }
-        if (Has(47024,45043,46946,46947) || clones.Count==2 && time-clonesAt<4500)
+        // The 3.7s return casts outlive the old 4.5s timer measured from clone cast end.
+        // Keep the return side until BOTH helpers finish, including brief actor read gaps.
+        var returning=casts.Where(o=>o.Cast is 47020 or 47021).ToArray();
+        foreach (var o in returning)
+            carpetUntil=Math.Max(carpetUntil,time+350+(long)(1000*Math.Clamp(float.IsFinite(o.Remaining)?o.Remaining:0,0,4)));
+        if (Has(47024,45043,46946,46947,46950,46951) || returning.Length>0 ||
+            time<carpetUntil || clones.Count==2 && time-clonesAt<4500)
         {
             if (clones.Count!=2) return new("C5","等待两条分身路线");
+            if (Has(45043) && time<carpetUntil)
+            {
+                Planar? hold=lastCode=="C5" && lastGoal is {} prior && Clear(prior) && Safe(prior) ? prior : null;
+                return new ArenaDecision("C5","十字结算后换侧",hold) { KeepPosition=true,CastWindow=0 };
+            }
             bool Legal(Planar p)
             {
                 if (!Clear(p)) return false;
                 foreach(var (c,end) in clones)
                 {
                     var now=scene.Actors.FirstOrDefault(o=>o.Id==c.Id);
-                    if (now==null) return false;
-                    var back=now.Pos.DistanceTo(end)<now.Pos.DistanceTo(c.Pos);
+                    var back=time<carpetUntil || now!=null && now.Pos.DistanceTo(end)<now.Pos.DistanceTo(c.Pos);
+                    if (!back && now==null) return false;
                     if (!FlightClear(back?end:c.Pos,back?c.Pos:end,p,c.Cast==46947)) return false;
                 }
                 return true;
             }
-            return Find("C5","同扇区避双分身与十字",Legal,center,true);
+            var move=Find("C5","同扇区避双分身与十字",Legal,center,true);
+            if (doubles.Length==2 && !Has(46950,46951,47020,47021) && time>=carpetUntil)
+                return TimeFlight(move,casts.Where(o=>o.Cast is 46946 or 46947 or 45043).Min(o=>o.Remaining));
+            return move with { KeepPosition=true,CastWindow=0 };
         }
         bool solo=Status(me,(uint)Encounters.Pari.SID.CurseOfSolitude) && Status(partner,(uint)Encounters.Pari.SID.CurseOfSolitude);
         bool stack=Status(me,(uint)Encounters.Pari.SID.CurseOfCompanionship) ^ Status(partner,(uint)Encounters.Pari.SID.CurseOfCompanionship);

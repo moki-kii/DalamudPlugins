@@ -101,7 +101,16 @@ internal unsafe class DuoCombat(RotationHost host,RunDiagnostics trace,Func<Time
             }
             if(Environment.TickCount64-s.CollectedAtMs>200) return Block("stale");
             if(target.Address==0 || target.IsDead || !target.IsTargetable) return Block("target");
-            if(movement.IsWalking && ActionManager.GetAdjustedCastTime(ActionType.Action,id)>0) return Block("moving");
+            var castMs=ActionManager.GetAdjustedCastTime(ActionType.Action,id);
+            if(movement.IsWalking && castMs>0) return Block("moving");
+            var decision=movement.Decision;
+            if(decision.KeepPosition || float.IsFinite(decision.CastWindow))
+            {
+                var adjusted=mgr->GetAdjustedActionId(id);
+                var seconds=Math.Max(castMs,ActionManager.GetAdjustedCastTime(ActionType.Action,adjusted))/1000f;
+                if(!decision.AllowsAction(id,seconds) || !decision.AllowsAction(adjusted,seconds))
+                    return Block("position");
+            }
             var code=mgr->GetActionStatus(ActionType.Action,id,target.GameObjectId);
             if(code!=0) return Block("status",code);
             if(!ActionManager.CanUseActionOnTarget(id,(NativeObject*)target.Address)) return Block("invalid");

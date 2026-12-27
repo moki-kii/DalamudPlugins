@@ -212,6 +212,28 @@ internal static class ArenaTests
             var hidden=Test("A5",Snap(),[Cast(45811),Cast(45811,id:99)],reset:false);
             check(hidden.Goal==a5.Goal,"泡泡隐藏后仍记住已读位置");
             Test("A7",Snap(),[Cast(45835)]);
+            var trail=new AquaBallTrail();
+            var seaSnap=Snap();
+            for(int i=0;i<3;i++)
+                trail.Update(seaSnap with {CollectedAtMs=10000+2000*i},new([Cast(45835,10*sign,i*6-6) with {Remaining=3}],[]));
+            var oldBalls=trail.Update(seaSnap with {CollectedAtMs=17500},new([],[]));
+            var around=new ArenaRoute(boss,new([],[]),At(18*sign),oldBalls);
+            check(oldBalls.Count==3 && !around.Safe(At(10*sign,-6)) && !around.Safe(At(10*sign,6)),"A7 回程仍记住三个黄圈");
+            var pathStart=At(18*sign);
+            bool avoided=true;
+            for(int i=0;i<60 && pathStart.DistanceTo(At())>.55f;i++)
+            {
+                if(around.Next(pathStart,At()) is not {} wp) { avoided=false; break; }
+                for(int j=1;j<=50;j++)
+                {
+                    var p=Planar.From(pathStart.Vector+(wp.Vector-pathStart.Vector)*(j/50f));
+                    if(oldBalls.Any(o=>p.DistanceTo(o)<5.5f)) avoided=false;
+                }
+                pathStart=wp;
+            }
+            check(avoided && pathStart.DistanceTo(At())<.55f,"A7 能绕过三个已消失黄圈回到首领");
+            check(around.Next(At(10*sign),At(17*sign))!=null,"A7 可从刚落下的圈里走出");
+            check(trail.Update(seaSnap with {CollectedAtMs=18000},new([],[])).Count==0,"A7 过期不干扰下个机制");
             var guardOff=plan.Evaluate(Snap(),new([Cast(45835)],[]),new(true,true,false),_=>true);
             check(guardOff.Goal==null,"防行军关闭不估落点");
             boss=BossCatalog.Swordmaster;
@@ -285,12 +307,13 @@ internal static class ArenaTests
             var b6Move=Test("B6",Snap(x:-17.68f,z:-1.24f),b6ThreeWaves);
             check(b6Move.Goal is {} b6g && b6g.X>At(8).X,"B6 三穿一黄圈不滞留第二批圆内，主动移向第三批靠首批安全边缘");
             var corner=Test("B6",Snap(),[Cast(46677)]);
-            check(corner.HoldOffense && corner.Goal==At(18*sign,-18*sign),"B6 固定对角并停输出");
+            check(!corner.HoldOffense && corner.Goal==At(18*sign,-18*sign) && corner.AllowsAction(97,0),"B6 固定对角仍可瞬发");
+            check(!corner.AllowsAction(16461,0) && !corner.AllowsAction(7506,0) && !corner.AllowsAction(119,1.5f),"B6 放圈不突进不读条");
             var atCorner=Snap(x:18*sign,z:-18*sign);
             for(int k=1;k<=7;k++)
             {
                 var hold=Test("B6",atCorner with {CollectedAtMs=10000+500*k},[],reset:false);
-                check(hold.HoldOffense && hold.Goal==corner.Goal,"B6 读条结束后仍留角，不回攻击距离");
+                check(!hold.HoldOffense && hold.KeepPosition && hold.Goal==corner.Goal,"B6 读条结束后仍留角，不回攻击距离");
             }
             var crosses=new[]{Cast(46671,18,-18,0,51),Cast(46671,18,-18,MathF.PI/4,52),
                 Cast(46671,-18,18,0,53),Cast(46671,-18,18,MathF.PI/4,54)};
@@ -311,6 +334,12 @@ internal static class ArenaTests
             check(blocked.Goal==null,"同面已红不接线");
             var mixed=Test("B3",Snap(),[Cast(47564),Cast(46662),Cast(46663)],require:false);
             check(mixed.Goal==null,"近远冲突撤回");
+            var bandAt=At(4.129f,9.627f);
+            var realB3=new[]{Cast(47563,4.12f,9.61f),Cast(46663,4.129f,9.627f,id:71),Cast(46664,4.129f,9.627f,id:72),
+                Cast(0,-6,8.6f,id:73,oid:0x1EBF73),Cast(0,11.4f,-12.2f,id:74,oid:0x1EBF73)};
+            var moved=Test("B3",Snap(x:-.2f,z:2.1f),realB3);
+            check(moved.Goal is {} pos3 && pos3.DistanceTo(bandAt)<7 && pos3.DistanceTo(At(-6,8.6f))>=8.5f &&
+                pos3.DistanceTo(bandAt)>3.4f,"12:01:40 B3 首领偏场且西侧被残圈覆盖仍能进内圈");
             boss=BossCatalog.Pari;
             Test("C1",Snap(),[Cast(45426),Cast(0,0,0,0,40,0x4A75,41),Cast(0,0,-15,0,41,0x4A75)]);
             // 0.41.2 C1: wait for 45433 to finish before advancing flight segment after 45431
@@ -374,6 +403,27 @@ internal static class ArenaTests
             check(Test("C4",Snap(status:4616),gems).Goal==At(15,-15),"单陪伴同格");
             Test("C5",Snap(),[Cast(46946,0,20,0,70),Cast(46947,20,0,0,71),
                 Cast(0,0,20,0,40,0x4A75,41),Cast(0,0,-20,0,41,0x4A75),Cast(0,20,0,0,42,0x4A75,43),Cast(0,-20,0,0,43,0x4A75),Cast(45043)]);
+            var carpet=new ArenaPlan();
+            var mounts=new[]{Cast(0,0,20,0,40,0x4A75,41),Cast(0,0,-20,0,41,0x4A75),
+                Cast(0,20,0,0,42,0x4A75,43),Cast(0,-20,0,0,43,0x4A75)};
+            var rider1=Cast(46946,0,20,0,70);
+            var rider2=Cast(46947,20,0,0,71);
+            ArenaDecision Carpet(int ms,params SceneActor[] actors)=>carpet.Evaluate(Snap() with {CollectedAtMs=ms},
+                new([..mounts,..actors],[]),guard,_=>true);
+            var wait=Carpet(10000,rider1 with {Remaining=9},rider2 with {Remaining=9});
+            check(wait.Goal==null && wait.CastWindow>1 && wait.AllowsAction(97,0),"C5 读条时间足够先输出");
+            var go=Carpet(10500,rider1,rider2,Cast(45043));
+            check(go.Goal!=null && go.CastWindow==0,"C5 接近结算及时走位");
+            for(int i=1;i<=8;i++) Carpet(10500+500*i,rider1 with {Cast=0},rider2 with {Cast=0},Cast(45043));
+            var ret1=Cast(47020,0,-20,0,80);
+            var ret2=Cast(47021,-20,0,0,81);
+            var cross5=Carpet(14900,ret1,ret2,Cast(45043) with {Remaining=.09f});
+            check(cross5.Goal==go.Goal,"C5 十字未结算不提前穿越");
+            var back5=Carpet(15000,ret1,ret2);
+            check(back5.Code=="C5" && back5.Goal!=null && back5.Goal!=go.Goal,"11:56:38 C5 返程超过旧计时仍然换侧");
+            check(Carpet(15500,ret1).Code=="C5" && Carpet(16000).Code=="C5","C5 一条读条结束或短暂丢帧不能回位");
+            for(int i=1;i<=3;i++) Carpet(16000+500*i);
+            check(Carpet(18000).Code=="","C5 最后一条返程结束后交还回位");
             Test("C6",Snap(),[Cast(45526,0,-12)]);
             // 0.41.2 C6 17:56:11.971 exact regression: never walk from outside into 1.22s 45487 fireball
             var c6Route=new ArenaRoute(boss,new([

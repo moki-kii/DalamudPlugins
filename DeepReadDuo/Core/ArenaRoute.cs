@@ -8,11 +8,12 @@ public sealed class ArenaRoute
     private readonly SceneActor[] hazards;
     private readonly float first, gap;
     private readonly Planar? origin;
+    private readonly IReadOnlyList<Planar> trail;
     private static bool Persistent(SceneActor x)=>x.Oid is (uint)Encounters.Sword.OID.EchoingHushPuddle or (uint)Encounters.Pari.OID.SparkPuddle or (uint)Encounters.Sea.OID.AquaSpearVoidzone;
     public bool Immediate(SceneActor x)=>Persistent(x) || !float.IsFinite(x.Remaining) || x.Remaining<=first+1.2f;
-    public ArenaRoute(BossProfile profile,ArenaFrame frame,Planar? origin=null)
+    public ArenaRoute(BossProfile profile,ArenaFrame frame,Planar? origin=null,IReadOnlyList<Planar>? trail=null)
     {
-        boss=profile; this.origin=origin;
+        boss=profile; this.origin=origin; this.trail=trail ?? Array.Empty<Planar>();
         hazards=frame.Actors.Where(x=>x.Oid is (uint)Encounters.Sword.OID.EchoingHushPuddle or (uint)Encounters.Pari.OID.SparkPuddle or (uint)Encounters.Sea.OID.AquaSpearVoidzone ||
             x.Cast is (uint)Encounters.Sea.AID.NearTide or (uint)Encounters.Sea.AID.FarTide or
                 (uint)Encounters.Sea.AID.Watersong1 or (uint)Encounters.Sea.AID.Watersong2 or
@@ -86,6 +87,8 @@ public sealed class ArenaRoute
     private int Danger(Planar p,bool endpoint,float arrival=0,int stage=0)
     {
         int n=AdditionalClear?.Invoke(p)==false?1:0;
+        for(int i=0;i<trail.Count;i++)
+            if(p.DistanceTo(trail[i])<5.8f) n++;
         foreach (var o in hazards)
         {
             if (!Persistent(o))
@@ -122,6 +125,18 @@ public sealed class ArenaRoute
             var p=new Planar(a.X+(b.X-a.X)*t,a.Z+(b.Z-a.Z)*t);
             var arrival=(travelled+dist*t)/5.5f;
             if (AdditionalClear?.Invoke(p)==false && AdditionalClear?.Invoke(prev)!=false) return false;
+            // Leaving a circle underfoot is allowed. Re-entry, cutting a chord or
+            // moving deeper into an old circle is forbidden even on fallback routes.
+            for(int j=0;j<trail.Count;j++)
+            {
+                var center=trail[j];
+                float before=prev.DistanceTo(center);
+                if (before<5.6f)
+                {
+                    if(p.DistanceTo(center)<=before) return false;
+                }
+                else if (p.DistanceTo(center)<5.6f) return false;
+            }
             int prevP=0,curP=0,prevT=0,curT=0;
             foreach (var o in hazards)
             {
@@ -191,6 +206,19 @@ public sealed class ArenaRoute
                 walk[j]=w; brushAt[j]=br; score[j]=s; parent[j]=k;
                 queue.Enqueue(j,s+q.DistanceTo(b));
             }
+        }
+        return null;
+    }
+
+    public Planar? ReturnAroundTrail(Planar from,Planar target,float radius,bool ranged)
+    {
+        float reach=radius+(ranged?19:2);
+        float start=MathF.Atan2(from.Z-target.Z,from.X-target.X);
+        for(int i=0;i<32;i++)
+        {
+            float angle=start+((i+1)/2)*(i%2==0?1:-1)*MathF.PI/16;
+            var p=new Planar(target.X+reach*MathF.Cos(angle),target.Z+reach*MathF.Sin(angle));
+            if(Safe(p)) return p;
         }
         return null;
     }

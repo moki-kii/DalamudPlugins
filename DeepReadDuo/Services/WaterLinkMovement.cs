@@ -20,6 +20,7 @@ internal sealed unsafe class WaterLinkMovement(IGameInteropProvider interop, IGa
     private readonly ArenaReader reader = new(interop);
     private readonly ArenaPlan planner = new();
     private readonly CurrentWaves waves = new();
+    private readonly AquaBallTrail trail=new();
     public sealed record Map(BossProfile Profile,byte[,] Cells,long Time);
     public Map? Overlay {get;private set;}
     public bool ShowMap {get;set;}
@@ -184,6 +185,7 @@ internal sealed unsafe class WaterLinkMovement(IGameInteropProvider interop, IGa
         CountInputs();
         Enabled = All = false; Overlay=null; Scene=null; Input=null;
         reader.Stop();
+        trail.Reset();
         Overlay=null; planner.Reset(); waves.Reset();
         Trace = "";
         Decision = ArenaDecision.Idle;
@@ -228,7 +230,8 @@ internal sealed unsafe class WaterLinkMovement(IGameInteropProvider interop, IGa
             Decision=ArenaDecision.Idle; Status="等待场内双人战斗"; return;
         }
         frame=waves.Update(s,frame); Scene=frame;
-        var route = new ArenaRoute(profile,frame,s.Players.FirstOrDefault(p=>p.IsLocal)?.Position);
+        var trailPoints=trail.Update(s,frame);
+        var route = new ArenaRoute(profile,frame,s.Players.FirstOrDefault(p=>p.IsLocal)?.Position,trailPoints);
         route.AdditionalClear=planner.FieldClear;
         Decision = All ? planner.Evaluate(s,frame,guard,route.Safe,route.Immediate) :
             new ArenaDecision("A4","水线模式",WaterLink.LocalStep(s,guard));
@@ -236,14 +239,30 @@ internal sealed unsafe class WaterLinkMovement(IGameInteropProvider interop, IGa
         {
             if (ShowMap && (Overlay==null || Overlay.Profile!=profile || now-Overlay.Time>=100))
                 Overlay=new(profile,route.Sample(),now);
-            if (Decision.Code.Length==0 && radius is {} r && s.Target is {IsTargetable:true} target &&
+            bool waitingForFlight=Decision.Code is "C1" or "C5" && Decision.Goal==null &&
+                float.IsFinite(Decision.CastWindow) && Decision.CastWindow>1.5f;
+            if ((Decision.Code.Length==0 || waitingForFlight) && radius is {} r && s.Target is {IsTargetable:true} target &&
                 DuoBattle.Ready(s,now,false))
             {
                 var pos=s.Players.First(p=>p.IsLocal).Position;
                 bool ranged=DuoBattle.IsRanged(job);
-                if (DuoBattle.Approach(pos,target.Position,r,ranged) is {} back && route.Safe(back))
-                    Decision=new("回位","回到攻击距离",back);
+                if (DuoBattle.Approach(pos,target.Position,r,ranged) is {} back)
+                {
+                    if (waitingForFlight)
+                    {
+                        // Allow for the full detour back to this point before departing for safety.
+                        if (Decision.CastWindow>1.5f+2*pos.DistanceTo(back)*1.25f/5.5f && route.Safe(back))
+                            Decision=Decision with { Goal=back,Text="飞毯读条中，靠近首领输出",CastWindow=0 };
+                    }
+                    else if (route.Safe(back)) Decision=new("回位","回到攻击距离",back);
+                    else if (trailPoints.Count>0)
+                    {
+                        var alternate=route.ReturnAroundTrail(pos,target.Position,r,ranged);
+                        if(alternate!=null) Decision=new("回位","绕开黄圈回位",alternate);
+                    }
+                }
             }
+            if (trailPoints.Count>0) Decision=Decision with { KeepPosition=true };
             if (Decision.Code is [>= 'A' and <= 'C', >= '1' and <= '7'])
             {
                 observed.Add(Decision.Code);
