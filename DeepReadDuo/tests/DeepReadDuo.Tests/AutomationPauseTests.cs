@@ -4,6 +4,33 @@ internal static class AutomationPauseTests
 {
     public static void Run(Action<bool,string> check)
     {
+        var full=PauseScope.For(true,true,true,true,false);
+        check(AeControl.Requested(full,true,false,true,false),"全自动进本后不等双人就绪就接管 AE");
+        check(!AeControl.Requested(full,false,false,true,false) && AeControl.Requested(full,false,true,true,false),
+            "辅助模式只在战斗中接管 AE");
+        check(!AeControl.Requested(full,true,true,false,false) && !AeControl.Requested(full,true,true,true,true)
+            && !AeControl.Requested(default,true,true,true,false)
+            && !AeControl.Requested(new(true,false),true,false,true,false),"过图倒地、本外和修理不接管 AE");
+        bool moving=true,run=true,pause=false,suspend=false,failStop=false;
+        var control=new AeControl(()=>moving,()=>{ if (failStop) throw new Exception(); moving=false; },
+            ()=>run,()=>pause,v=>pause=v,()=>suspend,v=>suspend=v);
+        check(control.Apply(true,true) && !moving && pause && suspend && control.Owned,"接管同时停止 AE 步行、循环和选敌");
+        check(control.Apply(true,true) && control.Stops==1,"AE 站定不重复停止");
+        moving=true;
+        check(control.Apply(true,true) && !moving && control.Stops==2,"AE 帧内再次移动仍会停止");
+        moving=true;
+        check(control.Apply(false,false) && moving && !pause && !suspend && !control.Owned,"转交后不干预新指令并恢复");
+        pause=suspend=true;
+        check(control.Apply(true,true) && control.Apply(false,false) && pause && suspend && !control.Owned,
+            "AE 原本暂停时不代为启动");
+        pause=suspend=false; run=false; moving=true;
+        check(control.Apply(true,false) && !moving && !suspend && !pause,"步行单独接管");
+        moving=true;
+        check(control.Apply(false,true) && moving && suspend && !pause,"循环未开时不改变运行状态");
+        run=true; failStop=true;
+        check(!control.Apply(true,true) && suspend && pause,"移动接口失败不影响暂停选敌和循环");
+        run=false;
+        check(control.Apply(false,false) && !pause && !suspend && !run,"用户停止 AE 后释放不启动循环");
         bool? active=null;
         int queries=0,requests=0;
         float duration=0;

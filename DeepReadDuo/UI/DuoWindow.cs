@@ -132,6 +132,9 @@ public sealed class DuoWindow
             ImGui.PopStyleColor(2);
             if (!hasSlot) ImGui.EndDisabled();
         }
+        ImGui.PushStyleColor(ImGuiCol.Text, Warn);
+        ImGui.TextWrapped("建议关闭其他插件的自动输出和自动走位功能，以免与深读冲突。");
+        ImGui.PopStyleColor();
         ImGui.TextColored(Dim, "无需 BossMod / RSR / vnavmesh；双开各选 1/2 号位并点开启即可。命令：/duodr full | stop");
     }
 
@@ -219,7 +222,7 @@ public sealed class DuoWindow
                 _plugin.SyncExternal();
             }
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("手动走位和切换目标也会受限。转场保留手动控制，输入 /duodr stop 解除。");
+                ImGui.SetTooltip("全自动进本即停止 AE 的移动指令。手动走位和切目标仅在开怪准备和战斗时受限，输入 /duodr stop 解除。");
             bool exclusive=cfg.ExclusiveSkills;
             if (ImGui.Checkbox("独占出招（同时拦截手动战斗技能）",ref exclusive))
             {
@@ -228,8 +231,9 @@ public sealed class DuoWindow
                 _plugin.SyncExternal();
             }
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("同时向运行中的 AEAssist4 请求短时禁读条。停止续发后最多 0.6 秒到期，不修改 AE 的开关。");
-            if (_plugin.External.Ae.Status.Length>0) ImGui.TextWrapped(_plugin.External.Ae.Status);
+                ImGui.SetTooltip("全自动进本即暂停 AE 1.6 的运行中循环与自动选敌，结束后交还。禁读条请求最多 0.6 秒到期。");
+            if (_plugin.External.AeControl.Status is {Length:>0} aeStatus) ImGui.TextWrapped(aeStatus);
+            if (_plugin.External.Ae.Status.Length>0 && _plugin.External.AeControl.Status.Length==0) ImGui.TextWrapped(_plugin.External.Ae.Status);
             if (_plugin.Exclusive.Status.Length>0) ImGui.TextWrapped(_plugin.Exclusive.Status);
         }
         if (_plugin.External.Status.Length>0) ImGui.TextWrapped(_plugin.External.Status);

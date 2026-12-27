@@ -51,7 +51,12 @@ public sealed class Coordinator : IDisposable
             return false;
         }
         if (!BeginObservation()) return false;
-        if (Movement.Start(all)) { Combat.Pull=all && pull; return true; }
+        if (Movement.Start(all))
+        {
+            Combat.Pull=all && pull;
+            _plugin.SyncExternal();
+            return true;
+        }
         TrackReason = Movement.Status + "，仅观察";
         return false;
     }

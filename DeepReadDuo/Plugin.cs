@@ -13,7 +13,7 @@ namespace DeepReadDuo;
 public sealed class Plugin : IDalamudPlugin
 {
     public const string CommandName = "/duodr";
-    public const string VersionLabel = "1.0.4";
+    public const string VersionLabel = "1.0.5";
     public string Name => "DeepReadDuo";
 
     internal static ICondition Conditions { get; private set; } = null!;
@@ -82,6 +82,7 @@ public sealed class Plugin : IDalamudPlugin
         _lifetime.Add(Rotation.Dispose);
         _lifetime.Add(DutyBoost.Dispose);
         _lifetime.Add(Exclusive.Dispose);
+        _lifetime.Add(External.AeControl.Dispose);
         _lifetime.Add(External.Release);
         _lifetime.Add(Coordinator.Dispose);
         pluginInterface.UiBuilder.Draw += Window.Draw;
@@ -113,7 +114,7 @@ public sealed class Plugin : IDalamudPlugin
         var id=CurrentId;
         // A territory transition can temporarily hide the player. Do not run actions or change
         // the profile while that happens. A logout or different positive ID always closes the old session.
-        if (DuoCombat.Loading) { External.Ae.Sync(false,0); Exclusive.Release(); Coordinator.Movement.ReleaseControl(); }
+        if (DuoCombat.Loading) { External.AeControl.Release(); External.Ae.Sync(false,0); Exclusive.Release(); Coordinator.Movement.ReleaseControl(); }
         if(id==0 && client.IsLoggedIn && DuoCombat.Loading) return;
         profiles.Switch(id,() => {
             Coordinator.StopRepairTest();
@@ -135,9 +136,11 @@ public sealed class Plugin : IDalamudPlugin
         var scope=PauseScope.For(Ready && Configuration.PauseExternalAutomation,duty,
             Coordinator.Movement.Enabled,Coordinator.Movement.All,Coordinator.Travel.Repair.Active);
         if (!scope.Combat || !Configuration.ExclusiveEncounter) Coordinator.Movement.ReleaseControl();
-        var requestSkills=scope.Combat && Configuration.ExclusiveSkills && !DuoCombat.Loading &&
-            ObjectTable.LocalPlayer is { IsDead:false } && (Coordinator.Combat.Pull ||
-            Conditions[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat]);
+        var controlAe=AeControl.Requested(scope,Coordinator.Combat.Pull,
+            Conditions[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat],
+            ObjectTable.LocalPlayer is { IsDead:false },DuoCombat.Loading);
+        var requestSkills=controlAe && Configuration.ExclusiveSkills;
+        External.AeControl.Sync(controlAe && Configuration.ExclusiveEncounter,requestSkills);
         Exclusive.Sync(requestSkills);
         External.Ae.Sync(requestSkills,Environment.TickCount64);
         External.Sync(scope,!Configuration.ExclusiveSkills || Exclusive.Failed);

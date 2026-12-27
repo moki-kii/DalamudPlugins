@@ -9,6 +9,7 @@ internal sealed class ExternalAutomation
     private readonly AutomationPause actions, navigation, plans;
     private readonly PresetPause preset;
     public AeAssistPause Ae { get; }
+    public AeMovementBridge AeControl { get; }
     private readonly Func<string> stopRsr;
     private readonly Action<string> notify;
     private bool rsrStopped;
@@ -18,6 +19,7 @@ internal sealed class ExternalAutomation
 
     public ExternalAutomation(IDalamudPluginInterface pi, BossModControlLease control, Action<string> notice)
     {
+        AeControl=new(pi);
         var aeActive=pi.GetIpcSubscriber<bool>("AEAssist4.AutorotationActive");
         var aeNoCast=pi.GetIpcSubscriber<float,object>("AEAssist4.TriggerNoCasting");
         Ae=new(()=>aeActive.HasFunction ? aeActive.InvokeFunc() : null,seconds=>
@@ -103,5 +105,5 @@ internal sealed class ExternalAutomation
         Status=string.Join(" · ",parts);
     }
 
-    public void Release() { Ae.Sync(false,0); next=0; Sync(default); }
+    public void Release() { AeControl.Release(); Ae.Sync(false,0); next=0; Sync(default); }
 }
