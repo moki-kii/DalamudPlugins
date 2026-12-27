@@ -129,10 +129,10 @@ internal static class ArenaTests
             check(waves.Update(wave with {CollectedAtMs=20000},new([],[])).Actors.Count==0,"断帧撤回水墙预测");
             var a4base=Snap(376,x:16,z:0);
             var a4hold=Test("A4",a4base with {Players=[a4base.Players[0],a4base.Players[1] with {Position=At(-16,0)}]},[],require:false);
-            check(a4hold.Code=="A4" && a4hold.Goal==null,"A4 短线初始距离已达 28.5m 时原地等判定不撞墙狂拉");
+            check(a4hold.Code=="A4" && a4hold.Goal==null,"A4 短线初始距离已达 26m 时原地等判定不撞墙狂拉");
             var a4sBase=Snap(376,x:8,z:0);
             var a4stretch=Test("A4",a4sBase with {Players=[a4sBase.Players[0],a4sBase.Players[1] with {Position=At(-8,0)}]},[]);
-            check(a4stretch.Goal is {} a4g && a4g.DistanceTo(At(-8,0))>=28.5f,"A4 短线不足 28.5m 时拉开至目标距离");
+            check(a4stretch.Goal is {} a4g && a4g.DistanceTo(At(-8,0))>=26f,"A4 短线不足 26m 时拉开至目标距离");
             // 0.41.3 Darya 45818 centered 8x8 square + 0x1EBF1E anti-deepening regression
             var spearCast=Cast(45818,-16,8,0,362) with {Remaining=1.5f};
             var spearRoute=new ArenaRoute(boss,new([spearCast],[]));
@@ -150,6 +150,64 @@ internal static class ArenaTests
             var a6Snap=a6Base with {Players=[a6Base.Players[0],a6Base.Players[1] with {Position=At(18,16.6f)}]};
             var a6Plan=new ArenaPlan().Evaluate(a6Snap,new(a6Casts,[]),guard,a6Route.Safe,a6Route.Immediate);
             check(a6Plan.Code=="A6" && a6Plan.Goal is {} a6g && a6Casts[2].Along(a6g)<Math.Abs(a6Casts[2].Side(a6g)),"A6 45827 扇形读条出现后不等旧水墙结束即提前走出扇形");
+            var compact=Snap(376,x:13,z:0);
+            compact=compact with {Players=[compact.Players[0],compact.Players[1] with {Position=At(-13,0)}]};
+            check(Test("A4",compact,[],require:false).Goal==null,"26 米等待线色刷新，不再强拉至 28.5 米");
+            check(Test("A6",compact,[Cast(45823)],require:false).Goal==null,"A6 起手沿用较短的目标距离");
+
+            // Two observed north/west walls, with both possible diagonal cone orientations.
+            ArenaDecision Currents(Planar start,Planar partner,ushort tether,SceneActor[] actors)
+            {
+                var v=Snap(tether);
+                v=v with {Players=[v.Players[0] with {Position=start},v.Players[1] with {Position=partner}]};
+                var frame=new ArenaFrame(actors,[]);
+                var path=new ArenaRoute(boss,frame,start);
+                var decision=new ArenaPlan().Evaluate(v,frame,guard,path.Safe,path.Immediate);
+                if(decision.Goal is {} g)
+                    check(path.Safe(g) && path.Next(start,g)!=null,"A6 有可走路径 "+decision.Text);
+                return decision;
+            }
+            var west=Cast(45824,-16,0,MathF.PI/2,71) with {Remaining=4.95f};
+            var north=Cast(45824,0,-16,0,72) with {Remaining=4.95f};
+            var se=Cast(45827,0,0,MathF.PI/4,73) with {Remaining=7.95f};
+            var nw=Cast(45827,0,0,-3*MathF.PI/4,74) with {Remaining=7.95f};
+            var cross=At(-16.067f,-13.573f);
+            var paladin=At(9.45f,4.935f);
+            bool Dry(Planar p)=>p.X>=At(-11.4f).X && p.Z>=At(0,-11.4f).Z;
+            foreach (var line in new ushort[]{377,376,0})
+            {
+                var firstMove=Currents(cross,paladin,line,[west,north]);
+                check(firstMove.Goal is {} g && Dry(g) && g.DistanceTo(cross)<8 && firstMove.HoldOffense,
+                    $"09:43 首波双墙离开交叉点 {line}");
+            }
+            var left=west with {Remaining=3.85f};
+            var top=north with {Remaining=3.85f};
+            var forced=Currents(cross,At(9.878f,-.527f),377,[left,top,se,nw]);
+            check(forced.Goal is {} escape && Dry(escape) && cross.DistanceTo(escape)<20,
+                "09:43 后续扇形不封死双墙出口");
+            var mirror=Currents(At(-11.3f,13.9f),At(13.1f,.5f),377,
+                [left,top,se with {Angle=3*MathF.PI/4},nw with {Angle=-MathF.PI/4}]);
+            check(mirror.Goal is {} m && Dry(m) && m.DistanceTo(At(-11.3f,13.9f))<20,
+                "09:55 长线无法同时满足时仍可换格");
+            var veryNear=Currents(cross,At(0,0),377,[west,north]);
+            check(veryNear.Goal is {} fallback && Dry(fallback) && fallback.DistanceTo(At())<25.5f,
+                "无满足线距的可达点时先脱离水墙");
+            for (var quarter=0;quarter<4;quarter++)
+            {
+                float angle=quarter*MathF.PI/2;
+                Planar Rotate(float x,float z)=>At(x*MathF.Cos(angle)+z*MathF.Sin(angle),z*MathF.Cos(angle)-x*MathF.Sin(angle));
+                var col=west with {Pos=Rotate(-16,0),Angle=west.Angle+angle};
+                var row=north with {Pos=Rotate(0,-16),Angle=angle};
+                var from=Rotate(-16.067f,-13.573f);
+                var escapePlan=Currents(from,Rotate(9.45f,4.935f),377,[row,col]);
+                check(escapePlan.Goal is {} safe && Math.Abs(col.Along(safe))>=4.6f &&
+                    Math.Abs(row.Along(safe))>=4.6f && safe.DistanceTo(from)<8 && safe.DistanceTo(Rotate(9.45f,4.935f))>=25.5f,
+                    $"A6 旋转 {quarter} 双墙就近换格并保线");
+            }
+            var simultaneous=Currents(cross,paladin,377,[west,north,se with {Remaining=5},nw with {Remaining=5}]);
+            check(simultaneous.Goal is {} bothSafe && Dry(bothSafe) &&
+                se.Along(bothSafe)<Math.Abs(se.Side(bothSafe)) && nw.Along(bothSafe)<Math.Abs(nw.Side(bothSafe)),
+                "A6 同时结算时不可借用扇形内落点");
             var saved=Test("A5",Snap(),[Cast(45809),Cast(0,-15,15,0,70,0x1EBF1B),Cast(0,15,15,0,71,0x1EBF1B)],require:false);
             var hidden=Test("A5",Snap(),[Cast(45811),Cast(45811,id:99)],reset:false);
             check(hidden.Goal==a5.Goal,"泡泡隐藏后仍记住已读位置");

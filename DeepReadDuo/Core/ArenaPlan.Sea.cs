@@ -31,31 +31,22 @@ public sealed partial class ArenaPlan
         if (wave || line)
         {
             var code = wave ? "A6" : "A4";
+            if (Has(45824,45825,45827))
+                return DodgeCurrents(line && !(badLine && goodLine),badLine);
             if (!line || badLine && goodLine)
                 return Escape(code,"等待唯一水线，先避水墙",_=>true);
-            bool Good(Planar p)
-            {
-                foreach (var o in casts)
-                {
-                    // 45827 大扇形提前躲避，避免等旧水墙结束时被新水墙封死去路。
-                    if (o.Cast==45827 && o.Along(p)>=Math.Abs(o.Side(p))-.6f) return false;
-                    if (immediate?.Invoke(o)==false) continue;
-                    if (o.Cast is 45824 or 45825 && Math.Abs(o.Along(p))<4.6f && Math.Abs(o.Side(p))<20.5f) return false;
-                    if (o.Cast==45818 && Math.Abs(o.Along(p))<4.5f && Math.Abs(o.Side(p))<4.5f) return false;
-                }
-                return true;
-            }
+            bool Good(Planar p) => !casts.Any(o=>o.Cast==45818 &&
+                Math.Abs(o.Along(p))<4.5f && Math.Abs(o.Side(p))<4.5f);
             if (badLine)
             {
                 if (guard.Knockback!=true) return new(code,"等待本机防击退");
-                const float targetGap = 28.5f;
                 if (time - shackleAt <= 3800)
                 {
-                    if (self.DistanceTo(other)>=targetGap && Good(self) && Safe(self))
+                    if (self.DistanceTo(other)>=PullGap && Good(self) && Safe(self))
                         return new(code,"线距已足，等待长线判定");
-                    var stretch=Find(code,"沿安全侧拉开并靠近首领",p=>Good(p) && p.DistanceTo(other)>=targetGap,enemy);
+                    var stretch=Find(code,"就近拉开水线",p=>Good(p) && p.DistanceTo(other)>=PullGap,self);
                     if (stretch.Goal.HasValue) return stretch;
-                    if (self.DistanceTo(other)<25.5f && WaterLink.LocalStep(s,guard) is {} p && Good(p) && Safe(p))
+                    if (self.DistanceTo(other)<KeepGap && WaterLink.LocalStep(s,guard) is {} p && Good(p) && Safe(p))
                         return new(code,"短线拉开",p);
                     return Find(code,"沿安全侧拉开",p=>Good(p) && p.DistanceTo(other)>self.DistanceTo(other)+1,enemy);
                 }
@@ -64,7 +55,7 @@ public sealed partial class ArenaPlan
                     At(16*side,-10*side));
             }
             if (Good(self) && (!self.Inside(boss,1.25f) || Safe(self))) return new(code,"长线保持，避开水墙");
-            return Find(code,"长线换干格",p=>Good(p) && p.DistanceTo(other)>=Math.Min(27.5f,self.DistanceTo(other)),
+            return Find(code,"长线换干格",p=>Good(p) && p.DistanceTo(other)>=Math.Min(KeepGap,self.DistanceTo(other)),
                 enemy);
         }
         if (Has(45801,45836))
@@ -140,5 +131,95 @@ public sealed partial class ArenaPlan
         if (Has(45817,45818,45819)) return Escape("A4","避开水格",p=>casts.All(o=>o.Cast!=45818 ||
             Math.Abs(o.Along(p))>=4.5f || Math.Abs(o.Side(p))>=4.5f));
         return ArenaDecision.Idle;
+    }
+
+    // 25m is the reference distance. Trust 376/377 over geometry after the tether updates.
+    private const float PullGap=26f, KeepGap=25.5f;
+
+    private ArenaDecision DodgeCurrents(bool linked,bool shortLine)
+    {
+        var distance=self.DistanceTo(other);
+        var minimum=!linked ? 0 : shortLine ? PullGap : KeepGap;
+        float due=float.PositiveInfinity,wallDue=float.PositiveInfinity;
+        bool insideWall=false;
+        foreach (var o in casts)
+        {
+            if (o.Remaining<=0) continue;
+            bool threatens= o.Cast switch
+            {
+                45824 or 45825 => Math.Abs(o.Along(self))<4.6f && Math.Abs(o.Side(self))<20.5f,
+                45827 => o.Along(self)>=Math.Abs(o.Side(self))-.6f,
+                _=>false
+            };
+            if (o.Cast is 45824 or 45825)
+            {
+                wallDue=Math.Min(wallDue,o.Remaining);
+                insideWall|=threatens;
+            }
+            if (threatens) due=Math.Min(due,o.Remaining);
+        }
+        float reach=Math.Max(.6f,(due-.25f)*5.5f);
+        float beforeWall=Math.Max(.6f,(wallDue-.25f)*5.5f);
+
+        // Never trade an imminent wall for tether length. Later cones may be crossed only
+        // when ArenaRoute.Safe verifies a timed exit. The same route checks apply when walking.
+        bool Clear(Planar p,out bool laterCone)
+        {
+            laterCone=false;
+            foreach (var o in casts)
+            {
+                if (o.Cast is 45824 or 45825 && Math.Abs(o.Along(p))<4.6f && Math.Abs(o.Side(p))<20.5f &&
+                    immediate?.Invoke(o)!=false) return false;
+                if (o.Cast==45827 && o.Along(p)>=Math.Abs(o.Side(p))-.6f)
+                {
+                    if (immediate?.Invoke(o)!=false) return false;
+                    laterCone=true;
+                }
+            }
+            return true;
+        }
+
+        bool safeHere=Clear(self,out var coneHere) && Safe(self);
+        if (safeHere && !coneHere && (!linked || !shortLine || distance>=PullGap && time-shackleAt<=3800))
+            return new("A6","保持安全格，观察水线");
+
+        var options=new List<(Planar Point,float Score,bool Cone)>();
+        void Consider(Planar p)
+        {
+            if (!Clear(p,out var cone)) return;
+            float walk=self.DistanceTo(p);
+            if (walk<.55f && !safeHere) return;
+            float gap=p.DistanceTo(other);
+            // A reachable dry cell beats a distant perfect cell. When forced to shorten
+            // the line, minimize the deficit, then reevaluate using the next live tether.
+            float exit=0;
+            if (cone)
+                foreach (var o in casts)
+                    if (o.Cast==45827)
+                        exit=Math.Max(exit,(o.Along(p)-Math.Abs(o.Side(p))+.6f)*.707107f);
+            // Prefer a short exit from a live wall. If already dry, start moving toward
+            // cone safety now, but discount destinations beyond the next wall tick.
+            float score=walk*(insideWall ? 2.5f : 1f) + Math.Max(0,walk-beforeWall)*5
+                + (walk>reach ? 1000+20*(walk-reach) : 0)
+                + Math.Max(0,minimum-gap)*8 + (cone ? 22+exit*1.2f : 0);
+            if (shortLine && linked && gap<=distance && distance<PullGap) score+=5;
+            if (lastCode=="A6" && lastGoal==p) score-=.4f;
+            options.Add((p,score,cone));
+        }
+        if (safeHere) Consider(self);
+        for (int x=-18;x<=18;x++)
+        for (int z=-18;z<=18;z++)
+            Consider(At(x,z));
+        options.Sort((a,b)=>a.Score.CompareTo(b.Score));
+        foreach (var option in options)
+        {
+            var p=option.Point;
+            if (!Safe(p)) continue;
+            if (p.DistanceTo(self)<.55f && safeHere) return new("A6","暂避水墙，等待换位");
+            var text=linked && p.DistanceTo(other)<minimum ? "水墙优先，暂时缩短连线" :
+                option.Cone ? "先避水墙，再出扇形" : "避开水墙与扇形";
+            return new("A6",text,p) { HoldOffense=!safeHere };
+        }
+        return new("A6","水墙与扇形无安全落点") { HoldOffense=true };
     }
 }
