@@ -13,7 +13,7 @@ namespace DeepReadDuo;
 public sealed class Plugin : IDalamudPlugin
 {
     public const string CommandName = "/duodr";
-    public const string VersionLabel = "1.0.8";
+    public const string VersionLabel = "1.0.9";
     public string Name => "DeepReadDuo";
 
     internal static ICondition Conditions { get; private set; } = null!;

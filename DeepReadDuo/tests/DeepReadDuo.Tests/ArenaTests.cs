@@ -364,6 +364,31 @@ internal static class ArenaTests
                 var lateFlight=new ArenaPlan().Evaluate(from,new([startFlight with {Remaining=.8f},..c1Lanes],[]),guard,_=>true,meleeReach:7.25f);
                 check(lateFlight.Goal is {} avoid && avoid.DistanceTo(startFlight.Pos)>10,"C1 临近结算只躲半场");
             }
+            // 13:19:17 slot one waited at (+3,-13.5) until the third helper and was hit.
+            // Mirror the right-hand route for the other cast direction.
+            foreach(int rideSign in new[]{1,-1})
+            {
+                var ride=new ArenaPlan();
+                var legs=new[]{Cast(0,0,-19.9f,0,40,0x4A75,41),Cast(0,0,19.9f,0,41,0x4A75,42),
+                    Cast(0,19.9f*rideSign,-19.9f,0,42,0x4A75,43),Cast(0,-19.9f*rideSign,19.9f,0,43,0x4A75)};
+                ArenaDecision RideAt(int ms,float x,float z,float remaining)
+                {
+                    var snap=Snap(x:x*rideSign,z:z) with {CollectedAtMs=ms,Target=Snap().Target! with {Position=legs[0].Pos}};
+                    var start=Cast(rideSign==1?47025u:47026u,0,-19.9f,0,33) with {Remaining=remaining};
+                    var frame=new ArenaFrame([start,..legs],[]);
+                    return ride.Evaluate(snap,frame,guard,new ArenaRoute(boss,frame,snap.Players[0].Position).Safe,meleeReach:7.25f);
+                }
+                var advance=RideAt(10000,3.8f,-3.4f,9);
+                check(advance.Goal is {} ap && ap.DistanceTo(legs[0].Pos)<7.25f,"C1 三段预留时间足够仍可贴近");
+                var holdRide=RideAt(10500,3,-13.5f,8);
+                check(holdRide.Goal==null && !holdRide.AllowFlightDetour && holdRide.CastWindow<3,"C1 三段按预站距离限制读条");
+                var stage=RideAt(11000,3,-13.5f,5);
+                var dest=stage.Goal ?? At();
+                float dx=(dest.X-At().X)*rideSign,dz=dest.Z-At().Z;
+                check(dx>3.6f && (19.9f-2*dx-dz)/MathF.Sqrt(5)>3.6f && (dx+dz)/MathF.Sqrt(2)>3.6f &&
+                    stage.CastWindow==0,"13:19:17 三段飞毯起飞前预站三重安全区");
+                check(RideAt(11500,3,-12,8).Goal!=null,"C1 启程后读条抖动不折返贪输出");
+            }
             var c1Snap=Snap(x:-4,z:18);
             c1Plan.Evaluate(c1Snap,new([Cast(47026,0,-19.9f,0,33),..c1Lanes],[]),guard,_=>true);
             var c1Hold=c1Plan.Evaluate(c1Snap with {CollectedAtMs=10200},new([Cast(45433,0,-19.9f,0,34) with {Remaining=.3f},..c1Lanes],[new(0,45431,33,At(0,-19.9f))]),guard,_=>true);

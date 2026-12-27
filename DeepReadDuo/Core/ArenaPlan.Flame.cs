@@ -35,8 +35,30 @@ public sealed partial class ArenaPlan
             return move;
         }
         return new(move.Code,"飞毯读条中，留在原位输出")
-            { KeepPosition=true,CastWindow=Math.Max(0,remaining-reserve-.65f) };
+            { KeepPosition=true,AllowFlightDetour=true,CastWindow=Math.Max(0,remaining-reserve-.65f) };
     }
+    // Only the starting cast gives us time to attack. Later helpers resolve ~2s apart.
+    private ArenaDecision PlanRide(Planar stage,float seconds,Func<Planar,bool> firstSide)
+    {
+        var go=new ArenaDecision("C1","提前进入飞毯连续安全区",stage) { KeepPosition=true,CastWindow=0 };
+        if (departed || !float.IsFinite(seconds) || seconds<=0) return go;
+        float Budget(Planar via)=>seconds-1.6f-(self.DistanceTo(via)+via.DistanceTo(stage))/4.4f;
+        if (Budget(self)<=0 || !Safe(self))
+        {
+            departed=true;
+            return go;
+        }
+        if (reach>1 && self.DistanceTo(enemy)>reach &&
+            MeleePoint(p=>firstSide(p) && Budget(p)>1.0f) is {} near)
+            return go with { Goal=near,Text="预留连续飞毯走位时间，先贴近输出" };
+        if (!firstSide(self))
+        {
+            departed=true;
+            return go;
+        }
+        return go with { Goal=null,Text="飞毯安全侧输出，预留转场时间",CastWindow=Math.Max(0,Budget(self)-.65f) };
+    }
+
     private Planar? curseGoal;
     private SceneActor? fableCut;
     private long fableCutAt;
@@ -137,16 +159,31 @@ public sealed partial class ArenaPlan
             if (flight.Count<2) return new("C1","等待真实路线下一段");
             var a=flight[0]; var b=flight[1];
             bool left=flightCast is 45427 or 47026;
+            // Re-evaluate as real lane links arrive. Prefer the longest safe prefix,
+            // keeping the active half-plane until its helper actually disappears.
+            var opening=!Has(45432,45433) ? casts.FirstOrDefault(o=>o.Cast==flightCast) : null;
+            bool Side(Planar p)=>FlightClear(a,b,p,left) && Clear(p);
+            for(int count=flight.Count-1;count>=2;count--)
+            {
+                bool Common(Planar p)
+                {
+                    if (!Clear(p)) return false;
+                    for(int i=0;i<count;i++)
+                        if (!FlightClear(flight[i],flight[i+1],p,left,3.6f)) return false;
+                    return true;
+                }
+                if (Common(self) && Safe(self))
+                    return new ArenaDecision("C1","保持飞毯连续安全区")
+                        { KeepPosition=true,CastWindow=opening is {Remaining:>0} ? Math.Max(0,opening.Remaining-.8f) : 0 };
+                var joint=Find("C1","连续飞毯预站",Common);
+                if (joint.Goal is {} stage)
+                    return PlanRide(stage,opening?.Remaining ?? 0,Side);
+            }
             var move=flight.Count==2
                 ? Find("C1","沿真路线避半场并靠向落点",p=>FlightClear(a,b,p,left),b)
                 : Escape("C1","沿真路线避半场",p=>FlightClear(a,b,p,left));
-            if (!Has(45432,45433) && casts.FirstOrDefault(o=>o.Cast==flightCast) is {} longCast)
-            {
-                // Even the first 10s flight can be attacked from its safe side.
-                bool Side(Planar p)=>FlightClear(a,b,p,left) && Clear(p);
-                return TimeFlight(move,longCast.Remaining,Side);
-            }
-            return move;
+            if (opening!=null) return TimeFlight(move,opening.Remaining,Side);
+            return move with { KeepPosition=true,CastWindow=0 };
         }
         var doubles=casts.Where(o=>o.Cast is 46946 or 46947).ToArray();
         if (doubles.Length>0)
@@ -266,9 +303,9 @@ public sealed partial class ArenaPlan
         }
         return ArenaDecision.Idle;
     }
-    private static bool FlightClear(Planar a,Planar b,Planar p,bool left)
+    private static bool FlightClear(Planar a,Planar b,Planar p,bool left,float margin=2.8f)
     {
         var cross=(b.Z-a.Z)*(p.X-a.X)-(b.X-a.X)*(p.Z-a.Z);
-        return (left ? -cross : cross)>2.8f*a.DistanceTo(b);
+        return (left ? -cross : cross)>margin*a.DistanceTo(b);
     }
 }

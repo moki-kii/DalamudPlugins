@@ -240,7 +240,7 @@ internal sealed unsafe class WaterLinkMovement(IGameInteropProvider interop, IGa
         {
             if (ShowMap && (Overlay==null || Overlay.Profile!=profile || now-Overlay.Time>=100))
                 Overlay=new(profile,route.Sample(),now);
-            bool waitingForFlight=Decision.Code is "C1" or "C5" && Decision.Goal==null &&
+            bool waitingForFlight=Decision.AllowFlightDetour && Decision.Goal==null &&
                 float.IsFinite(Decision.CastWindow) && Decision.CastWindow>1.5f;
             if ((Decision.Code.Length==0 || waitingForFlight) && radius is {} r && s.Target is {IsTargetable:true} target &&
                 DuoBattle.Ready(s,now,false))

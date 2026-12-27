@@ -13,6 +13,7 @@ public sealed record ArenaDecision(string Code,string Text,Planar? Goal = null)
 {
     public bool HoldOffense { get; init; }
     public bool KeepPosition { get; init; }
+    public bool AllowFlightDetour { get; init; }
     public bool DirectOnly { get; init; }
     public float CastWindow { get; init; }=float.PositiveInfinity;
     public bool AllowsAction(uint id,float castSeconds) =>
