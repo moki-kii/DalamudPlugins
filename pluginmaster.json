@@ -346,20 +346,20 @@
     "Author": "moki-kii",
     "Name": "双人深读",
     "InternalName": "DeepReadDuo",
-    "AssemblyVersion": "1.0.6.0",
+    "AssemblyVersion": "1.0.7.0",
     "DalamudApiLevel": 15,
     "ApplicableVersion": "any",
     "Punchline": "商客奇谭双人深读，自动走位、战斗、开箱、投点与修理。",
-    "Description": "输入 /duodr 打开面板。两人分别选择一号位和二号位，设置两份奖励的投点方式后启动。人鱼水线改为约 26 米，洋流优先躲避即将结算的水墙。全自动支持各战斗职业主动开怪、跨服双人小队、连续排本和海都修理。修理会消耗金币并发送队频同步消息。观察日志默认关闭。自动战斗默认独占出招，手动战斗技能也会受限。全自动进本后即尝试停止 AEAssist4 1.6 的移动并暂停其循环和自动选敌。开怪准备和首领战默认独占步行与目标，转场可手动操作。输入 /duodr stop 停止。自动操作存在风险，请留意游戏状态。",
+    "Description": "输入 /duodr 打开面板。两人分别选择一号位和二号位，设置两份奖励的投点方式后启动。飞毯按路程预留走位时间，双分身返程结束后回位。剑术大师分散绕开残圈，四角放圈时允许安全瞬发。人鱼三连黄圈回位绕行。全自动支持各战斗职业主动开怪、跨服双人小队、连续排本和海都修理。修理会消耗金币并发送队频同步消息。观察日志默认关闭。自动战斗默认独占出招，手动战斗技能也会受限。全自动进本后即尝试停止 AEAssist4 1.6 的移动并暂停其循环和自动选敌。开怪准备和首领战默认独占步行与目标，转场可手动操作。输入 /duodr stop 停止。自动操作存在风险，请留意游戏状态。",
     "Tags": [
       "商客奇谭",
       "深读",
       "双人"
     ],
     "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/DeepReadDuo",
-    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v52041695131.1/DeepReadDuo-1.0.6.0.zip",
-    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v52041695131.1/DeepReadDuo-1.0.6.0.zip",
-    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v52041695131.1/DeepReadDuo-1.0.6.0.zip",
-    "LastUpdate": "1798337007"
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v52058980938.1/DeepReadDuo-1.0.7.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v52058980938.1/DeepReadDuo-1.0.7.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v52058980938.1/DeepReadDuo-1.0.7.0.zip",
+    "LastUpdate": "1798347048"
   }
 ]
