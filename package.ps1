@@ -96,6 +96,7 @@ foreach ($name in ($Plugin | Sort-Object -Unique)) {
             Remove-Item $stage -Recurse -Force
         } else {
             $contents=@($dll,$json)
+            if ($name -eq 'AutoGATE') { $contents+=@("$project/Saucy-LICENCE.txt","$project/README.md") }
             if (Test-Path "$project/THIRD-PARTY-NOTICES.txt") { $contents+="$project/THIRD-PARTY-NOTICES.txt" }
             if ($name -eq 'DeepReadDuo') {
                 $extras=@('README.md','THIRD-PARTY-NOTICES.md','lib/DeepHoard.RotationCore.dll','lib/ECommons.dll',

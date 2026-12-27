@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Authors>moki-kii</Authors>
+    <Version>0.3.28.0</Version>
+    <DalamudLibPath Condition="'$(DalamudLibPath)' == ''">$(APPDATA)\XIVLauncherCN\addon\Hooks\dev</DalamudLibPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="CalibrationDefaults.json" LogicalName="CalibrationDefaults.json" />
+    <EmbeddedResource Include="../AutoGATE.RouteStudy/BirdPaths.json" LogicalName="BirdPaths.json" />
+    <EmbeddedResource Include="../AutoGATE.RouteStudy/LeapPaths.gz" LogicalName="LeapPaths.gz" />
+    <Reference Include="$(DalamudLibPath)\Dalamud.dll;$(DalamudLibPath)\Dalamud.Bindings.ImGui.dll;$(DalamudLibPath)\FFXIVClientStructs.dll;$(DalamudLibPath)\InteropGenerator.Runtime.dll;$(DalamudLibPath)\Lumina.dll;$(DalamudLibPath)\Lumina.Excel.dll" Private="false" />
+    <None Update="AutoGATE.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Saucy-LICENCE.txt;README.md" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

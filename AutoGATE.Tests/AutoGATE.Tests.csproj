@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../AutoGATE/CalibrationDefaults.json" LogicalName="CalibrationDefaults.json" />
+    <Compile Include="../AutoGATE/SliceRules.cs" Link="SliceRules.cs" />
+    <EmbeddedResource Include="../AutoGATE.RouteStudy/BirdPaths.json" LogicalName="BirdPaths.json" />
+    <Compile Include="../AutoGATE/Bird.cs" Link="Bird.cs" />
+    <EmbeddedResource Include="../AutoGATE.RouteStudy/LeapPaths.gz" LogicalName="LeapPaths.gz" />
+    <Compile Include="../AutoGATE/LeapPath.cs" Link="LeapPath.cs" />
+    <Compile Include="../AutoGATE/Core.cs" Link="Core.cs" />
+    <Compile Include="../AutoGATE/JumpRecorder.cs" Link="JumpRecorder.cs" />
+    <Compile Include="../AutoGATE/JumpGeometry.cs" Link="JumpGeometry.cs" />
+    <Compile Include="../AutoGATE/Slope.cs" Link="Slope.cs" />
+    <Compile Include="../AutoGATE/Ballistics.cs" Link="Ballistics.cs" />
+    <Compile Include="../AutoGATE/ShortJump.cs" Link="ShortJump.cs" />
+    <Compile Include="../AutoGATE/Diagnostics.cs" Link="Diagnostics.cs" />
+  </ItemGroup>
+</Project>
