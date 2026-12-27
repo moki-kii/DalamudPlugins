@@ -22,13 +22,15 @@ internal unsafe class DuoCombat(RotationHost host,RunDiagnostics trace,Func<Time
     private long next, heal, dart, shield, shot, readySince;
     private (ulong boss,ulong me,ulong ally,uint job) context;
     private bool tried;
-    private long idle;
+    private long idle,b2Cure;
+    private readonly SwordRescue rescue=new();
 
     public void Stop()
     {
         if (tried) host.ReleaseProbe();
         tried=Pull=false;
         context=default;
+        rescue.Reset(); b2Cure=0;
         idle=next=heal=dart=shield=shot=readySince=Accepted=0;
         Status="关闭"; Last=Slots="";
     }
@@ -59,10 +61,13 @@ internal unsafe class DuoCombat(RotationHost host,RunDiagnostics trace,Func<Time
         if (context!=key)
         {
             if(host.Adapter.Attached) host.Adapter.Reset();
+            rescue.Reset(); b2Cure=0;
             context=key; idle=0; readySince=now; heal=dart=shot=0;
         }
         if (fighting) readySince=0;
         else if (readySince==0) readySince=now;
+        if (!fighting) rescue.Reset();
+        var danger=fighting ? rescue.Update(s,movement.Scene,me,ally) : null;
         if (now<next) return;
         next=now+50;
         uint first=0,second=0;
@@ -121,6 +126,40 @@ internal unsafe class DuoCombat(RotationHost host,RunDiagnostics trace,Func<Time
             if(ok) { next=now+120; Accepted++; idle=0; }
             Status=Last;
             return ok;
+        }
+        if (danger!=null)
+        {
+            // Do not let the routine nine-second shield throttle suppress a lethal B2.
+            if (rescue.Protect)
+            {
+                bool inRange=boss.IsTargetable && me.Position.DistanceTo(t.Position)<=boss.HitboxRadius+4.5f;
+                foreach (var action in SwordRescue.Defenses(me,ally,danger.IsLocal,Has(DuoBattle.Rampart),inRange))
+                {
+                    IGameObject? recipient=action.Target switch
+                    {
+                        DefenseTarget.Self=>player,
+                        DefenseTarget.Partner=>Plugin.ObjectTable.SearchById(ally.GameObjectId),
+                        _=>boss
+                    };
+                    if (recipient!=null && Use(action.Id,recipient,action.Label))
+                    {
+                        rescue.Shielded(); shield=now+9000;
+                        return;
+                    }
+                }
+            }
+            // Recheck real action availability after impact, even if a pre-heal was just used.
+            if (Has(DuoBattle.Cure) && rescue.NeedCure(danger) && (rescue.AfterHit || now>=b2Cure) &&
+                (danger.IsLocal || me.Position.DistanceTo(ally.Position)<=29.5f))
+            {
+                var recipient=Plugin.ObjectTable.SearchById(danger.GameObjectId);
+                if (recipient!=null && Use(DuoBattle.Cure,recipient,rescue.AfterHit?"B2 命中急救":"B2 提前补血"))
+                {
+                    rescue.Healed(); b2Cure=now+1100; heal=now+1500;
+                    return;
+                }
+            }
+            if (rescue.Reserve) { Status="B2 等待折线剑结算与急救"; return; }
         }
         if (fighting && Has(DuoBattle.Cure) && now>=heal && DuoBattle.Patient(me,ally) is {} patient)
         {

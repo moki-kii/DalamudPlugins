@@ -242,6 +242,49 @@ internal static class ArenaTests
             var will=SwordWillObservation.Ok([new(70,0x4B19,true,TetherScan.Ok([new(371,0,70,71)])),
                 new(71,0x4B1E,true,TetherScan.Ok([new(371,0,71,11)]))]);
             Test("B2",Snap(status:4780) with {SwordWill=will},[Cast(0,0,-18,0,70,0x4B19),Cast(0,0,-10,0,71,0x4B1E)]);
+            {
+                // North source at (180,-835), pivot tracks Z. The knight has EW red.
+                var b2Snap=Snap(status:4775,theirs:4773) with {SwordWill=will};
+                var knight=b2Snap.Players[0] with {Job=19,CurrentHp=175328,MaxHp=263815};
+                var gunner=b2Snap.Players[1] with {Job=31};
+                var blade=Cast(0,10,-20,0,70,0x4B19);
+                var windup=new ArenaFrame([blade,Cast(48652,10,-20,id:75) with {Remaining=6.7f}],[]);
+                var rescue=new SwordRescue();
+                ObservedPlayer? Step(long ms,ObservedPlayer player,ArenaFrame? frame=null)=>
+                    rescue.Update(b2Snap with {CollectedAtMs=ms,SwordWill=ms==10000?will:null},frame,player,gunner);
+                check(Step(10000,knight,windup)==knight && rescue.NeedCure(knight) && !rescue.Protect &&
+                    DuoBattle.Patient(knight,gunner)==null,"B2 东西双红北剑 66% 血提前治疗");
+                var full=knight with {CurrentHp=263815};
+                Step(11000,full); Step(12000,full);
+                check(rescue.Protect && !rescue.NeedCure(full),"B2 满血仍在剑前开减伤");
+                var choices=SwordRescue.Defenses(knight,gunner,true,true,true).Select(a=>a.Id).ToArray();
+                check(choices[0]==30 && choices.Contains(7531u) && choices.Contains(DuoBattle.Rampart),"B2 神圣领域优先，冷却时可退回铁壁");
+                rescue.Shielded();
+                for(int tick=13;tick<=17;tick++) Step(tick*1000,knight);
+                check(rescue.Reserve && !rescue.Protect,"B2 连线消失仍留出急救窗口");
+                Step(17200,knight,new([],[new(0,46657,71,At())]));
+                check(rescue.AfterHit && !rescue.NeedCure(knight),"B2 事件先到时等实际扣血");
+                var injured=knight with {CurrentHp=22096};
+                Step(17500,injured);
+                check(rescue.NeedCure(injured) && rescue.Reserve,"B2 折线剑扣血 153232 后立即自救");
+                rescue.Healed();
+                check(!rescue.NeedCure(injured) && !rescue.Reserve,"B2 成功提交后恢复常规循环");
+                rescue.Reset();
+                check(Step(10000,knight with {Statuses=[new(4784,0,8)]},windup)==null,"B2 南北双红遇北剑有安全面，不抢减伤");
+                var east=new ArenaFrame([blade with {Pos=At(20,-10)}],[]);
+                var ns=knight with {Statuses=[new(4784,0,8)]};
+                check(Step(10000,ns,east)==ns,"B2 南北双红遇东剑需救援");
+                rescue.Reset();
+                var partnerWill=SwordWillObservation.Ok([new(70,0x4B19,true,TetherScan.Ok([new(371,0,70,71)])),
+                    new(71,0x4B1E,true,TetherScan.Ok([new(371,0,71,22)]))]);
+                var partnerKnight=knight with {GameObjectId=22,IsLocal=false};
+                var localGunner=gunner with {GameObjectId=11,IsLocal=true};
+                check(rescue.Update(b2Snap with {SwordWill=partnerWill},windup,localGunner,partnerKnight)==partnerKnight &&
+                    rescue.NeedCure(partnerKnight) && SwordRescue.Defenses(localGunner,partnerKnight,false,true,false).First().Id==16889,
+                    "B2 机工按实际连线帮骑士补血并优先团队减伤");
+                rescue.Update(b2Snap with {SessionGeneration=99,SwordWill=null},windup,localGunner,partnerKnight);
+                check(!rescue.Active,"B2 新场次清空旧救援");
+            }
             // 0.41.6 B2: horizontal 0x4B19->0x4B1E rail with N red (4780) stands perpendicular north of rail instead of chasing south
             var horizWill=SwordWillObservation.Ok([new(72,0x4B19,true,TetherScan.Ok([new(371,0,72,73)])),
                 new(73,0x4B1E,true,TetherScan.Ok([new(371,0,73,11)]))]);
