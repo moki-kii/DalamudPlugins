@@ -313,18 +313,27 @@ internal static class ArenaTests
             for(int k=1;k<=7;k++)
             {
                 var hold=Test("B6",atCorner with {CollectedAtMs=10000+500*k},[],reset:false);
+                check(hold.AllowsAction(119,1.5f)==(k<=4),"B6 到角后读条，预留离角时间");
                 check(!hold.HoldOffense && hold.KeepPosition && hold.Goal==corner.Goal,"B6 读条结束后仍留角，不回攻击距离");
             }
             var crosses=new[]{Cast(46671,18,-18,0,51),Cast(46671,18,-18,MathF.PI/4,52),
                 Cast(46671,-18,18,0,53),Cast(46671,-18,18,MathF.PI/4,54)};
             var dodge=Test("B6",atCorner with {CollectedAtMs=13600},crosses,reset:false);
-            check(dodge.HoldOffense && dodge.Goal is {} gap && crosses.All(o=>!o.Cross(gap,4.8f)),
+            check(!dodge.HoldOffense && dodge.AllowsAction(24,0) && !dodge.AllowsAction(119,1.5f) && dodge.Goal is {} gap && crosses.All(o=>!o.Cross(gap,4.8f)),
                 "B6 八向线出现立刻离角，避开两组十字");
             var combo=crosses.Append(Cast(46680,0,0,2.31f,55)).ToArray();
             var overlap=Test("B6",Snap(x:13*sign,z:-6*sign) with {CollectedAtMs=14100},combo,require:false,reset:false);
             var final=overlap.Goal ?? At(13*sign,-6*sign);
-            check(overlap.HoldOffense && combo[^1].Along(final)<-1 && crosses.All(o=>!o.Cross(final,4.8f)),
+            check(!overlap.HoldOffense && overlap.AllowsAction(24,0) && combo[^1].Along(final)<-1 && crosses.All(o=>!o.Cross(final,4.8f)),
                 "B6 已安全可停留，否则必须走到半场与两组十字的共同安全点");
+            var halfSnap=Snap(x:13*sign,z:-6*sign) with {CollectedAtMs=14120};
+            var halfFrame=new ArenaFrame([combo[^1] with {Angle=sign>0?-MathF.PI/2:MathF.PI/2,Remaining=3.3f}],[]);
+            var closeHalf=plan.Evaluate(halfSnap,halfFrame,guard,new ArenaRoute(boss,halfFrame).Safe,meleeReach:7.25f);
+            check(closeHalf.Goal is {} hp && hp.DistanceTo(At())<7 && halfFrame.Actors[0].Along(hp)<-1,"B6 八向线结束立即贴回安全半场");
+            var settled=plan.Evaluate(Snap(x:final.X-At().X,z:final.Z-At().Z) with {CollectedAtMs=14150},
+                new([combo[^1] with {Remaining=3.4f}],[]),guard,_=>true);
+            check(!settled.HoldOffense && settled.AllowsAction(119,2.5f) && !settled.AllowsAction(119,3f) &&
+                !settled.AllowsAction(16461,0),"B6 安全半场可读条，不放超时技能或突进");
             var freed=plan.Evaluate(Snap() with {CollectedAtMs=14200},new ArenaFrame([],[]),guard,_=>true);
             check(!freed.HoldOffense && freed.Goal==null,"B6 结算后不再回角");
             var alt=Test("B6",Snap(),[Cast(46677),Cast(46747,18*sign,-18*sign,0,52)]);
@@ -345,6 +354,16 @@ internal static class ArenaTests
             // 0.41.2 C1: wait for 45433 to finish before advancing flight segment after 45431
             var c1Plan=new ArenaPlan();
             var c1Lanes=new[]{Cast(0,0,-19.9f,0,40,0x4A75,41),Cast(0,0,19.9f,0,41,0x4A75,42),Cast(0,19.9f,0,0,42,0x4A75)};
+            foreach(uint id in new uint[]{45427,47026})
+            {
+                var from=Snap(x:0,z:0) with {Target=Snap().Target! with {Position=At(0,-19.9f)}};
+                var startFlight=Cast(id,0,-19.9f,0,33) with {Remaining=9.7f};
+                var approach=new ArenaPlan().Evaluate(from,new([startFlight,..c1Lanes],[]),guard,_=>true,meleeReach:7.25f);
+                check(approach.Goal is {} hit && hit.DistanceTo(startFlight.Pos)<7 && hit.X<At(-2.8f).X,
+                    "C1 普通与复杂长读条靠近场边安全侧近战");
+                var lateFlight=new ArenaPlan().Evaluate(from,new([startFlight with {Remaining=.8f},..c1Lanes],[]),guard,_=>true,meleeReach:7.25f);
+                check(lateFlight.Goal is {} avoid && avoid.DistanceTo(startFlight.Pos)>10,"C1 临近结算只躲半场");
+            }
             var c1Snap=Snap(x:-4,z:18);
             c1Plan.Evaluate(c1Snap,new([Cast(47026,0,-19.9f,0,33),..c1Lanes],[]),guard,_=>true);
             var c1Hold=c1Plan.Evaluate(c1Snap with {CollectedAtMs=10200},new([Cast(45433,0,-19.9f,0,34) with {Remaining=.3f},..c1Lanes],[new(0,45431,33,At(0,-19.9f))]),guard,_=>true);
@@ -362,6 +381,13 @@ internal static class ArenaTests
             check(keep45432.Goal is {} pk && pk.Z>At().Z+2f,"C2 45428 转 45432 后保持安全半场不丢点");
             Test("C3",Snap(),[Cast(45461)],[new(34,624,33,At())]);
             // 0.41.6 C3: 45461/45462 yellow strip runs East-West along Z=enemy.Z (perpendicular to Angle=PI), dodge before arrow and block route across it
+            var lineStart=Snap(wire:84,x:-8,z:-6);
+            var lineFrame=new ArenaFrame([Cast(45462,0,0,MathF.PI,33) with {Remaining=13}],[new(34,625,33,At())]);
+            var closer=new ArenaPlan().Evaluate(lineStart,lineFrame,guard,_=>true,meleeReach:7.25f);
+            check(closer.DirectOnly && closer.Goal is {} midPos && midPos.DistanceTo(At())<7 && midPos.Z<At(0,-3).Z,"C3 接线开场避开线段贴近首领");
+            var localLine=lineStart with {Target=lineStart.Target! with {TetherScan=TetherScan.Ok([new(84,0,33,11)])}};
+            var stay=new ArenaPlan().Evaluate(localLine,lineFrame,guard,_=>true,meleeReach:7.25f);
+            check(stay.Goal is {} h && h.DistanceTo(At())<7 && h.DistanceTo(At(-5.32f,-3.99f))<.1f,"C3 持线沿原方向靠近不甩线");
             var c3Yellow=Test("C3",Snap(x:-10,z:-1.35f),[Cast(45462,0,0,MathF.PI,33) with {Remaining=15f}]);
             check(c3Yellow.Goal is {} yg && Math.Abs(yg.Z-At().Z)>=2.8f,"C3 四连刀前等箭头期间立即让出东西向小黄条");
             var c3StripRoute=new ArenaRoute(boss,new([Cast(45462,0,0,MathF.PI,33) with {Remaining=.5f}],[]));
@@ -403,6 +429,8 @@ internal static class ArenaTests
             check(Test("C4",Snap(status:4616),gems).Goal==At(15,-15),"单陪伴同格");
             Test("C5",Snap(),[Cast(46946,0,20,0,70),Cast(46947,20,0,0,71),
                 Cast(0,0,20,0,40,0x4A75,41),Cast(0,0,-20,0,41,0x4A75),Cast(0,20,0,0,42,0x4A75,43),Cast(0,-20,0,0,43,0x4A75),Cast(45043)]);
+            var setup5=new ArenaPlan().Evaluate(Snap(x:11),new([Cast(47024) with {Remaining=3.7f}],[]),guard,_=>true,meleeReach:7.25f);
+            check(setup5.Goal is {} c5near && c5near.DistanceTo(At())<7,"C5 分身出现前先贴近首领");
             var carpet=new ArenaPlan();
             var mounts=new[]{Cast(0,0,20,0,40,0x4A75,41),Cast(0,0,-20,0,41,0x4A75),
                 Cast(0,20,0,0,42,0x4A75,43),Cast(0,-20,0,0,43,0x4A75)};

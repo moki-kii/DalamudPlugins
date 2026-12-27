@@ -24,7 +24,15 @@ public sealed partial class ArenaPlan
         if (Has(46671,46679,46680) && (swordCorner.HasValue || Recent(46677,14000)))
         {
             swordCorner=null;
-            return Escape("B6","离开落圈，躲八向线与半场",Gaps) with { HoldOffense=true };
+            bool safeHere=Gaps(self) && Safe(self);
+            var deadline=casts.Where(o=>o.Cast is 46671 or 46680)
+                .Select(o=>float.IsFinite(o.Remaining)?o.Remaining:0).DefaultIfEmpty(0).Min();
+            var move=safeHere ? new ArenaDecision("B6","安全缝内输出") :
+                Find("B6","离开落圈，躲八向线与半场",Gaps);
+            // Leave the corner by the shortest escape first. Close in once the rays clear.
+            if (!Has(46671) && Has(46680) && MeleePoint(Gaps,(deadline-.7f)*4.4f) is {} near)
+                move=new("B6","沿安全半场靠近首领",near);
+            return move with { KeepPosition=true,CastWindow=safeHere && move.Goal==null ? Math.Max(0,deadline-.65f) : 0 };
         }
         if (Has(46677) || swordCorner.HasValue && Recent(46677,6000))
         {
@@ -36,8 +44,12 @@ public sealed partial class ArenaPlan
                 swordCorner=Gaps(primary) && Safe(primary) ? primary :
                     Gaps(alternate) && Safe(alternate) ? alternate : null;
             }
+            // Observed helper gap ~5s after Silent Eight. Budget only its first 3.5s.
+            var remaining=casts.FirstOrDefault(o=>o.Cast==46677)?.Remaining ?? 0;
+            float window=swordCorner is {} point && self.DistanceTo(point)<.55f && float.IsFinite(remaining)
+                ? Math.Max(0,remaining+3.5f-(time-seen[46677])/1000f) : 0;
             return new ArenaDecision("B6",swordCorner.HasValue ? "固定角落放圈，等八向线出现" : "角落暂不可用，暂停输出",swordCorner)
-                { HoldOffense=!swordCorner.HasValue, KeepPosition=true, CastWindow=0 };
+                { HoldOffense=!swordCorner.HasValue, KeepPosition=true, CastWindow=window };
         }
         swordCorner=null;
         if (PairLine(163))

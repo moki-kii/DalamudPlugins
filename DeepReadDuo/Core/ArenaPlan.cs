@@ -13,6 +13,7 @@ public sealed record ArenaDecision(string Code,string Text,Planar? Goal = null)
 {
     public bool HoldOffense { get; init; }
     public bool KeepPosition { get; init; }
+    public bool DirectOnly { get; init; }
     public float CastWindow { get; init; }=float.PositiveInfinity;
     public bool AllowsAction(uint id,float castSeconds) =>
         castSeconds<=CastWindow && (!KeepPosition || id is not
@@ -33,6 +34,7 @@ public sealed partial class ArenaPlan
     private SceneActor[] casts = [];
     private TetherProjection lines = null!;
     private Planar center, self, other, enemy;
+    private float reach;
     private int side;
     private long generation, time, last;
     private bool edgeFire;
@@ -74,7 +76,7 @@ public sealed partial class ArenaPlan
         tide = lastGoal = null;
         lastCode = ""; marked = 0;
     }
-    public ArenaDecision Evaluate(ObservationSnapshot snap, ArenaFrame? frame, DisplacementGuard guard, Func<Planar,bool> safe, Func<SceneActor,bool>? immediate=null)
+    public ArenaDecision Evaluate(ObservationSnapshot snap, ArenaFrame? frame, DisplacementGuard guard, Func<Planar,bool> safe, Func<SceneActor,bool>? immediate=null,float meleeReach=0)
     {
         s = snap; this.immediate=immediate;
         if (frame == null || !s.ModuleActive || !s.Match.Matched || s.Match.Profile is not {} b ||
@@ -97,6 +99,7 @@ public sealed partial class ArenaPlan
         generation = s.SessionGeneration; actor = t.GameObjectId; last = time;
         localId = me.GameObjectId; partnerId = partner.GameObjectId; slot = s.Party.LocalSlot.Value;
         self = me.Position; other = partner.Position; enemy = t.Position;
+        reach=t.IsTargetable && float.IsFinite(meleeReach) ? meleeReach : 0;
         center = new(b.Center.X,b.Center.Y); side = slot == DuoSlot.One ? 1 : -1;
         lines = TetherProjectionBuilder.Build(s);
         casts = frame.Actors.Where(x=>x.Cast != 0).OrderBy(x=>x.Remaining).ToArray();
@@ -198,6 +201,21 @@ public sealed partial class ArenaPlan
         var dir = self.DistanceTo(other) < .5f ? At(14*side,0) : Mix(other,self,1+distance/Math.Max(1,self.DistanceTo(other)));
         return Find(code,text,p=>ok(p) && p.DistanceTo(other)>distance,dir);
     }
+    // Search from the near side of the hitbox, never relaxing the mechanic predicate.
+    private Planar? MeleePoint(Func<Planar,bool> legal,float maxTravel=float.PositiveInfinity)
+    {
+        if (reach<=1 || self.DistanceTo(enemy)<=reach && legal(self) && Safe(self)) return null;
+        float start=MathF.Atan2(self.Z-enemy.Z,self.X-enemy.X);
+        for(int i=0;i<32;i++)
+        {
+            float angle=start+((i+1)/2)*(i%2==0?1:-1)*MathF.PI/16;
+            var p=new Planar(enemy.X+(reach-.6f)*MathF.Cos(angle),enemy.Z+(reach-.6f)*MathF.Sin(angle));
+            float travel=self.DistanceTo(p);
+            if(travel<=maxTravel && legal(p) && Safe(p)) return p;
+        }
+        return null;
+    }
+
     private ArenaDecision Transfer(string code,bool holderLocal,bool change,Func<Planar,bool> ok)
     {
         var holder = holderLocal ? self : other;
@@ -221,6 +239,21 @@ public sealed partial class ArenaPlan
             return Find(code,"进首领与持线人之间截线",
                 p=>ok(p) && Segment(p,enemy,holder)<1.1f && p.DistanceTo(enemy)>.8f && p.DistanceTo(holder)>1,
                 Mix(enemy,holder,.48f));
+        }
+        if (!change && reach>1 && self.DistanceTo(enemy)>reach)
+        {
+            // Keep the holder on the original ray. The partner must not cut across it en route.
+            bool CanClose(Planar p)
+            {
+                if (!ok(p)) return false;
+                if (holderLocal) return Segment(p,enemy,self)<.15f && Segment(other,enemy,self)>2;
+                for(int i=0;i<=12;i++)
+                    if (Segment(Mix(self,p,i/12f),enemy,other)<2.6f) return false;
+                return true;
+            }
+            if (MeleePoint(CanClose) is {} close)
+                return new ArenaDecision(code,holderLocal?"沿原线靠近首领":"避开搭档的线靠近首领",close)
+                    {KeepPosition=true,CastWindow=0,DirectOnly=true};
         }
         if (!holderLocal) return Escape(code,"避开搭档的线",p=>ok(p) && Segment(p,enemy,holder)>2);
         var outward = Mix(enemy,self,Math.Max(1,9f/enemy.DistanceTo(self)));

@@ -10,11 +10,23 @@ public sealed partial class ArenaPlan
     private long clonesAt,carpetUntil;
     private bool departed;
 
-    private ArenaDecision TimeFlight(ArenaDecision move,float remaining)
+    private ArenaDecision TimeFlight(ArenaDecision move,float remaining,Func<Planar,bool> legal)
     {
         move=move with { KeepPosition=true,CastWindow=0 };
-        if (departed || move.Goal is not {} goal || !float.IsFinite(remaining) ||
-            remaining<=0 || self.DistanceTo(goal)<.55f || !Safe(self)) return move;
+        if (!float.IsFinite(remaining) || remaining<=0) return move;
+        if (reach>1 && !departed)
+        {
+            if (self.DistanceTo(enemy)<=reach && legal(self) && Safe(self))
+                return new ArenaDecision(move.Code,"飞毯安全侧近战输出")
+                    { KeepPosition=true,CastWindow=Math.Max(0,remaining-.8f) };
+            if (MeleePoint(legal,(remaining-1.2f)*4.4f) is {} near)
+                return new ArenaDecision(move.Code,"贴近飞毯安全侧输出",near)
+                    { KeepPosition=true,CastWindow=0 };
+        }
+        if (!Safe(self)) return move;
+        if (move.Goal is not {} goal || self.DistanceTo(goal)<.55f)
+            return move with { CastWindow=Math.Max(0,remaining-.8f) };
+        if (departed) return move;
         // Normal walking speed only. Allow for turning, route corrections and a late frame.
         float reserve=1.6f+self.DistanceTo(goal)*1.25f/5.5f;
         if (remaining<=reserve)
@@ -128,9 +140,12 @@ public sealed partial class ArenaPlan
             var move=flight.Count==2
                 ? Find("C1","沿真路线避半场并靠向落点",p=>FlightClear(a,b,p,left),b)
                 : Escape("C1","沿真路线避半场",p=>FlightClear(a,b,p,left));
-            if (flightCast is 47025 or 47026 && !Has(45432,45433) &&
-                casts.FirstOrDefault(o=>o.Cast==flightCast) is {} longCast)
-                return TimeFlight(move,longCast.Remaining);
+            if (!Has(45432,45433) && casts.FirstOrDefault(o=>o.Cast==flightCast) is {} longCast)
+            {
+                // Even the first 10s flight can be attacked from its safe side.
+                bool Side(Planar p)=>FlightClear(a,b,p,left) && Clear(p);
+                return TimeFlight(move,longCast.Remaining,Side);
+            }
             return move;
         }
         var doubles=casts.Where(o=>o.Cast is 46946 or 46947).ToArray();
@@ -151,7 +166,13 @@ public sealed partial class ArenaPlan
         if (Has(47024,45043,46946,46947,46950,46951) || returning.Length>0 ||
             time<carpetUntil || clones.Count==2 && time-clonesAt<4500)
         {
-            if (clones.Count!=2) return new("C5","等待两条分身路线");
+            if (clones.Count!=2)
+            {
+                if (casts.FirstOrDefault(o=>o.Cast==47024) is {} setup && !Has(45043,46946,46947) &&
+                    float.IsFinite(setup.Remaining) && MeleePoint(Clear,(setup.Remaining-.5f)*4.4f) is {} near)
+                    return new ArenaDecision("C5","分身出现前靠近首领",near) { KeepPosition=true,CastWindow=0 };
+                return new("C5","等待两条分身路线");
+            }
             if (Has(45043) && time<carpetUntil)
             {
                 Planar? hold=lastCode=="C5" && lastGoal is {} prior && Clear(prior) && Safe(prior) ? prior : null;
@@ -171,7 +192,10 @@ public sealed partial class ArenaPlan
             }
             var move=Find("C5","同扇区避双分身与十字",Legal,center,true);
             if (doubles.Length==2 && !Has(46950,46951,47020,47021) && time>=carpetUntil)
-                return TimeFlight(move,casts.Where(o=>o.Cast is 46946 or 46947 or 45043).Min(o=>o.Remaining));
+            {
+                float remaining=casts.Where(o=>o.Cast is 46946 or 46947 or 45043).Min(o=>o.Remaining);
+                return TimeFlight(move,remaining,Legal);
+            }
             return move with { KeepPosition=true,CastWindow=0 };
         }
         bool solo=Status(me,(uint)Encounters.Pari.SID.CurseOfSolitude) && Status(partner,(uint)Encounters.Pari.SID.CurseOfSolitude);

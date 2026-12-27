@@ -233,7 +233,8 @@ internal sealed unsafe class WaterLinkMovement(IGameInteropProvider interop, IGa
         var trailPoints=trail.Update(s,frame);
         var route = new ArenaRoute(profile,frame,s.Players.FirstOrDefault(p=>p.IsLocal)?.Position,trailPoints);
         route.AdditionalClear=planner.FieldClear;
-        Decision = All ? planner.Evaluate(s,frame,guard,route.Safe,route.Immediate) :
+        Decision = All ? planner.Evaluate(s,frame,guard,route.Safe,route.Immediate,
+            job!=0 && !DuoBattle.IsRanged(job) && radius is >0 ? radius.Value+2.25f : 0) :
             new ArenaDecision("A4","水线模式",WaterLink.LocalStep(s,guard));
         if (All)
         {
@@ -299,6 +300,8 @@ internal sealed unsafe class WaterLinkMovement(IGameInteropProvider interop, IGa
         }
         if (!float.IsFinite(reference)) return;
         Planar? next = route!=null ? route.Next(me.Position,goal) : me.Position.DistanceTo(goal)<.55f ? null : goal;
+        // A detour around an obstacle can steal the tether even if the goal is clear.
+        if (Decision.DirectOnly && next!=goal) next=null;
         if (next==null)
         {
             since=0;
