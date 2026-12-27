@@ -9,7 +9,7 @@ using DeepReadDuo.Core;
 namespace DeepReadDuo.Services;
 
 /// <summary>
-/// 本地观察会话，可单独启用水线步行。不联网、不写 BossMod、全自动模式由 DuoCombat 派发技能。
+/// 本地观察会话，可单独启用水线步行。只读观察不控制外部插件，全自动模式由 DuoCombat 派发技能。
 /// 每帧重新读取模块、目标、队伍和本机角色；任一读取异常都清空快照并停止。
 /// </summary>
 public sealed class Coordinator : IDisposable
@@ -92,7 +92,7 @@ public sealed class Coordinator : IDisposable
     public void StopRepairTest()
     {
         Travel.Repair.Stop();
-        if (!IsObserving) Movement.Stop();
+        if (!IsObserving) { Movement.Stop(); _plugin.Exclusive.Release(); _plugin.External.Release(); }
     }
 
     public void UpdateTestRepair()
@@ -122,7 +122,7 @@ public sealed class Coordinator : IDisposable
     {
         _plugin = plugin;
         replays=new(pluginInterface.GetPluginConfigDirectory());
-        _rotation = rotation; Combat=new(rotation,trace,WatchCall); Gui=gui; Travel=new(gui,scanner,clientState,dataManager,trace);
+        _rotation = rotation; Combat=new(rotation,trace,WatchCall,plugin.Exclusive); Gui=gui; Travel=new(gui,scanner,clientState,dataManager,trace);
         _partyList = partyList;
         _playerState = playerState;
         Movement = new(interop, config, scanner);
@@ -159,6 +159,7 @@ public sealed class Coordinator : IDisposable
     public void Stop(string reason = "本机手动停止")
     {
         var wasAll=Movement.All;
+        _plugin.Exclusive.Release(); _plugin.External.Release();
         Movement.Stop(); Combat.Stop(); Travel.Reset();
         if (wasAll && _plugin.Configuration.LogEnabled) reason+=" · "+Movement.Coverage;
         Guard = default;

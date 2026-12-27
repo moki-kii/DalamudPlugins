@@ -6,7 +6,7 @@ using NativeObject = FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject;
 
 namespace DeepReadDuo.Services;
 
-internal unsafe class DuoCombat(RotationHost host,RunDiagnostics trace,Func<Timer?> watch)
+internal unsafe class DuoCombat(RotationHost host,RunDiagnostics trace,Func<Timer?> watch,ExclusiveActions exclusive)
 {
     public bool Pull;
     public static bool Loading => Plugin.Conditions[ConditionFlag.BetweenAreas] || Plugin.Conditions[ConditionFlag.BetweenAreas51] ||
@@ -106,7 +106,7 @@ internal unsafe class DuoCombat(RotationHost host,RunDiagnostics trace,Func<Time
             if(code!=0) return Block("status",code);
             if(!ActionManager.CanUseActionOnTarget(id,(NativeObject*)target.Address)) return Block("invalid");
 
-            var ok=mgr->UseAction(ActionType.Action,id,target.GameObjectId);
+            var ok=exclusive.Submit(mgr,id,target.GameObjectId);
             Last=$"{label} {id} "+(ok?"已提交":"被拒绝");
             trace.Add(new("submit",label,id,"L",role,ok?1:0));
             if(ok) { next=now+120; Accepted++; idle=0; }
@@ -164,8 +164,15 @@ internal unsafe class DuoCombat(RotationHost host,RunDiagnostics trace,Func<Time
         { Plugin.TargetManager.Target=boss; Status="选中首领"; return; }
         if (!fighting)
         {
-            uint opener=player.ClassJob.RowId switch {19=>24,21=>46,32=>3624,37=>16143,_=>0};
-            if (opener!=0 && Use(opener,boss,"开怪")) return;
+            // Do not depend on a pre-combat rotation candidate. Retry only after all normal gates pass again.
+            next=now+400;
+            var basic=DuoBattle.Opener(player.ClassJob.RowId);
+            if (basic!=0)
+            {
+                var opener=mgr->GetAdjustedActionId(basic);
+                if (opener!=0 && Use(opener,boss,"开怪")) { next=now+800; return; }
+                Status="等待开怪技能可用";
+            }
         }
         if (Has(DuoBattle.Dart) && now>=dart && Use(DuoBattle.Dart,boss,"持续伤害")) { dart=now+27500; return; }
         if (Has(DuoBattle.Shot) && now>=shot && Use(DuoBattle.Shot,boss,"鹰眼击")) { shot=now+1500; return; }
@@ -178,7 +185,7 @@ internal unsafe class DuoCombat(RotationHost host,RunDiagnostics trace,Func<Time
             if(sample.CallMs>=100) trace.Add(new("rsr","slow-ms",sample.Candidate,Value:sample.CallMs));
             trace.Change("rsr",new("rsr",sample.Reason,sample.Candidate,"L",sample.Target,sample.Corrected?1:0),now,2000);
         }
-        if (e==null) { Status="内置核心不可用，请停止后重启自动模式"; return; }
+        if (e==null) { Status=fighting?"内置核心不可用，请停止后重启自动模式":"内置核心不可用，重试职业开怪"; return; }
         Status="等待可用技能 "+e.Reading.Reason;
         if (DuoBattle.Allowed(e.Action,e.TargetKind,e.TargetObjectId,t.GameObjectId,me.GameObjectId))
             Use(e.Action,e.TargetKind==CoreCandidateTarget.CurrentBoss?boss:player,"内置战斗");

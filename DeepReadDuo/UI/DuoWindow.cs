@@ -199,6 +199,28 @@ public sealed class DuoWindow
         if (ImGui.Checkbox("自动退本并循环重排（领完奖励退本，队长重排 / 队员确认）", ref autoRequeue))
         { cfg.AutoRequeue = autoRequeue; _plugin.SaveConfig(); }
 
+        bool pauseExternal=cfg.PauseExternalAutomation;
+        if (ImGui.Checkbox("接管时暂停外部寻路和自动战斗",ref pauseExternal))
+        {
+            cfg.PauseExternalAutomation=pauseExternal;
+            _plugin.SaveConfig();
+            _plugin.SyncExternal();
+        }
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("本内暂停 BossMod 和 vnavmesh，修理期间只暂停移动。关闭独占或独占失败时会尝试关闭外置 RSR，需手动恢复。");
+        if (cfg.PauseExternalAutomation)
+        {
+            bool exclusive=cfg.ExclusiveSkills;
+            if (ImGui.Checkbox("独占出招（同时拦截手动战斗技能）",ref exclusive))
+            {
+                cfg.ExclusiveSkills=exclusive;
+                _plugin.SaveConfig();
+                _plugin.SyncExternal();
+            }
+            if (_plugin.Exclusive.Status.Length>0) ImGui.TextWrapped(_plugin.Exclusive.Status);
+        }
+        if (_plugin.External.Status.Length>0) ImGui.TextWrapped(_plugin.External.Status);
+
         bool autoRepair = cfg.AutoRepair;
         if (ImGui.Checkbox("自动修理装备（打完尾王耐久 <30% 发 [DRD] 1，出本传海都修完发 [DRD] 2）", ref autoRepair))
         { cfg.AutoRepair = autoRepair; _plugin.SaveConfig(); }

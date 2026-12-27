@@ -82,7 +82,7 @@ public sealed class BossModControlLease
         return TryReadFlag("ForbidActions", out forbidden);
     }
 
-    /// <summary>写入并回读确认。只读诊断不会调用本方法；当前版本也没有任何命令调用它。</summary>
+    /// <summary>写入并回读确认。仅供接管与恢复调用，诊断不写入。</summary>
     public bool TryWriteActionsForbidden(bool forbidden)
     {
         if (TryReadFlag("AllowActions", out _))

@@ -4,6 +4,15 @@ internal static class ArenaTests
 {
     public static void Run(Action<bool,string> check)
     {
+        uint[] jobs={19,20,21,22,23,24,25,27,28,30,31,32,33,34,35,36,37,38,39,40,41,42};
+        foreach (var job in jobs)
+            check(DuoBattle.Opener(job)>8,$"职业 {job} 有独立开怪技能");
+        check(DuoBattle.Opener(23)==97 && DuoBattle.Opener(31)==2866 && DuoBattle.Opener(38)==15989,
+            "诗人机工舞者基础单体技能");
+        check(DuoBattle.Opener(27)==163 && DuoBattle.Opener(28)==17869,"召唤和学者使用各自的毁灭");
+        check(DuoBattle.Opener(0)==0 && DuoBattle.Opener(8)==0 && DuoBattle.Opener(999)==0,"未知和生产职业不猜技能");
+        check(jobs.Where(DuoBattle.IsRanged).SequenceEqual(new uint[]{23,24,25,27,28,31,33,35,36,38,40,42}),
+            "物远法系与治疗按远程站位");
         var guard=new DisplacementGuard(true,true,true);
         var codes=new HashSet<string>();
         var empty=TetherScan.Ok([]);
@@ -28,6 +37,8 @@ internal static class ArenaTests
             var valid=Snap();
             var me=valid.Players[0]; var ally=valid.Players[1];
             check(DuoBattle.Ready(valid,10000,true),"双人开怪");
+            check(!DuoBattle.Ready(valid with {Players=[me,ally with {IsCasting=true}]},10000,true),"搭档读条期间不抢开怪");
+            check(!DuoBattle.Ready(valid with {Target=valid.Target! with {IsTargetable=false}},10000,true),"首领不可选时不开怪");
             check(!DuoBattle.Ready(valid,10201,false),"拒绝过期快照");
             check(!DuoBattle.Ready(valid with {Players=[me,ally with {IsAlive=false}]},10000,false),"倒地暂停");
             check(!DuoBattle.Ready(valid with {Players=[me,ally with {CurrentHp=60}]},10000,true),"残血不开怪");

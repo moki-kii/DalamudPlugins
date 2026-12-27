@@ -3,6 +3,20 @@ namespace DeepReadDuo.Core;
 public static class DuoBattle
 {
     public const uint Cure=46939, Dart=46940, Rampart=46941, Shot=46942;
+    // Base IDs. Resolve upgrades and replacements against the current level and job gauge at submission.
+    public static uint Opener(uint job) => job switch
+    {
+        1 or 19=>24, 3 or 21=>46, 32=>3624, 37=>16143, // PLD WAR DRK GNB
+        2 or 20=>53, 4 or 22=>90, 29 or 30=>2247, 34=>7486, 39=>24386, 41=>34632,
+        5 or 23=>97, 31=>2866, 38=>15989, // BRD MCH DNC
+        7 or 25=>142, 26 or 27=>163, 35=>7503, 36=>11385, 42=>34650,
+        6 or 24=>119, 28=>17869, 33=>3596, 40=>24283,
+        _=>0
+    };
+
+    public static bool IsRanged(uint job) => job is 5 or 6 or 7 or 26 or
+        23 or 31 or 38 or 25 or 27 or 35 or 36 or 42 or 24 or 28 or 33 or 40;
+
     public static bool Ready(ObservationSnapshot s,long now,bool pull)
     {
         if (now<s.CollectedAtMs || now-s.CollectedAtMs>200 || !s.ModuleActive || !s.Match.Matched ||

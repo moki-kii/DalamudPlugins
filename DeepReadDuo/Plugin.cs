@@ -13,7 +13,7 @@ namespace DeepReadDuo;
 public sealed class Plugin : IDalamudPlugin
 {
     public const string CommandName = "/duodr";
-    public const string VersionLabel = "1.0.2";
+    public const string VersionLabel = "1.0.3";
     public string Name => "DeepReadDuo";
 
     internal static ICondition Conditions { get; private set; } = null!;
@@ -30,7 +30,8 @@ public sealed class Plugin : IDalamudPlugin
     internal string ProfileError=>profiles.Error;
     internal LocalObservationLog ObservationLog=>profiles.Log ?? throw new InvalidOperationException("未绑定角色日志");
     public BossModPreferenceProbe BossModPreference { get; } = new();
-    /// <summary>官方 IPC 控制租约；当前只用于只读诊断，没有任何命令或周期任务调用写入方法。</summary>
+    internal ExclusiveActions Exclusive { get; }
+    internal ExternalAutomation External { get; }
     public BossModControlLease BossModControl { get; }
     public RotationHost Rotation { get; }
     internal DutyAssistHooks DutyBoost { get; }
@@ -65,8 +66,10 @@ public sealed class Plugin : IDalamudPlugin
         profiles=new(pluginInterface.GetPluginConfigDirectory(),cfg);
         Rotation = new RotationHost(this, pluginInterface);
         DutyBoost = new DutyAssistHooks(interop, objectTable, conditions, clientState, log);
+        Exclusive=new(interop);
         Coordinator = new Coordinator(this, Rotation, pluginInterface, partyList, playerState, clientState, dataManager, interop, gameConfig, scanner,gui);
         BossModControl = new BossModControlLease(new BossModControlIpc(pluginInterface));
+        External = new ExternalAutomation(pluginInterface,BossModControl,Notice);
         Window = new DuoWindow(this);
         _scheduler = new FrameWorkScheduler(TimeSpan.FromMilliseconds(4), ex =>
         {
@@ -78,6 +81,8 @@ public sealed class Plugin : IDalamudPlugin
         // 先登记 Rotation 再登记 Coordinator，停止时 Coordinator 先释放核心探测，随后 Rotation 再释放适配器。
         _lifetime.Add(Rotation.Dispose);
         _lifetime.Add(DutyBoost.Dispose);
+        _lifetime.Add(Exclusive.Dispose);
+        _lifetime.Add(External.Release);
         _lifetime.Add(Coordinator.Dispose);
         pluginInterface.UiBuilder.Draw += Window.Draw;
         _lifetime.Add(() => pluginInterface.UiBuilder.Draw -= Window.Draw);
@@ -97,7 +102,7 @@ public sealed class Plugin : IDalamudPlugin
         _lifetime.Add(_scheduler.Dispose);
         framework.Update += OnFrameworkUpdate;
         _lifetime.Add(() => framework.Update -= OnFrameworkUpdate);
-        log.Information("[DeepReadDuo] " + VersionLabel + " 已加载：插件内自持生命周期/帧预算调度 + BossMod 官方 IPC 只读诊断与控制租约骨架 + 真实本机只读观察；不联网、不写 BossMod，自动战斗默认关闭");
+        log.Information("[DeepReadDuo] " + VersionLabel + " 已加载，自动战斗默认关闭。接管时可暂停外部寻路和战斗循环。");
     }
 
     private void OnFrameworkUpdate(IFramework framework)
@@ -108,17 +113,31 @@ public sealed class Plugin : IDalamudPlugin
         var id=CurrentId;
         // A territory transition can temporarily hide the player. Do not run actions or change
         // the profile while that happens. A logout or different positive ID always closes the old session.
+        if (DuoCombat.Loading) Exclusive.Release();
         if(id==0 && client.IsLoggedIn && DuoCombat.Loading) return;
         profiles.Switch(id,() => {
             Coordinator.StopRepairTest();
             Coordinator.Stop("退出或切换角色");
             Rotation.ReleaseProbe();
         });
+        if (!DuoCombat.Loading) SyncExternal();
         if(Ready)
         {
             if (Coordinator.IsTestingRepair) Coordinator.UpdateTestRepair();
             _scheduler.RunFrame();
         }
+    }
+
+    internal unsafe void SyncExternal()
+    {
+        var game=FFXIVClientStructs.FFXIV.Client.Game.GameMain.Instance();
+        var duty=game!=null && game->CurrentContentFinderConditionId==BossCatalog.AdvancedGroupId;
+        var scope=PauseScope.For(Ready && Configuration.PauseExternalAutomation,duty,
+            Coordinator.Movement.Enabled,Coordinator.Movement.All,Coordinator.Travel.Repair.Active);
+        Exclusive.Sync(scope.Combat && Configuration.ExclusiveSkills && !DuoCombat.Loading &&
+            ObjectTable.LocalPlayer is { IsDead:false } && (Coordinator.Combat.Pull ||
+            Conditions[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat]));
+        External.Sync(scope,!Configuration.ExclusiveSkills || Exclusive.Failed);
     }
 
     private void OnChatMessage(IHandleableChatMessage message)

@@ -1401,6 +1401,7 @@ BossModPreferencePreflightTests.Run(Check);
 LiveGuidanceTests.Run(Check);
 ArenaTests.Run(Check);
 DefenseTests.Run(Check);
+AutomationPauseTests.Run(Check);
 ExpeditionTests.Run(Check);
 RepairSyncTests.Run(Check);
 CharacterProfileTests.Run(Check);

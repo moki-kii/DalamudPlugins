@@ -213,7 +213,7 @@ internal sealed unsafe class WaterLinkMovement(IGameInteropProvider interop, IGa
                 DuoBattle.Ready(s,now,false))
             {
                 var pos=s.Players.First(p=>p.IsLocal).Position;
-                bool ranged=job is 24 or 25 or 27 or 28 or 33 or 35 or 40 or 42 or 23 or 31 or 38;
+                bool ranged=DuoBattle.IsRanged(job);
                 if (DuoBattle.Approach(pos,target.Position,r,ranged) is {} back && route.Safe(back))
                     Decision=new("回位","回到攻击距离",back);
             }
