@@ -366,15 +366,15 @@
     "Author": "moki-kii",
     "Name": "金碟机遇助手",
     "InternalName": "AutoGATE",
-    "AssemblyVersion": "0.3.28.0",
+    "AssemblyVersion": "0.4.2.0",
     "DalamudApiLevel": 15,
     "ApplicableVersion": "any",
     "Punchline": "金碟机遇循环与稀少神典石统计，支持跳跳乐和小雏鸟实验路线。",
     "Description": "在金碟游乐场使用 /agate，依赖 vnavmesh，保镖另需 BossModReborn。",
     "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/AutoGATE",
-    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v52129083856.1/AutoGATE-0.3.28.0.zip",
-    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v52129083856.1/AutoGATE-0.3.28.0.zip",
-    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v52129083856.1/AutoGATE-0.3.28.0.zip",
-    "LastUpdate": "1798384797"
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v52232124938.1/AutoGATE-0.4.2.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v52232124938.1/AutoGATE-0.4.2.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v52232124938.1/AutoGATE-0.4.2.0.zip",
+    "LastUpdate": "1798435906"
   }
 ]
