@@ -23,6 +23,8 @@ internal unsafe class DuoCombat(RotationHost host,RunDiagnostics trace,Func<Time
     private (ulong boss,ulong me,ulong ally,uint job) context;
     private bool tried;
     private long idle,b2Cure;
+    private readonly HitCare care=new();
+    private long urgentHeal,waitCureSince;
     private readonly SwordRescue rescue=new();
 
     public void Stop()
@@ -30,7 +32,7 @@ internal unsafe class DuoCombat(RotationHost host,RunDiagnostics trace,Func<Time
         if (tried) host.ReleaseProbe();
         tried=Pull=false;
         context=default;
-        rescue.Reset(); b2Cure=0;
+        rescue.Reset(); care.Reset(); waitCureSince=urgentHeal=shield=b2Cure=0;
         idle=next=heal=dart=shield=shot=readySince=Accepted=0;
         Status="关闭"; Last=Slots="";
     }
@@ -61,12 +63,13 @@ internal unsafe class DuoCombat(RotationHost host,RunDiagnostics trace,Func<Time
         if (context!=key)
         {
             if(host.Adapter.Attached) host.Adapter.Reset();
-            rescue.Reset(); b2Cure=0;
+            rescue.Reset(); care.Reset(); waitCureSince=urgentHeal=shield=b2Cure=0;
             context=key; idle=0; readySince=now; heal=dart=shot=0;
         }
         if (fighting) readySince=0;
         else if (readySince==0) readySince=now;
-        if (!fighting) rescue.Reset();
+        if (!fighting) { rescue.Reset(); care.Reset(); }
+        else care.Update(now,s.Target!,me,ally,movement.Scene);
         var danger=fighting ? rescue.Update(s,movement.Scene,me,ally) : null;
         if (now<next) return;
         next=now+50;
@@ -161,35 +164,43 @@ internal unsafe class DuoCombat(RotationHost host,RunDiagnostics trace,Func<Time
             }
             if (rescue.Reserve) { Status="B2 等待折线剑结算与急救"; return; }
         }
-        if (fighting && Has(DuoBattle.Cure) && now>=heal && DuoBattle.Patient(me,ally) is {} patient)
+        var patient=fighting ? care.Patient(me,ally) : null;
+        if (patient==null) waitCureSince=0;
+        else if (waitCureSince==0) waitCureSince=now;
+        if (patient!=null && Has(DuoBattle.Cure) && now>=(care.Active ? urgentHeal : heal))
         {
-            trace.Change("patient",new("heal","priority",DuoBattle.Cure,"L",patient.IsLocal?"L":"P"),now,1500);
+            var reason=care.Buster ? "重击预疗" : care.Warning!=Incoming.None ? "高伤预疗" : care.Active ? "重击急救" : "priority";
+            trace.Change("patient",new("heal",reason,DuoBattle.Cure,"L",patient.IsLocal?"L":"P"),now,1500);
             if (!patient.IsLocal && me.Position.DistanceTo(ally.Position)>29.5f)
             {
                 trace.Change("block/治疗搭档",new("reject","治疗搭档/range",DuoBattle.Cure,"L","P",(long)(me.Position.DistanceTo(ally.Position)*10)),now,1500);
-                heal=now+600;
+                urgentHeal=heal=now+600;
             }
             else
             {
                 var recipient=Plugin.ObjectTable.SearchById(patient.GameObjectId);
                 if (recipient!=null && Use(DuoBattle.Cure,recipient,patient.IsLocal?"自疗":"治疗搭档"))
-                { heal=now+1500; return; }
-                if (!patient.IsLocal) heal=now+800;
+                { urgentHeal=now+750; heal=now+1500; return; }
+                if (!patient.IsLocal) { urgentHeal=now+200; heal=now+800; }
             }
-            if (!patient.IsLocal && DuoBattle.Hp(me)<=.65 && Use(DuoBattle.Cure,player,"自疗"))
-            { heal=now+1500; return; }
+            if (!patient.IsLocal && DuoBattle.Hp(me)<=.75 && Use(DuoBattle.Cure,player,"自疗"))
+            { urgentHeal=now+750; heal=now+1500; return; }
         }
-        if (fighting && now>=shield)
+        if (fighting && (care.Warning!=Incoming.None || now>=shield))
         {
             bool dutyRampart=Has(DuoBattle.Rampart);
             bool stagger=s.Party.LocalSlot==DuoSlot.Two &&
                 (me.Job==ally.Job || (me.Job is 23 or 31 or 38 && ally.Job is 23 or 31 or 38));
-            var hit=DuoDefense.Detect(t,me,ally,movement.Scene,dutyRampart,stagger);
+            // Reserve personal mitigation during the early healing window.
+            bool critical=care.Warning!=Incoming.None;
+            var hit=critical ? DuoDefense.Forecast(t,me,ally,movement.Scene,stagger ? 2.1f : 3.5f)
+                             : DuoDefense.Detect(t,me,ally,movement.Scene,false,stagger);
+            if (critical && !care.NeedsDefense(now,hit)) hit=Incoming.None;
             if (hit!=Incoming.None)
             {
                 bool near=boss.IsTargetable && me.Position.DistanceTo(t.Position)<=boss.HitboxRadius+4.5f;
-                shield=now+300;
-                foreach (var action in DuoDefense.Options(hit,me,ally,dutyRampart,near))
+                if (critical) care.Attempt(now,hit,false); else shield=now+300;
+                foreach (var action in DuoDefense.Options(hit,me,ally,dutyRampart,near,critical))
                 {
                     uint debuff=DuoDefense.Debuff(action.Id);
                     if (debuff!=0 && boss.StatusList.Any(st=>st.StatusId==debuff && st.RemainingTime>4)) continue;
@@ -200,12 +211,18 @@ internal unsafe class DuoCombat(RotationHost host,RunDiagnostics trace,Func<Time
                         _=>boss
                     };
                     if (recipient==null || !Use(action.Id,recipient,action.Label)) continue;
+                    if (critical) care.Attempt(now,hit,true);
                     shield=now+9000;
                     trace.Add(new("defense",hit.ToString(),action.Id,"L",action.Target.ToString()));
                     return;
                 }
             }
         }
+        // Avoid starting a new offensive cast across the hit or while an emergency cure is pending.
+        if (fighting && (care.Buster && DuoDefense.Forecast(t,me,ally,movement.Scene,1.1f)!=Incoming.None ||
+            patient!=null && now-waitCureSince<1200 && Has(DuoBattle.Cure) && (care.Active || DuoBattle.Hp(patient)<=.4) &&
+            (patient.IsLocal || me.Position.DistanceTo(ally.Position)<=29.5f)))
+        { Status="等待高伤结算或急救"; return; }
         if (movement.Decision.HoldOffense) { Status="放圈避险，暂停输出"; return; }
         if (!boss.IsTargetable || !t.IsTargetable) { Status="首领不可选，保留治疗"; return; }
         if (Plugin.TargetManager.Target?.GameObjectId!=boss.GameObjectId)

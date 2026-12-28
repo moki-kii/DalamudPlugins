@@ -4,6 +4,15 @@ public enum RewardChoice { Manual, Need, Greed, Pass }
 public enum Room { Unknown, Start, Pari, Sword, Sea, Vault }
 public sealed record RoomInfo(Room Id,Planar Gate,BossProfile? Boss,uint Chest,Planar Box,string[] Labels)
 {
+    public uint Flow=>Id switch {
+        Room.Start=>0x1EBFADu,
+        Room.Pari=>(uint)Encounters.Pari.OID.AetherialFlow,
+        Room.Sword=>(uint)Encounters.Sword.OID._Gen_AetherialFlow,
+        Room.Sea=>(uint)Encounters.Sea.OID._Gen_AetherialFlow,
+        _=>0
+    };
+    public bool CanContinue(bool liveBoss,bool chestPresent,bool claimed,bool gateReady,long stableMs)
+        => Boss!=null && !liveBoss && !chestPresent && gateReady && (claimed || stableMs>=2500);
     public Planar Entry => new(Gate.X,Gate.Z+13);
     public bool Contains(Planar p) => Boss==null ? p.DistanceTo(Gate)<(Id==Room.Start?30:17) :
         p.Inside(Boss,-2) || Math.Abs(p.X-Gate.X)<9 && p.Z-Gate.Z is >=19 and <38;

@@ -21,6 +21,55 @@ internal static class DefenseTests
         check(DuoDefense.Detect(quiet,me with {CurrentHp=55},ally,null)==Incoming.SelfLow,"低血量主动保护");
         check(DuoDefense.Detect(quiet,me,ally with {CurrentHp=50},null)==Incoming.PartnerLow,"队友危险");
         check(DuoDefense.Detect(quiet,me with {CurrentHp=75},ally,null,true)==Incoming.DutyOnly,"已带深读铁壁保留原阈值");
+        var care=new HitCare();
+        foreach(var (id,hp) in new (uint,uint)[]{(45518,225687),(46646,204224),(45836,208923)})
+        {
+            var injured=me with {CurrentHp=hp,MaxHp=288841};
+            var cast=boss with {CastActionId=id,CastElapsedSeconds=0};
+            care.Reset();
+            if(id==45836) care.Update(100,quiet,injured,ally,new([cannon with {Target=11}],[]));
+            else care.Update(100,cast,injured,ally,null);
+            check(care.Buster && care.Patient(injured,ally)==injured,$"实测重击预疗 {id}");
+            check(care.Patient(me with {CurrentHp=95},ally)==null,$"重击预疗上限 {id}");
+            care.Attempt(200,Incoming.Self,true);
+            check(!care.NeedsDefense(1600,Incoming.Self),$"同轮不重复交减伤 {id}");
+            care.Update(2000,quiet,me,ally,null);
+            check(care.Patient(me with {CurrentHp=84},ally)?.IsLocal==true,$"重击追奶 {id}");
+            care.Update(4400,quiet,me,ally,null);
+            check(!care.Active && care.Patient(me with {CurrentHp=84},ally)==null,$"重击追奶结束 {id}");
+        }
+        care.Update(5000,quiet,me,ally,new([cannon],[]));
+        check(care.Patient(me,ally with {CurrentHp=94})?.GameObjectId==22,"水炮预疗搭档");
+        care.Update(5100,quiet,me,ally,new([cannon with {Target=0}],[]));
+        check(care.Patient(me with {CurrentHp=92},ally)!=null,"水炮未知目标保护双方");
+        care.Reset();
+        foreach(uint id in new uint[]{4615,4616})
+        {
+            care.Update(6000,quiet,me with {Statuses=[new(id,0,4)]},ally,null);
+            check(care.Warning==Incoming.Group && care.Patient(me,ally with {CurrentHp=89})!=null,"火粉预疗 "+id);
+        }
+        check(DuoBattle.Patient(me with {CurrentHp=75},ally)!=null && DuoBattle.Patient(me with {CurrentHp=76},ally)==null,"常规治疗边界");
+        check(DuoDefense.Options(Incoming.Self,ally,me,true,false,true).First().Id==46941,"机工重击铁壁优先");
+        check(DuoDefense.Options(Incoming.Partner,ally,me,false,false,true).Any(x=>x.Id==16889),"机工搭档重击策动");
+        var wipe=new WipeReturn();
+        check(!wipe.Poll(100,true,false,true) && !wipe.Poll(1500,true,false,true),"仅本人倒地不返回");
+        check(!wipe.Poll(2000,true,true,true) && !wipe.Poll(2400,true,true,true),"等待团灭确认窗");
+        check(!wipe.Poll(2900,true,false,false) && wipe.Poll(3000,true,false,true),"原搭档先复活后继续返回");
+        check(!wipe.Poll(3300,true,true,true),"防重复点击");
+        check(!wipe.Poll(5000,false,false,true) && wipe.Recovering && !wipe.Poll(6200,true,false,true),"复活后不沿用旧团灭");
+        wipe.Reset();
+        check(!wipe.Recovering && !wipe.Poll(7200,true,true,false),"重置与换队");
+        check(WipeReturn.ReturnPrompt("确定要回到“商客奇谭”的开始地点吗？") &&
+              !WipeReturn.ReturnPrompt("确定要结束挑战“商客奇谭”，回到“副本”的开始地点吗？"),"只代点返回开始地点");
+        check(WipeReturn.FlowPrompt("要进入到迷宫内部吗？",1,20) && !WipeReturn.FlowPrompt("要进入到迷宫内部吗？",21,20) &&
+            !WipeReturn.FlowPrompt("是否离开？",1,20),"仅确认刚交互的流向");
+        foreach(var room in Expedition.Rooms.Where(r=>r.Boss!=null))
+        {
+            check(room.Flow!=0 && room.CanContinue(false,false,true,true,600),"已领取重返续走 "+room.Id);
+            check(!room.CanContinue(true,false,true,true,3000) && !room.CanContinue(false,true,false,true,3000),"首领和宝箱优先 "+room.Id);
+            check(!room.CanContinue(false,false,false,true,1000) && room.CanContinue(false,false,false,true,3000) &&
+                  !room.CanContinue(false,false,false,false,3000),"空房可用传送门 "+room.Id);
+        }
         var pld=DuoDefense.Options(Incoming.Group,me,ally,false,true).ToArray();
         check(pld.First().Id==3540 && pld[1].Id==7535 && pld.All(a=>a.Id!=46941),"骑士幕帘、雪仇，无深读铁壁");
         check(!DuoDefense.Options(Incoming.Group,me,ally,false,false).Any(a=>a.Id==7535),"远离首领不空放雪仇");

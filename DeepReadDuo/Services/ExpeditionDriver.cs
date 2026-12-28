@@ -1,6 +1,7 @@
 using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Game.ClientState.Objects.Enums;
 using Dalamud.Plugin.Services;
+using Dalamud.Utility;
 using DeepReadDuo.Core;
 using FFXIVClientStructs.FFXIV.Client.Enums;
 using FFXIVClientStructs.FFXIV.Client.Game.Control;
@@ -19,12 +20,13 @@ namespace DeepReadDuo.Services;
 
 internal unsafe sealed class ExpeditionDriver(IGameGui gui,ISigScanner scanner,IClientState client,IDataManager data,RunDiagnostics trace)
 {
+    private readonly WipeReturn wipe=new();
     private readonly HashSet<Room> done=[];
     private readonly VaultRewards rewards=new(scanner,trace);
     public RepairSync RepairSync {get;} = new();
     internal AutoRepairDriver Repair {get;} = new(gui,client,data,trace);
     private Room current;
-    private long next,entered,lastVote,vaultDoneAt,nextLeave,leftAt,nextQueue,nextConfirm;
+    private long flowPromptUntil,next,entered,lastVote,vaultDoneAt,nextLeave,leftAt,nextQueue,nextConfirm;
     private bool personal,shared,clicked,wasHere,matchBlocked;
     private uint sharedId;
     private ulong partner, dutyLocal, dutyPartner;
@@ -32,9 +34,9 @@ internal unsafe sealed class ExpeditionDriver(IGameGui gui,ISigScanner scanner,I
     public string Status {get;private set;}="";
     public void Reset()
     {
-        current=Room.Unknown; next=entered=lastVote=vaultDoneAt=nextLeave=leftAt=nextQueue=nextConfirm=0;
+        current=Room.Unknown; flowPromptUntil=next=entered=lastVote=vaultDoneAt=nextLeave=leftAt=nextQueue=nextConfirm=0;
         personal=shared=clicked=wasHere=matchBlocked=false;
-        PartyChanged=false; partner=dutyLocal=dutyPartner=sharedId=0; done.Clear(); rewards.Reset(); Repair.Stop(); RepairSync.ResetAll(); Status="";
+        PartyChanged=false; partner=dutyLocal=dutyPartner=sharedId=0; done.Clear(); wipe.Reset(); rewards.Reset(); Repair.Stop(); RepairSync.ResetAll(); Status="";
     }
     public void OnPartyChat(string senderName,string messageText)
     {
@@ -44,9 +46,9 @@ internal unsafe sealed class ExpeditionDriver(IGameGui gui,ISigScanner scanner,I
     }
     private void ResetRun(long now)
     {
-        current=Room.Unknown; next=entered=lastVote=vaultDoneAt=nextLeave=0;
+        current=Room.Unknown; flowPromptUntil=next=entered=lastVote=vaultDoneAt=nextLeave=0;
         personal=shared=clicked=wasHere=matchBlocked=false;
-        sharedId=0; done.Clear(); rewards.Reset();
+        sharedId=0; done.Clear(); wipe.Reset(); rewards.Reset();
         dutyLocal=dutyPartner=0; leftAt=now; nextQueue=now+2500;
     }
 
@@ -115,6 +117,24 @@ internal unsafe sealed class ExpeditionDriver(IGameGui gui,ISigScanner scanner,I
         return false;
     }
 
+    private void ReturnAfterWipe()
+    {
+        var agent=AgentRevive.Instance();
+        if(agent==null || agent->State!=ReviveState.Revivable) return;
+        var dialog=gui.GetAddonByName<AddonSelectYesno>("SelectYesno",1);
+        if(dialog==null || !dialog->IsVisible)
+        {
+            if(!agent->IsAddonShown()) agent->ShowAddon();
+            return;
+        }
+        // CN Addon 118/197/11621/13899. Reject offers to raise and prompts to abandon the duty.
+        if(!dialog->IsReady || dialog->YesButton==null || !dialog->YesButton->IsEnabled ||
+            dialog->PromptText==null || !WipeReturn.ReturnPrompt(dialog->PromptText->NodeText.ExtractText()) ||
+            Plugin.ObjectTable.LocalPlayer?.StatusList.Any(st=>st.StatusId==148)==true) return;
+        trace.Add(new("wipe","return"));
+        dialog->FireCallbackInt(0);
+    }
+
     public Planar? Step(ObservationSnapshot s,bool combat,bool manual,DuoConfig cfg,IPartyList? partyList=null,ulong localContentId=0)
     {
         var now=Environment.TickCount64;
@@ -136,13 +156,28 @@ internal unsafe sealed class ExpeditionDriver(IGameGui gui,ISigScanner scanner,I
         // 宝库中允许搭档先行退本（此时搭档对象跨图失效，仅按同服/跨服小队 ContentId 校验双人关系），防止后退本一方卡在宝库。
         ulong partnerCid=0;
         if(s.Party.Valid && s.Party.Partner!=null) partnerCid=s.Party.Partner.ContentId;
-        else if(inVault && TryReadDuoParty(partyList,localContentId,out var vaultOther,out _,out _))
+        else if((inVault || dutyLocal!=0) && TryReadDuoParty(partyList,localContentId,out var vaultOther,out _,out _))
             partnerCid=vaultOther;
         if(partnerCid!=0 && partner!=0 && partner!=partnerCid) PartyChanged=true;
         if(PartyChanged) {Status="搭档已变更，需重启全自动"; return null;}
         if (localContentId!=0 && partnerCid!=0 && partnerCid!=localContentId && dutyLocal==0)
         { dutyLocal=localContentId; dutyPartner=partnerCid; }
-        if(combat) { Status="战斗中"; return null; }
+        bool samePair=dutyLocal!=0 && localContentId==dutyLocal && partnerCid!=0 && partnerCid==dutyPartner;
+        if (localObj!=null && !inVault)
+        {
+            bool dead=localObj.IsDead && localObj.CurrentHp==0;
+            bool both=s.Party.Valid && s.Players.Count==2 && s.Players.All(p=>p.GameObjectId!=0 &&
+                !p.IsAlive && p.MaxHp>0 && p.CurrentHp==0);
+            if (wipe.Poll(now,dead,both,samePair) && !manual && now-s.CollectedAtMs<=150)
+                ReturnAfterWipe();
+            if (dead)
+            {
+                current=Room.Unknown; flowPromptUntil=lastVote=0;
+                Status=both ? "团灭，等待返回复活" : "倒地，等待确认团灭";
+                return null;
+            }
+        }
+        if(combat) { if(localObj is {IsDead:false} && s.Party.Ready) wipe.Reset(); Status="战斗中"; return null; }
 
         Planar pos;
         if(inVault)
@@ -155,9 +190,13 @@ internal unsafe sealed class ExpeditionDriver(IGameGui gui,ISigScanner scanner,I
         }
         else
         {
+            // After a wipe the partner can be out of object range in another room.
+            // Keep the original two content IDs bound. Combat still requires both actors.
+            bool split=wipe.Recovering && samePair && partyList?.Length==2 &&
+                s.Players.Any(p=>p.ContentId==dutyPartner && p.GameObjectId==0);
             if(manual || now-s.CollectedAtMs>150 || !string.IsNullOrEmpty(s.ReadError) ||
-                !s.Party.Valid || s.Party.Partner==null || s.Players.Count!=2 || !s.Players.All(p=>p.IsAlive) ||
-                s.Players.FirstOrDefault(p=>p.IsLocal) is not { IsVisible:true,IsCasting:false } me ||
+                s.Players.Count!=2 || (!split && (!s.Party.Valid || s.Party.Partner==null || !s.Players.All(p=>p.IsAlive))) ||
+                s.Players.FirstOrDefault(p=>p.IsLocal) is not { IsVisible:true,IsCasting:false,IsAlive:true } me ||
                 localObj?.GameObjectId!=me.GameObjectId)
             { Status="等待双人队与本机可操作"; return null; }
             pos=me.Position;
@@ -166,8 +205,8 @@ internal unsafe sealed class ExpeditionDriver(IGameGui gui,ISigScanner scanner,I
         if(room==null) {Status="等待确认位置"; return null;}
         if(current!=room.Id)
         {
-            current=room.Id; trace.Add(new("arrive",room.Id.ToString())); entered=now; next=now+550; lastVote=0;
-            personal=shared=clicked=false; vaultDoneAt=0;
+            flowPromptUntil=0; current=room.Id; trace.Add(new("arrive",room.Id.ToString())); entered=now; next=now+550; lastVote=0;
+            personal=done.Contains(room.Id); shared=clicked=false; vaultDoneAt=0;
         }
         if(now-entered<550) { Status="等待场景稳定"; return null; }
         Planar? WalkOrUse(IGameObject? obj, Planar where,string text)
@@ -181,15 +220,41 @@ internal unsafe sealed class ExpeditionDriver(IGameGui gui,ISigScanner scanner,I
             next=now+1600;
             if(obj.ObjectKind==Kind.Treasure && obj.BaseId==room.Chest) clicked=true;
             trace.Add(new("interact",text,obj.BaseId,Value:(long)(pos.DistanceTo(where)*100)));
+            if(obj.ObjectKind==Kind.EventObj && obj.BaseId==room.Flow) flowPromptUntil=now+5000;
             target->InteractWithObject((Native*)obj.Address);
             return null;
         }
 
-        if(room.Boss!=null && s.Target is {IsAlive:true} && pos.Inside(room.Boss,1) && pos.Z-room.Gate.Z<18)
-        { Status="等待双人进场开怪"; return null; }
-        if(room.Boss!=null && !done.Contains(room.Id) && pos.Z-room.Gate.Z>=18)
-        { Status="进入首领场地"; return room.Entry; }
+        if(now<flowPromptUntil && pos.DistanceTo(room.Gate)<4)
+        {
+            var dialog=gui.GetAddonByName<AddonSelectYesno>("SelectYesno",1);
+            if(dialog!=null && dialog->IsVisible)
+            {
+                Status="等待确认传送";
+                if(dialog->IsReady && dialog->YesButton!=null && dialog->YesButton->IsEnabled &&
+                    dialog->PromptText!=null && WipeReturn.FlowPrompt(dialog->PromptText->NodeText.ExtractText(),now,flowPromptUntil))
+                {
+                    flowPromptUntil=0; next=now+1800;
+                    trace.Add(new("resume","flow-confirm",room.Flow));
+                    dialog->FireCallbackInt(0);
+                }
+                return null;
+            }
+        }
         var book=Find(Expedition.Book,room.Gate,Kind.EventObj);
+        var flow=room.Flow==0 ? null : Find(room.Flow,room.Gate,Kind.EventObj);
+        var box=room.Chest==0 ? null : Find(room.Chest,room.Box,Kind.Treasure);
+        bool live=room.Boss!=null && s.Target is {IsAlive:true} boss && boss.BaseId==room.Boss.Oid;
+        if(room.CanContinue(live,box!=null,personal,flow is {IsTargetable:true} || book is {IsTargetable:true},now-entered))
+        {
+            if(done.Add(room.Id)) trace.Add(new("resume",room.Id.ToString(),room.Flow));
+            personal=true;
+        }
+        if(live && room.Boss!=null && pos.Inside(room.Boss,1) && pos.Z-room.Gate.Z<18)
+        { Status="等待双人进场开怪"; return null; }
+        if(room.Boss!=null && (live || !personal) && pos.Z-room.Gate.Z>=18)
+        { Status="进入首领场地"; return room.Entry; }
+        if(live) { Status="等待首领战"; return null; }
         var big=room.Id==Room.Vault ? FindVaultShared(room) : null;
         if(big!=null)
         {
@@ -204,7 +269,6 @@ internal unsafe sealed class ExpeditionDriver(IGameGui gui,ISigScanner scanner,I
         }
         if(room.Chest!=0 && !personal)
         {
-            var box=Find(room.Chest,room.Box,Kind.Treasure);
             if(Open(box) || clicked && box==null && now>=next)
             {
                 trace.Add(new("chest",box==null?"gone-after-click":"opened",room.Chest));
@@ -248,13 +312,11 @@ internal unsafe sealed class ExpeditionDriver(IGameGui gui,ISigScanner scanner,I
         }
         if(Vote(now,pos.DistanceTo(room.Gate))) return null;
         if(lastVote!=0 && now-lastVote<7000) {Status="等待投票传送";return null;}
+        if(wipe.Recovering && flow is {IsTargetable:true} && (room.Id==Room.Start || personal))
+            return WalkOrUse(flow,room.Gate,"复活后通过魔力的奔流");
         if(book is {IsTargetable:true}) return WalkOrUse(book,room.Gate,"选择下一目的地");
         if(room.Id==Room.Start || personal)
         {
-            var flowId=room.Id switch { Room.Pari=>(uint)Encounters.Pari.OID.AetherialFlow,
-                Room.Sword=>(uint)Encounters.Sword.OID._Gen_AetherialFlow,
-                Room.Sea=>(uint)Encounters.Sea.OID._Gen_AetherialFlow,_=>0x1EBFADu };
-            var flow=Find(flowId,room.Gate,Kind.EventObj);
             if(flow is {IsTargetable:true}) return WalkOrUse(flow,room.Gate,"进入魔力的奔流");
             Status="靠近传送点";
             if(pos.DistanceTo(room.Gate)>.7f) return room.Gate;

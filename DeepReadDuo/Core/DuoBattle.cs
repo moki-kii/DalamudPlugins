@@ -39,7 +39,7 @@ public static class DuoBattle
     public static ObservedPlayer? Patient(ObservedPlayer me,ObservedPlayer ally)
     {
         var low=Hp(me)<=Hp(ally)?me:ally;
-        return Hp(low)<=.65?low:null;
+        return Hp(low)<=.75?low:null;
     }
 
     public static bool Allowed(uint id,CoreCandidateTarget kind,ulong target,ulong boss,ulong self) =>

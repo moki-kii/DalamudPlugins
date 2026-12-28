@@ -253,7 +253,7 @@ internal static class ArenaTests
                 ObservedPlayer? Step(long ms,ObservedPlayer player,ArenaFrame? frame=null)=>
                     rescue.Update(b2Snap with {CollectedAtMs=ms,SwordWill=ms==10000?will:null},frame,player,gunner);
                 check(Step(10000,knight,windup)==knight && rescue.NeedCure(knight) && !rescue.Protect &&
-                    DuoBattle.Patient(knight,gunner)==null,"B2 东西双红北剑 66% 血提前治疗");
+                    DuoBattle.Patient(knight,gunner)==knight,"B2 东西双红北剑 66% 血提前治疗");
                 var full=knight with {CurrentHp=263815};
                 Step(11000,full); Step(12000,full);
                 check(rescue.Protect && !rescue.NeedCure(full),"B2 满血仍在剑前开减伤");

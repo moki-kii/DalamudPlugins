@@ -8,16 +8,25 @@ public static class DuoDefense
 {
     public static Incoming Detect(ObservedTarget boss, ObservedPlayer me, ObservedPlayer ally, ArenaFrame? frame, bool dutyRampart=false, bool delayShared=false)
     {
-        float window=delayShared ? 2.1f : 3.5f;
+        var hit=Forecast(boss,me,ally,frame,delayShared ? 2.1f : 3.5f);
+        if (hit!=Incoming.None) return hit;
+        if (DuoBattle.Hp(me)<=.55) return Incoming.SelfLow;
+        if (DuoBattle.Hp(ally)<=.55) return Incoming.PartnerLow;
+        if (dutyRampart && DuoBattle.Hp(me)<=.78) return Incoming.DutyOnly;
+        return Incoming.None;
+    }
+
+    public static Incoming Forecast(ObservedTarget boss,ObservedPlayer me,ObservedPlayer ally,ArenaFrame? frame,float window)
+    {
         Incoming Targeted(ulong? id) => id==me.GameObjectId ? Incoming.Self :
-            id==ally.GameObjectId ? Incoming.Partner : Incoming.None;
+            id==ally.GameObjectId ? Incoming.Partner : Incoming.Group;
         // The cannon and spread are cast by helpers. The boss targets itself during 45801.
         if (frame!=null)
         {
             foreach (var o in frame.Actors)
             {
                 if (!(o.Remaining>=0 && o.Remaining<=window)) continue;
-                if (o.Cast==45836) return Targeted(o.Target) is Incoming.None ? Incoming.Group : Targeted(o.Target);
+                if (o.Cast==45836) return Targeted(o.Target);
                 if (o.Cast is 45816 or 45811 or 47089) return Incoming.Group;
             }
         }
@@ -34,11 +43,12 @@ public static class DuoDefense
                     45837 or 47090 or 45815 or 45801) return Incoming.Group;
             }
         }
-        if (DuoBattle.Hp(me)<=.55) return Incoming.SelfLow;
-        if (DuoBattle.Hp(ally)<=.55) return Incoming.PartnerLow;
-        if (dutyRampart && DuoBattle.Hp(me)<=.78) return Incoming.DutyOnly;
+        if (Powder(me,window) || Powder(ally,window)) return Incoming.Group;
         return Incoming.None;
     }
+
+    private static bool Powder(ObservedPlayer p,float window) =>
+        p.Statuses?.Any(x=>x.Id is 4615 or 4616 && x.RemainingSeconds>0 && x.RemainingSeconds<=window)==true;
 
     public static bool HasRangedCover(ObservedPlayer p) =>
         p.Statuses?.Any(x=>x.Id is 1826 or 1934 or 1951 && x.RemainingSeconds>4)==true;
@@ -50,7 +60,7 @@ public static class DuoDefense
 
     // Ordered candidates. The driver checks resources, recast, range and target before each use.
     public static IEnumerable<DefenseAction> Options(Incoming hit, ObservedPlayer me, ObservedPlayer ally,
-        bool dutyRampart, bool inReprisalRange)
+        bool dutyRampart, bool inReprisalRange, bool critical=false)
     {
         if (hit==Incoming.None) yield break;
         var job=me.Job;
@@ -64,6 +74,11 @@ public static class DuoDefense
         {
             if (dutyRampart) yield return new(DuoBattle.Rampart,self,"深读铁壁");
             yield break;
+        }
+        if (critical && !help && dutyRampart && !group)
+        {
+            yield return new(DuoBattle.Rampart,self,"重击铁壁");
+            dutyRampart=false;
         }
         if (close && (help || group && DuoBattle.Hp(ally)<.75 && DuoBattle.Hp(me)>.75))
         {
@@ -82,7 +97,7 @@ public static class DuoDefense
         }
         if (!emergency || help)
         {
-            if (job is 23 or 31 or 38 && group && !HasRangedCover(me))
+            if (job is 23 or 31 or 38 && (group || critical) && !HasRangedCover(me))
                 yield return new(job switch {23=>7405u,31=>16889u,_=>16012u},self,"远敏团队减伤");
             if (job==31) yield return new(2887,boss,"武装解除");
             if (job is 20 or 22 or 30 or 34 or 39 or 41) yield return new(7549,boss,"牵制");
