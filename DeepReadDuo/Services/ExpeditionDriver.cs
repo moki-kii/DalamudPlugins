@@ -225,31 +225,7 @@ internal unsafe sealed class ExpeditionDriver(IGameGui gui,ISigScanner scanner,I
             return null;
         }
 
-        if(now<flowPromptUntil && pos.DistanceTo(room.Gate)<4)
-        {
-            var dialog=gui.GetAddonByName<AddonSelectYesno>("SelectYesno",1);
-            if(dialog!=null && dialog->IsVisible)
-            {
-                Status="等待确认传送";
-                if(dialog->IsReady && dialog->YesButton!=null && dialog->YesButton->IsEnabled &&
-                    dialog->PromptText!=null && WipeReturn.FlowPrompt(dialog->PromptText->NodeText.ExtractText(),now,flowPromptUntil))
-                {
-                    flowPromptUntil=0; next=now+1800;
-                    trace.Add(new("resume","flow-confirm",room.Flow));
-                    dialog->FireCallbackInt(0);
-                }
-                return null;
-            }
-        }
-        var book=Find(Expedition.Book,room.Gate,Kind.EventObj);
-        var flow=room.Flow==0 ? null : Find(room.Flow,room.Gate,Kind.EventObj);
-        var box=room.Chest==0 ? null : Find(room.Chest,room.Box,Kind.Treasure);
         bool live=room.Boss!=null && s.Target is {IsAlive:true} boss && boss.BaseId==room.Boss.Oid;
-        if(room.CanContinue(live,box!=null,personal,flow is {IsTargetable:true} || book is {IsTargetable:true},now-entered))
-        {
-            if(done.Add(room.Id)) trace.Add(new("resume",room.Id.ToString(),room.Flow));
-            personal=true;
-        }
         if(live && room.Boss!=null && pos.Inside(room.Boss,1) && pos.Z-room.Gate.Z<18)
         { Status="等待双人进场开怪"; return null; }
         if(room.Boss!=null && (live || !personal) && pos.Z-room.Gate.Z>=18)
@@ -267,17 +243,23 @@ internal unsafe sealed class ExpeditionDriver(IGameGui gui,ISigScanner scanner,I
             if(!shared && (Open(big) || rewards.Paired))
             { shared=true; trace.Add(new("chest","opened",big?.BaseId??Expedition.Shared)); }
         }
-        if(room.Chest!=0 && !personal)
+        var box=room.Chest==0 || personal ? null : Find(room.Chest,room.Box,Kind.Treasure);
+        switch(room.PersonalChest(personal,box!=null,Open(box),clicked,now,next))
         {
-            if(Open(box) || clicked && box==null && now>=next)
-            {
+            case PersonalChestStep.Wait:
+                Status="等待首领或个人宝箱";
+                trace.Change("object",new("chest","waiting",room.Chest),now,3000);
+                return null;
+            case PersonalChestStep.Interact:
+                return WalkOrUse(box,room.Box,"领取本机个人战利品");
+            case PersonalChestStep.Confirm:
                 trace.Add(new("chest",box==null?"gone-after-click":"opened",room.Chest));
                 personal=true;
                 if(room.Boss!=null) done.Add(room.Id);
                 next=now+700;
-            }
-            else if(box!=null) return WalkOrUse(box,room.Box,"领取本机个人战利品");
-            else { Status="等待首领或个人宝箱"; return null; }
+                break;
+            case PersonalChestStep.Complete:
+                break;
         }
         if(room.Id==Room.Vault)
         {
@@ -310,6 +292,25 @@ internal unsafe sealed class ExpeditionDriver(IGameGui gui,ISigScanner scanner,I
                 rewards.Status.Length>0 ? rewards.Status : "等待共享宝箱";
             return null;
         }
+        // 起点或已领箱的首领房间才能确认传送、投票和进入奔流。
+        if(now<flowPromptUntil && pos.DistanceTo(room.Gate)<4)
+        {
+            var dialog=gui.GetAddonByName<AddonSelectYesno>("SelectYesno",1);
+            if(dialog!=null && dialog->IsVisible)
+            {
+                Status="等待确认传送";
+                if(dialog->IsReady && dialog->YesButton!=null && dialog->YesButton->IsEnabled &&
+                    dialog->PromptText!=null && WipeReturn.FlowPrompt(dialog->PromptText->NodeText.ExtractText(),now,flowPromptUntil))
+                {
+                    flowPromptUntil=0; next=now+1800;
+                    trace.Add(new("resume","flow-confirm",room.Flow));
+                    dialog->FireCallbackInt(0);
+                }
+                return null;
+            }
+        }
+        var book=Find(Expedition.Book,room.Gate,Kind.EventObj);
+        var flow=room.Flow==0 ? null : Find(room.Flow,room.Gate,Kind.EventObj);
         if(Vote(now,pos.DistanceTo(room.Gate))) return null;
         if(lastVote!=0 && now-lastVote<7000) {Status="等待投票传送";return null;}
         if(wipe.Recovering && flow is {IsTargetable:true} && (room.Id==Room.Start || personal))

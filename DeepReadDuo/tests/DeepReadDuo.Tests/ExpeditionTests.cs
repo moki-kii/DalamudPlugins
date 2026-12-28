@@ -4,6 +4,29 @@ internal static class ExpeditionTests
 {
     public static void Run(Action<bool,string> check)
     {
+        var claimedRooms=new HashSet<Room>();
+        foreach(var room in Expedition.Rooms.Where(r=>r.Boss!=null))
+        {
+            PersonalChestStep Step(long now,bool present=false,bool opened=false,bool clicked=false)
+                =>room.PersonalChest(claimedRooms.Contains(room.Id),present,opened,clicked,now,301600);
+            check(room.Flow!=0 && Step(300000)==PersonalChestStep.Wait &&
+                Step(360000)==PersonalChestStep.Wait,"门已可用但未交互，进房数分钟后仍等个人箱 "+room.Id);
+            check(Step(300000,true)==PersonalChestStep.Interact,"迟到的个人箱先开 "+room.Id);
+            check(Step(302000,true,clicked:true)==PersonalChestStep.Interact,"交互后仍未开启则重试 "+room.Id);
+            check(Step(301599,clicked:true)==PersonalChestStep.Wait &&
+                Step(301600,clicked:true)==PersonalChestStep.Confirm,"点击后消失需等交互窗口 "+room.Id);
+            check(Step(300001,true,true)==PersonalChestStep.Confirm,"确认已开箱 "+room.Id);
+            claimedRooms.Add(room.Id);
+            check(Step(600)==PersonalChestStep.Complete,"本轮团灭返回已领场地可直接找门 "+room.Id);
+        }
+        claimedRooms.Clear();
+        check(Expedition.Rooms.Where(r=>r.Boss!=null).All(r=>
+            r.PersonalChest(claimedRooms.Contains(r.Id),false,false,false,360000,0)==PersonalChestStep.Wait),
+            "新副本不继承三个场地的已领状态");
+        check(Expedition.Rooms.Single(r=>r.Id==Room.Start).PersonalChest(false,false,false,false,600,0)
+            ==PersonalChestStep.Complete,"起点不等待个人箱");
+        check(Expedition.Rooms.Single(r=>r.Id==Room.Vault).PersonalChest(false,true,false,false,600,0)
+            ==PersonalChestStep.Interact,"宝库仍需领取个人箱");
         var repair=new RepairSync();
         repair.OnVaultDurability(29,"local");
         check(repair.NeedLocalRepair && !repair.CanLeaderQueue && Expedition.VaultRosterReady(1,1,2,0,1),

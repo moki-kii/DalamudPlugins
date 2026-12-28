@@ -1,6 +1,7 @@
 namespace DeepReadDuo.Core;
 
 public enum RewardChoice { Manual, Need, Greed, Pass }
+public enum PersonalChestStep { Wait, Interact, Confirm, Complete }
 public enum Room { Unknown, Start, Pari, Sword, Sea, Vault }
 public sealed record RoomInfo(Room Id,Planar Gate,BossProfile? Boss,uint Chest,Planar Box,string[] Labels)
 {
@@ -11,8 +12,13 @@ public sealed record RoomInfo(Room Id,Planar Gate,BossProfile? Boss,uint Chest,P
         Room.Sea=>(uint)Encounters.Sea.OID._Gen_AetherialFlow,
         _=>0
     };
-    public bool CanContinue(bool liveBoss,bool chestPresent,bool claimed,bool gateReady,long stableMs)
-        => Boss!=null && !liveBoss && !chestPresent && gateReady && (claimed || stableMs>=2500);
+    // 个人箱只看本轮领取记录、宝箱状态及本机交互结果。门或投票书先出现不代表开过箱。
+    public PersonalChestStep PersonalChest(bool claimed,bool present,bool opened,bool clicked,long now,long retryAt)
+    {
+        if (Chest==0 || claimed) return PersonalChestStep.Complete;
+        if (present) return opened ? PersonalChestStep.Confirm : PersonalChestStep.Interact;
+        return clicked && now>=retryAt ? PersonalChestStep.Confirm : PersonalChestStep.Wait;
+    }
     public Planar Entry => new(Gate.X,Gate.Z+13);
     public bool Contains(Planar p) => Boss==null ? p.DistanceTo(Gate)<(Id==Room.Start?30:17) :
         p.Inside(Boss,-2) || Math.Abs(p.X-Gate.X)<9 && p.Z-Gate.Z is >=19 and <38;

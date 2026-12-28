@@ -63,13 +63,6 @@ internal static class DefenseTests
               !WipeReturn.ReturnPrompt("确定要结束挑战“商客奇谭”，回到“副本”的开始地点吗？"),"只代点返回开始地点");
         check(WipeReturn.FlowPrompt("要进入到迷宫内部吗？",1,20) && !WipeReturn.FlowPrompt("要进入到迷宫内部吗？",21,20) &&
             !WipeReturn.FlowPrompt("是否离开？",1,20),"仅确认刚交互的流向");
-        foreach(var room in Expedition.Rooms.Where(r=>r.Boss!=null))
-        {
-            check(room.Flow!=0 && room.CanContinue(false,false,true,true,600),"已领取重返续走 "+room.Id);
-            check(!room.CanContinue(true,false,true,true,3000) && !room.CanContinue(false,true,false,true,3000),"首领和宝箱优先 "+room.Id);
-            check(!room.CanContinue(false,false,false,true,1000) && room.CanContinue(false,false,false,true,3000) &&
-                  !room.CanContinue(false,false,false,false,3000),"空房可用传送门 "+room.Id);
-        }
         var pld=DuoDefense.Options(Incoming.Group,me,ally,false,true).ToArray();
         check(pld.First().Id==3540 && pld[1].Id==7535 && pld.All(a=>a.Id!=46941),"骑士幕帘、雪仇，无深读铁壁");
         check(!DuoDefense.Options(Incoming.Group,me,ally,false,false).Any(a=>a.Id==7535),"远离首领不空放雪仇");
