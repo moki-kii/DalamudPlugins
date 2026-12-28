@@ -102,6 +102,9 @@ internal sealed record LeapPath(uint Zone,uint Duty,uint Filter,float Speed,bool
     public static bool LikelyPickup(bool seen,bool active,bool nearby,double sinceTouch,int misses)
         =>seen && !active && nearby && sinceTouch>=0 && sinceTouch<2 && misses>=2;
 
+    public static bool MatchCup(uint id,Vector3 pos,Vector3 anchor) =>
+        TrophyObject(id,JumpRecorder.Horizontal(pos,anchor)) && Math.Abs(pos.Y-anchor.Y)<=.62f;
+
     public static bool TrophyObject(uint id,float gap) =>
         id is 2009588 or 2009589 or 2009590 && gap<=.35f;
 
@@ -347,7 +350,7 @@ internal sealed class WalkFailures
         if(JumpRecorder.Horizontal(start,goal)<.12f)return;
         entries.RemoveAll(e=>e.Until<=t || Vector3.Distance(e.Start,start)<.2f && Vector3.Distance(e.Goal,goal)<.15f);
         if(entries.Count>=32)entries.RemoveAt(0);
-        entries.Add((start,goal,t+90));
+        entries.Add((start,goal,t+18));
     }
     public bool Contains(Vector3 start,Vector3 end,double t)
     {

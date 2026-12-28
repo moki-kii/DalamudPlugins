@@ -25,9 +25,9 @@ public sealed unsafe partial class Plugin
     {
         var axis=Ballistics.Flat(to-from);
         if(axis.LengthSquared()<.0004f)return true;
-        if(!WalkSurface(from,to,out var end) || Math.Abs(end.Y-to.Y)>.10f)return false;
+        if(!ProbeWalk(from,to,out var end) || Math.Abs(end.Y-to.Y)>.10f)return false;
         var side=Vector3.Cross(Vector3.Normalize(axis),Vector3.UnitY)*.105f;
-        return WalkSurface(from+side,to+side,out var a) && WalkSurface(from-side,to-side,out var b) &&
+        return ProbeWalk(from+side,to+side,out var a) && ProbeWalk(from-side,to-side,out var b) &&
             Math.Abs(a.Y-end.Y)<.20f && Math.Abs(b.Y-end.Y)<.20f;
     }
 

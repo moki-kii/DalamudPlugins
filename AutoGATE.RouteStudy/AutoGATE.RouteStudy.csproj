@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <PlatformTarget>x64</PlatformTarget>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <DalamudLibPath Condition="'$(DalamudLibPath)' == ''">$(APPDATA)\XIVLauncherCN\addon\Hooks\dev</DalamudLibPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(DalamudLibPath)\Lumina.dll;$(DalamudLibPath)\Lumina.Excel.dll" Private="true" />
+    <Compile Include="../AutoGATE/LeapLayout.cs" Link="LeapLayout.cs" />
+    <Compile Include="../AutoGATE/LeapPath.cs" Link="LeapPath.cs" />
+    <Compile Include="../AutoGATE/Ballistics.cs;../AutoGATE/ShortJump.cs;../AutoGATE/JumpRecorder.cs" />
+    <EmbeddedResource Include="LeapPaths.gz" LogicalName="LeapPaths.gz"/>
+  </ItemGroup>
+</Project>

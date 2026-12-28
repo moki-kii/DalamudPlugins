@@ -13,7 +13,7 @@ public sealed unsafe partial class Plugin
     {
         if(birdSite!=null)return;
         walkFailures.Add(pos,goal,t);
-        trace.Event("LEAP_BLOCKED_WALK",$"step={step} pos={pos:F3} goal={goal:F3} ttl=90");
+        trace.Event("LEAP_BLOCKED_WALK",$"step={step} pos={pos:F3} goal={goal:F3} ttl=18");
     }
 
     // A bend is temporary. It must never complete a trophy, pad or finish step.
@@ -106,7 +106,7 @@ public sealed unsafe partial class Plugin
 
     private void ResetWalk()
     {
-        missedJumps.Clear();bendTarget=null;
+        ClearPlanner();missedJumps.Clear();bendTarget=null;
         collectSource=fastSource=null;blockedLegs.Clear();refreshTargets=false;chainLast=-1;ClearSideTrip();lastStanding=walkOrigin=retreat=null;
         nextLocate=walkRetryAt=0; retreatStep=-1;retreatCount=stallCount=0;
         leftGround=false;
@@ -122,6 +122,15 @@ public sealed unsafe partial class Plugin
         if(attempting && (Vector3.Distance(pos,detourGoal ?? route!.Steps[step].Point)<.86f ||
             birdSite==null && LeapPath.CanFinishWalking(pos,detourGoal ?? route!.Steps[step].Point,sentAt>0 && sawJumpFlag)))
         {lastStanding=pos;leftGround=false;return false;}
+        if(birdSite==null && !plannerOff && graphWork!=null && (fell || moved) &&
+           route!.Steps[step].Action!=LeapAction.Pad && !LeapPath.AtEntrance(captureZone,pos) &&
+           !(step+1<route.Steps.Length && route.Steps[step+1].Action==LeapAction.Pad))
+        {
+            if(fell && attempting){FlagEdge(prior);if(!leapRunning)return true;}
+            StopWalk();attempting=false;retreat=detourGoal=null;stepSince=t;
+            lastStanding=pos;leftGround=false;needsRoute=true;
+            trace.Event("GRID_REJOIN",$"step={step} pos={pos:F2} fall={fell}");return true;
+        }
         bool landed=leftGround;
         leftGround=false;lastStanding=pos;
         if((retreat!=null || sideTrophy!=null || walking && chainLast>=step) && !moved && !fell)return false;
@@ -158,7 +167,25 @@ public sealed unsafe partial class Plugin
     private static bool BodyClear(Vector3 feet)=>
         !FootRay(feet+Vector3.UnitY*.09f,Vector3.UnitY,out _,1.36f);
 
-    private static bool WalkSurface(Vector3 from,Vector3 to,out Vector3 corrected)
+    private static bool WallClear(Vector3 p)
+    {
+        for(int i=0;i<8;i++)
+        {
+            var dir=Ballistics.Forward(i*MathF.PI/4);
+            if(FootRay(p+Vector3.UnitY*.34f,dir,out _,.26f) ||
+               FootRay(p+Vector3.UnitY*1.04f,dir,out _,.26f))return false;
+        }
+        return true;
+    }
+
+    private bool WalkSurface(Vector3 from,Vector3 to,out Vector3 corrected)
+    {
+        corrected=to;
+        if(route!=null && CourseBarrier.Blocked(route.Duty,from,to))return false;
+        return ProbeWalk(from,to,out corrected,leapRunning && birdSite==null);
+    }
+
+    private static bool ProbeWalk(Vector3 from,Vector3 to,out Vector3 corrected,bool walls=false)
     {
         corrected=to;
         float d=JumpRecorder.Horizontal(from,to);
@@ -179,9 +206,16 @@ public sealed unsafe partial class Plugin
             var len=delta.Length();
             if(len>.02f && (FootRay(q+Vector3.UnitY*.68f,delta/len,out _,len) ||
                 FootRay(q+Vector3.UnitY*1.4f,delta/len,out _,len)))return false;
+            if(walls && len>.02f)
+            {
+                var dir=delta/len;
+                var side=Vector3.Cross(dir,Vector3.UnitY)*.17f;
+                var at=q+Vector3.UnitY*.45f;
+                if(FootRay(at+side,dir,out _,len) || FootRay(at-side,dir,out _,len))return false;
+            }
             q=ground;seam=0;
         }
-        if(Math.Abs(q.Y-to.Y)>.55f || !BodyClear(q))return false;
+        if(Math.Abs(q.Y-to.Y)>.55f || !BodyClear(q) || walls && !WallClear(q))return false;
         corrected=new(to.X,q.Y,to.Z);
         return true;
     }
@@ -235,6 +269,8 @@ public sealed unsafe partial class Plugin
         if(points.Count<2)return false;
         int count=points.Count;
         var final=points[^1];
+        var aligned=AlignWalk(points[^2],final,step+count-1,t+length/pace);
+        points[^1]=final=aligned;
         if(birdSite!=null)
         {
             if(Bird.ChainThreat(pos,points,0,birdHazards,t,pace))return false;
@@ -248,6 +284,39 @@ public sealed unsafe partial class Plugin
         return true;
     }
 
+    private bool CanAdvanceWalk(Vector3 pos,int index,double t)
+    {
+        if(route==null || index+1>=route.Steps.Length ||
+           route.Steps[index].Action!=LeapAction.Walk || !FlowWindow.NearWalk(pos,route.Steps[index].Point))return false;
+        var next=route.Steps[index+1];
+        if(next.Action==LeapAction.Jump)
+        {
+            if(t-lastProgress<.16 && walking)return false;
+            if(!Ground(next.Point,out var goal) || Math.Abs(goal.Y-next.Point.Y)>.38f ||
+               !RouteJump(pos,goal,currentPace.Top(),out var lift))return false;
+            return birdSite==null || !birdHazards.Any(b=>Bird.JumpThreat(pos,lift,goal,b,t,BirdSpeed));
+        }
+        return next.Action is LeapAction.Walk or LeapAction.Pickup or LeapAction.Finish &&
+            !AvoidWalk(pos,next.Point,t) && WalkSurface(pos,next.Point,out var floor) && SafeBirdWalk(pos,floor,t);
+    }
+
+    private bool InsertHop(Vector3 pos,Vector3 targetPoint,double t)
+    {
+        if(route==null || birdSite!=null || !FlowWindow.CanHop(pos,targetPoint) ||
+           !Ground(targetPoint,out var goal,.5f,1.1f,.48f) || !BodyClear(goal) ||
+           !SupportedLanding(goal) || RepeatsMiss(pos,goal))return false;
+        var action=route.Steps[step].Action;
+        if(action is not (LeapAction.Finish or LeapAction.Pickup or LeapAction.Walk) ||
+           step>0 && route.Steps[step-1].Action==LeapAction.Jump &&
+           Vector3.Distance(route.Steps[step-1].Point,goal)<.35f)return false;
+        StopWalk();detourGoal=null;attempting=false;
+        route=route with {Steps=[..route.Steps.Take(step),new LeapStep(LeapAction.Jump,goal),
+            ..route.Steps.Skip(action==LeapAction.Walk?step+1:step)]};
+        stepSince=t;failedStep=-1;failedStepCount=0;
+        trace.Event("GRID_HOP",$"i={step} kind={action} from={pos:F2} goal={goal:F2}");
+        return true;
+    }
+
     private bool TickChain(Vector3 pos,double t)
     {
         if(!walking || chainLast<step)return false;
@@ -255,7 +324,7 @@ public sealed unsafe partial class Plugin
         chainProbe=t+(birdSite==null?.07:.04);
         int left=travel.RemainingWaypoints();
         float gap=Vector3.Distance(pos,walkEnd);
-        if(left<=1 && gap<.38f)
+        if(left<=1 && (gap<.38f || gap<=.79f && CanAdvanceWalk(pos,chainLast,t)))
         {
             int next=chainLast+1;
             chainLast=-1;

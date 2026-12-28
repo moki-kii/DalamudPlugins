@@ -14,11 +14,21 @@ public sealed unsafe partial class Plugin
     {
         public readonly TrophyRange Range=range;
         public Vector3 Point=range.Point;
+        public Vector3? ObjectPoint;
         public bool Active,Named,Seen,Probable,Visited,SideAttempted;
         public int Misses;
         public double Touch=-100,LastObject=-100;
         public bool Present;
-        public bool Wanted=>Present && !Visited && !Probable;
+        public bool Listed,Defer;
+        public byte Tier;
+        public double Wait;
+        public int Attempts;
+        public bool Wanted=>(Listed || Present) && !Visited && !Probable && !Defer && Attempts<3;
+        public void ResetPickup()
+        {
+            Listed=Defer=Visited=Probable=Present=SideAttempted=Named=Seen=false;
+            ObjectPoint=null;Tier=0;Wait=Attempts=Misses=0;Touch=LastObject=-100;
+        }
         public string Last="";
         public string Label="仙人刺";
     }
@@ -32,6 +42,7 @@ public sealed unsafe partial class Plugin
     {
         if(!Client.IsLoggedIn || LeapLayout.Name(Client.TerritoryType)==null)
         {
+            medalInstance=0;confirmedTable=null;clockEnd=0;medalCounts=null;
             if(trophyDuty!=0){trophyDuty=0;trophies=[];trophyObjects.Clear();unmatchedTrophies.Clear();}
             return;
         }
@@ -49,7 +60,7 @@ public sealed unsafe partial class Plugin
                 var map=LoadLayouts(Client.TerritoryType).FirstOrDefault(m=>m.Duty==duty);
                 if(map==null){trophies=[];trophyDuty=0;unmatchedTrophies.Clear();return;}
                 trophies=map.Trophies.Select(r=>new Trophy(r)).ToArray();
-                trophyDuty=duty;trophyObjects.Clear();
+                trophyDuty=duty;medalInstance=0;confirmedTable=null;medalCounts=null;clockEnd=0;trophyObjects.Clear();
                 trace.Event("TROPHY_MAP",$"duty={duty} ranges={trophies.Length}");
                 foreach(var item in trophies)
                     trace.Event("TROPHY_RANGE",$"id={item.Range.Id} pos={item.Point:F3} scale={item.Range.Scale:F2}");
@@ -57,16 +68,22 @@ public sealed unsafe partial class Plugin
             var world=LayoutWorld.Instance();
             if(world==null || world->ActiveLayout==null || world->ActiveLayout->TerritoryTypeId!=Client.TerritoryType)return;
             var pos=me.Position;
+            ReadMedals(now);
             unmatchedTrophies.Clear();
-            foreach(var item in trophies){item.Named=false;item.Point=item.Range.Point;item.Label="仙人刺";}
+            foreach(var item in trophies)
+            {
+                item.Named=false;item.Point=item.ObjectPoint??item.Range.Point;
+                item.Label=item.Tier switch{1=>"金仙人刺",2=>"银仙人刺",3=>"铜仙人刺",_=>"仙人刺"};
+            }
             foreach(var obj in Objects)
             {
                 if(obj.Address==0 || obj.ObjectKind is not (ObjectKind.EventObj or ObjectKind.EventNpc or ObjectKind.AreaObject))continue;
                 var p=obj.Position;
-                if(!float.IsFinite(p.LengthSquared()) || Vector3.DistanceSquared(pos,p)>60*60)continue;
+                if(!float.IsFinite(p.LengthSquared()))continue;
                 var name=obj.Name.TextValue;
                 bool named=name.Contains("仙人刺") || name.Contains("仙人掌") || name.Contains("Cactuar",StringComparison.OrdinalIgnoreCase) || name.Contains("サボテンダー");
-                var match=trophies.MinBy(h=>Vector3.DistanceSquared(p,h.Range.Point));
+                var match=trophies.Where(h=>LeapPath.MatchCup(obj.BaseId,p,h.Range.Point))
+                    .MinBy(h=>Vector3.DistanceSquared(p,h.Range.Point)) ?? trophies.MinBy(h=>Vector3.DistanceSquared(p,h.Range.Point));
                 var gap=match==null ? float.PositiveInfinity : Vector3.Distance(p,match.Range.Point);
                 if(!named && gap>2.2f)continue;
                 var native=(NativeActor*)obj.Address;
@@ -77,14 +94,29 @@ public sealed unsafe partial class Plugin
                     trophyObjects[obj.GameObjectId]=state;
                     trace.Event("TROPHY_OBJECT",$"{state} pos={p:F3} gap={gap:F2}");
                 }
-                bool known=obj.ObjectKind==ObjectKind.EventObj && LeapPath.TrophyObject(obj.BaseId,gap);
+                bool known=obj.ObjectKind==ObjectKind.EventObj && match!=null && LeapPath.MatchCup(obj.BaseId,p,match.Range.Point);
                 if(!known && (!named || !visible))continue;
                 if(match==null || gap>2.2f){unmatchedTrophies.Add(p);continue;}
                 match.Named=true;match.LastObject=now;
+                if(!match.Listed)match.Tier=obj.BaseId switch{2009588=>1,2009589=>2,2009590=>3,_=>match.Tier};
                 match.Label=name.Contains("黄金") || name.Contains("金色") ? "金仙人刺" :
                     name.Contains("银") ? "银仙人刺" : name.Contains("铜") ? "铜仙人刺" : "仙人刺";
-                if(JumpRecorder.Horizontal(p,match.Range.Point)<.9f)
+                if(known){match.Point=p;match.ObjectPoint=p;}
+                else if(JumpRecorder.Horizontal(p,match.Range.Point)<.9f)
                     match.Point=new(p.X,match.Range.Point.Y,p.Z);
+            }
+            if(confirmedTable==null && medalInstance!=0)
+            {
+                var found=trophies.Where(p=>p.ObjectPoint.HasValue && now-p.LastObject<2)
+                    .ToDictionary(p=>p.Range.Id,p=>p.Tier);
+                if(MedalTable.Complete(found))
+                {
+                    confirmedTable=found;
+                    foreach(var p in trophies)p.Listed=found.ContainsKey(p.Range.Id);
+                    refreshTargets=true;
+                    trace.Event("MEDAL_OBJECT_TABLE",$"duty={duty} count={found.Count} gold=1 silver=3 bronze=6");
+                    ReadMedals(now);
+                }
             }
             foreach(var item in trophies)
             {
@@ -94,22 +126,22 @@ public sealed unsafe partial class Plugin
                 {
                     Vector3 live=default;
                     instance->GetTranslation(&live);
-                    if(!item.Named && Vector3.DistanceSquared(live,item.Range.Point)<1) item.Point=live;
+                    if(!item.Named && item.ObjectPoint==null && Vector3.DistanceSquared(live,item.Range.Point)<1) item.Point=live;
                 }
                 var d=JumpRecorder.Horizontal(pos,item.Point);
                 bool near=d<.55f && Math.Abs(pos.Y-item.Point.Y)<.8f;
-                if(near && (item.Named || item.Present))
+                if(near && (item.Listed || item.Named || item.Present))
                 {
                     item.Touch=now;
                     if(!item.Visited)trace.Event("TROPHY_TOUCH",$"id={item.Range.Id} pos={pos:F3} gap={d:F2} active={active} named={item.Named}");
-                    if(LeapPath.ReachedPickup(d,pos.Y-item.Point.Y))
+                    if((!item.Listed || medalCounts==null) && LeapPath.ReachedPickup(d,pos.Y-item.Point.Y))
                     {
-                        if(!item.Visited)refreshTargets=true;
+                        if(!item.Visited){refreshTargets=true;trace.Event("MEDAL_ESTIMATE",$"id={item.Range.Id} source=proximity");}
                         item.Visited=true;
                     }
                 }
                 bool wasPresent=item.Present;
-                item.Present=now-item.LastObject<.6;
+                item.Present=confirmedTable!=null ? item.Listed : now-item.LastObject<.6;
                 if(item.Present!=wasPresent)
                 {
                     trace.Event("TROPHY_PRESENT",$"id={item.Range.Id} present={item.Present} pos={item.Point:F3} gap={d:F2}");
@@ -186,8 +218,8 @@ public sealed unsafe partial class Plugin
         foreach(var item in trophies)
         {
             var p=item.Point;var distance=Vector3.Distance(me.Position,p);
-            if(!item.Present && !item.Probable || distance>60 || !Gui.WorldToScreen(p,out var pixel))continue;
-            var color=item.Probable ? 0xffa0a0a0u : 0xff63ff67u;
+            if(!item.Present && !item.Probable || distance>(item.Listed?240:60) || !Gui.WorldToScreen(p,out var pixel))continue;
+            var color=item.Probable || item.Visited ? 0xffa0a0a0u : item.Tier switch {1=>0xff36cdffu,2=>0xffeee0c8u,3=>0xff66a2deu,_=>0xff63ff67u};
             var label=item.Probable?"疑似已拾取":item.Label;
             draw.AddCircle(pixel,9,color,20,2);
             draw.AddText(pixel+new Vector2(12,-10),color,$"{label} {distance:F1}m"+(item.Visited&&!item.Probable?" · 已经过":""));

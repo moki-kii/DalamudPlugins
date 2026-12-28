@@ -152,8 +152,16 @@ internal static class JumpGeometry
         return start+delta*(Math.Clamp(Math.Max(command,minRun),0,run)/run);
     }
 
+    public static bool CrestWindow(float distance,float rise,float wall,out float hold,out float release)
+    {
+        hold=wall-Radius-.055f;
+        release=distance*(2*Ballistics.ApexTime-Ballistics.Duration(rise+.10f))/Ballistics.Duration(rise);
+        return rise is >=.4f and <=1.65f && wall is >=.35f and <=1.25f &&
+               distance-wall>.55f && release-hold is >0 and <=.22f;
+    }
+
     public static bool Sweep(Vector3 lift,Vector3 goal,Func<Vector3,bool> bodyClear,
-        Func<Vector3,Vector3,float,bool> blocked,out string reason)
+        Func<Vector3,Vector3,float,bool> blocked,out string reason,float hold=0,float release=0)
     {
         reason="invalid";
         var flat=Ballistics.Flat(goal-lift);
@@ -166,7 +174,8 @@ internal static class JumpGeometry
         for(int i=1;i<=steps;i++)
         {
             float u=i/(float)steps;
-            var feet=lift+flat*u+Vector3.UnitY*Ballistics.Rise(u*flight);
+            float travel=release>0 ? Math.Min(distance*u,hold)+Math.Max(0,distance*u-release) : distance*u;
+            var feet=lift+forward*travel+Vector3.UnitY*Ballistics.Rise(u*flight);
             if(!bodyClear(feet)){reason="vertical";return false;}
             var segment=feet-prev;
             float len=segment.Length();

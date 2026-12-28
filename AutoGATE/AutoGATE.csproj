@@ -6,10 +6,11 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <Authors>moki-kii</Authors>
-    <Version>0.3.28.0</Version>
+    <Version>0.4.2.0</Version>
     <DalamudLibPath Condition="'$(DalamudLibPath)' == ''">$(APPDATA)\XIVLauncherCN\addon\Hooks\dev</DalamudLibPath>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../AutoGATE.RouteStudy/CourseGrid.zip" LogicalName="CourseGrid.zip" />
     <EmbeddedResource Include="CalibrationDefaults.json" LogicalName="CalibrationDefaults.json" />
     <EmbeddedResource Include="../AutoGATE.RouteStudy/BirdPaths.json" LogicalName="BirdPaths.json" />
     <EmbeddedResource Include="../AutoGATE.RouteStudy/LeapPaths.gz" LogicalName="LeapPaths.gz" />

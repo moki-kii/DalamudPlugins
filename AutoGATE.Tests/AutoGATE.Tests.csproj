@@ -6,9 +6,13 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Replay606.txt" LogicalName="Replay606.txt" />
     <EmbeddedResource Include="../AutoGATE/CalibrationDefaults.json" LogicalName="CalibrationDefaults.json" />
     <Compile Include="../AutoGATE/SliceRules.cs" Link="SliceRules.cs" />
     <EmbeddedResource Include="../AutoGATE.RouteStudy/BirdPaths.json" LogicalName="BirdPaths.json" />
+    <Compile Include="../AutoGATE/FlowWindow.cs" Link="FlowWindow.cs" />
+    <Compile Include="../AutoGATE/CourseGraph.cs" Link="CourseGraph.cs" />
+    <EmbeddedResource Include="../AutoGATE.RouteStudy/CourseGrid.zip" LogicalName="CourseGrid.zip" />
     <Compile Include="../AutoGATE/Bird.cs" Link="Bird.cs" />
     <EmbeddedResource Include="../AutoGATE.RouteStudy/LeapPaths.gz" LogicalName="LeapPaths.gz" />
     <Compile Include="../AutoGATE/LeapPath.cs" Link="LeapPath.cs" />

@@ -275,6 +275,8 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
                 changed=true;
             }
             changed |= ImGui.Checkbox("优先收集仙人刺奖杯", ref cfg.LeapCollect);
+            if(trophyDuty!=0 && cfg.LeapCollect)
+                ImGui.TextUnformatted($"奖杯 {(confirmedTable==null?"附近扫描":"本局清单")} · 待收集 {trophies.Count(p=>p.Wanted)} · 任务计数 {medalCounts?.Sum().ToString()??"未同步"}");
             changed |= ImGui.Checkbox("小雏鸟的营救者（两处场地、避炸弹，实验）",ref cfg.RescueBird);
             changed |= ImGui.Checkbox("喷风中的幸存者", ref cfg.Wind);
             changed |= ImGui.Checkbox("必中一闪快刀斩魔" + (boss.Available ? "" : "（等待 BossModReborn）"), ref cfg.Slice);

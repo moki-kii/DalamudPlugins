@@ -1,0 +1,217 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>金碟 · 路线画板</title>
+<style>
+*{box-sizing:border-box}body{background:#101c27;color:#e4edf0;font:14px "Microsoft YaHei UI",sans-serif;margin:0}button,select,input{font:inherit;color:inherit;background:#203643;border:1px solid #355060;border-radius:7px;padding:8px 11px;cursor:pointer}button:hover,select:hover{border-color:#63e1ce}button:disabled{opacity:.4;cursor:default}button.on,.primary{color:#082522;background:#73e2c9;border-color:#73e2c9;font-weight:bold}header,.row{display:flex;align-items:center;gap:7px;flex-wrap:wrap}header{padding:13px 17px;background:#142633;border-bottom:1px solid #30444f;gap:10px}h1{font-size:18px;letter-spacing:1px;margin:0 12px 0 0}h1 b{color:#f6c767}small,.dim{font-size:12px;color:#9eb6c2;line-height:1.7}.fill{flex:1}main{display:flex;min-height:0;flex:1}body{display:flex;flex-direction:column;height:100vh;overflow:hidden}aside{width:302px;overflow:auto;background:#142531;border-left:1px solid #304653}section{padding:14px 16px;border-bottom:1px solid #314651}h3{font-size:14px;margin:0 0 10px}.stage{flex:1;position:relative;min-width:0}canvas{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}#tools{position:absolute;top:13px;left:14px;right:10px;pointer-events:none}#tools>*{pointer-events:auto}#tools button{box-shadow:0 2px 8px #06141c44}#tips{position:absolute;bottom:12px;left:16px;pointer-events:none;font-size:12px;line-height:1.9;padding:7px 11px;background:#112331ec;border-radius:8px;color:#b7cfd9;max-width:94%}#readout{font:13px Consolas,monospace;color:#85efd6}#marks button{font:12px Consolas,monospace;padding:5px 6px;color:#ffcf72}#marks button.done{color:#77dfca;border-color:#49af99}#marks button.warn{border-style:dashed;color:#ff917c}label{display:flex;gap:5px;align-items:center;font-size:13px}input[type=checkbox],input[type=range]{accent-color:#68dbc5;margin:0}input[type=range]{width:100%;padding:0}#steps{max-height:26vh;overflow:auto;margin:9px 0;scrollbar-color:#426376 transparent}.step{width:100%;display:flex;gap:9px;margin:3px 0;font-size:12px;text-align:left;padding:7px;align-items:center}.step span:last-child{margin-left:auto}.selected{outline:1px solid #f7c960;background:#405046}#note{width:100%;cursor:text;margin:8px 0}#toast{position:absolute;top:70px;background:#101e28ee;color:#9df1de;left:50%;transform:translateX(-50%);padding:9px 16px;border-radius:10px;pointer-events:none;z-index:3}#toast:empty{display:none}dialog{max-width:580px;background:#172d3b;border:1px solid #426275;color:#e2edf2;border-radius:15px;line-height:1.9;padding:25px}dialog::backdrop{background:#030c14ad}#actions button{padding:8px 10px}#mode{color:#78e4cb}#legend{height:6px;background:linear-gradient(90deg,#37537f,#397e9e,#59b4b0,#b1d5ab);border-radius:4px;margin-top:9px}#map{max-width:290px}#routeName{width:125px}#slot{max-width:125px}#detail{font:12px Consolas,monospace;color:#9de4d5}#caption{margin:5px 0 8px}#panel{padding:8px;display:none}
+@media(max-width:970px){aside{width:262px}header{padding:8px}button,select{font-size:12px;padding:6px}h1{font-size:15px}#tools{gap:3px}}@media(max-width:720px){#panel{display:block}aside{position:absolute;right:0;z-index:4;height:calc(100vh - 115px);max-height:100%;box-shadow:-4px 2px 15px #0004}aside.fold{display:none}header small{display:none}}
+</style>
+<header><h1><b>◆</b> 金碟路线画板</h1><select id="map" aria-label="地图"></select><small id="id"></small><div class="fill"></div><button id="help">操作说明</button><button id="import">导入</button><input type="file" hidden id="file" accept=".json"><button id="png">存图片</button><button class="primary" id="save">导出全部路线</button><button id="panel">面板</button></header>
+<main><div class="stage"><canvas id="view"></canvas>
+<div class="row" id="tools"><button id="fit">全图</button><button id="plus">＋</button><button id="minus">－</button><button id="top" class="on">俯视</button><button id="iso">斜视</button><button id="left">↶ 旋转</button><button id="right">旋转 ↷</button><button id="undo">撤销</button><button id="redo">重做</button></div>
+<div id="toast"></div><div id="tips"><div id="readout"></div><span id="mode"></span>　左键落点 · 拖空白平移 · 滚轮缩放 · 右键撤销 · Tab 切层</div></div>
+<aside><section><h3>标注路线 <small id="count"></small></h3><div id="actions" class="row"></div><div id="caption" class="dim">先点起点，之后选择到达下一点的动作。</div>
+<div class="row"><button id="start">加入起点</button><button id="finish">加入终点</button><button id="clear">清空</button><button id="seed">载入直达线编辑</button></div>
+<div id="steps"></div><div id="detail"></div><div class="row" id="edit"><select id="kind"></select><button id="insert">后插点</button><button id="del">删除</button></div>
+<input id="note" maxlength="160" placeholder="给选中点写备注，如等炸弹消失">
+<small id="saved"></small></section>
+<section><h3>高度筛选 <span id="height" class="dim"></span></h3><div class="row"><label>可见层厚 <select id="span"><option value="0">全部高度</option><option value="12">12 米</option><option value="6">6 米</option><option value="3">3 米</option><option value="1">1 米</option></select></label><button id="follow">跟选中点</button></div><div id="legend"></div><input id="level" type="range" step=".1"><div class="row dim"><span id="low"></span><div class="fill"></div><span id="high"></span></div>
+<div class="row" style="margin-top:10px"><label><input id="bg" type="checkbox" checked>外围地形</label><label><input id="ref" type="checkbox">原直达线</label><label><input id="pins" type="checkbox" checked>点位编号</label><label><input id="snap" type="checkbox" checked>吸附平台</label></div></section>
+<section><h3 id="pinTitle"></h3><div id="marks" class="row"></div><p class="dim" id="hint"></p><div class="dim">点击编号定位，点图上圆标加入路线。<br>橙色为候选奖杯，虚线红框需核对。<br>白色虚线为参考线，绿色为你的路线。</div></section>
+<section class="dim">坐标单位为米，Y 为高度。按 0.3 米采样，背景深色点为外围地形。点位只表示候选区域，实际支撑和奖杯需进游戏核对。<br>本地草稿请及时导出备份。</section></aside></main>
+<dialog id="info"><h3>怎样把路线交给我</h3>
+① 选地图，点「加入起点」。想从中间开始可以直接点平台。地图朝北时，X 向右增大，Z 向下增大。<br>
+② 可点「载入直达线编辑」将参考点复制为草稿。每次选的是<b>到达下一个点</b>的方式。先用「走」点助跑位置，再用「跳」点落脚处。按住 Shift 拖动可连续画步行线。点击编号可标奖杯、装置与出口。装置按「走到入口 → 传送到出口」画。<br>
+③ 滚轮放大，空白拖动平移，拖动已有路线点可改位置。重叠平台可按 Tab 切换鼠标下的高度，或调整右侧层厚。斜视时可以旋转。关闭吸附后可在俯视图按滑块高度标自由点。<br>
+④ 右侧点列表可选中、修改动作或备注。「后插点」可在选中点后补点。右键或 Ctrl+Z 撤销，Ctrl+Y 重做。<br>
+⑤ 每张图有独立草稿。点「导出全部路线」，把生成的 JSON 发回即可。导入时仅替换文件中包含的地图，可逐图撤销。无需画完所有图。<br>
+<b>注意</b>　编号是本课程内的序号。奖杯可按实际情况绕过。装置配对是参考，炸弹为动态对象。直达线不含收集支线。<p><button class="primary" onclick="this.closest('dialog').close()">知道了</button></p></dialog>
+<script>
+'use strict';
+const maps=/*MAPS*/[], $=id=>document.getElementById(id),cv=$('view'),ctx=cv.getContext('2d'),bg=document.createElement('canvas'),bc=bg.getContext('2d');
+const names={walk:'走',jump:'跳',pad:'传送',pickup:'奖杯',avoid:'绕开',start:'起点',finish:'终点'}, colors={walk:'#68ebc4',jump:'#ffac78',pad:'#bba2ff',pickup:'#ffd26f',avoid:'#ff746d',start:'#85eaff',finish:'#fa9fc3'};
+let m,pts=[],marks=[],visible=[],W,H,cx,cy,z,rot=0,tilt=0,lo,hi,mode='walk',sel=-1,ins=false,loading=0,mouse=null,hit=null,layer=0,drag=null,dirty=true,raf=0,tid;
+let data={},historyMap={},future={},key='gate-board-v1';
+const route=()=>data[m.duty]??=[],copy=r=>structuredClone(r),fmt=p=>p.map(n=>n.toFixed(2)).join('  '),dist=(p,q)=>Math.hypot(p[0]-q[0],p[2]-q[2]),same=(p,q)=>dist(p,q)<.02&&Math.abs(p[1]-q[1])<.05;
+function notify(s){$('toast').textContent=s;clearTimeout(tid);tid=setTimeout(()=>$('toast').textContent='',3000)}
+function persist(){try{localStorage.setItem(key,JSON.stringify(data));$('saved').textContent='草稿已在本机保存'}catch{$('saved').textContent='无法自动保存，请导出 JSON'}}
+function record(id=m.duty){let a=historyMap[id]??=[];a.push(copy(data[id]||[]));if(a.length>60)a.shift();future[id]=[]}
+function undo(back=true){let a=(back?historyMap:future)[m.duty];if(!a?.length)return;((back?future:historyMap)[m.duty]??=[]).push(copy(route()));data[m.duty]=a.pop();sel=route().length-1;ins=false;update()}
+function update(save=true){if(save)persist();let r=route();$('count').textContent=r.length+' 点';$('steps').replaceChildren();r.forEach(({p,a,tag},i)=>{
+ let el=document.createElement('button');el.className='step'+(i===sel?' selected':'');let prev=r[i-1]?.p;
+ [i+1,names[a],tag||'',prev?dist(p,prev).toFixed(1)+'m  Δ'+(p[1]-prev[1]).toFixed(1):'Y '+p[1].toFixed(1)].forEach(v=>{let b=document.createElement('span');b.textContent=v;el.append(b)});
+ el.title=fmt(p);el.onclick=()=>{sel=i;ins=false;focusPoint(p);update(false)};$('steps').append(el)});
+ let item=r[sel];$('edit').style.display=item?'flex':'none';$('note').hidden=!item;$('note').value=item?.note||'';$('detail').textContent=item?'XYZ  '+fmt(item.p):'';$('kind').value=item?.a||'walk';$('insert').classList.toggle('on',ins);$('undo').disabled=!historyMap[m.duty]?.length;$('redo').disabled=!future[m.duty]?.length;
+ let b=$('steps').children[sel];if(b)$('steps').scrollTop=b.offsetTop-$('steps').children[0].offsetTop-60;
+ for(let el of $('marks').children)el.classList.toggle('done',r.some(q=>q.tag===el.textContent));
+ render()
+}
+function choose(a){mode=a;for(let el of $('actions').children)el.classList.toggle('on',el.dataset.a===a);$('mode').textContent='当前 · '+names[a]}
+function push(q){if(!q)return notify('附近未找到可见平台，请放大、切换楼层或关闭吸附');let r=route(),i=ins?sel+1:r.length;if(r[i-1]&&same(q.p,r[i-1].p))return notify('该位置已有路线点');record();r.splice(i,0,q);sel=i;ins=false;update()}
+function addPin(o){push({p:o.p.slice(),a:o.a,tag:o.tag,id:o.id||0})}
+function focusPoint(p){$('level').value=p[1];if(+$('span').value)range();let [u,v]=project(p);cx=W/2-u*z;cy=H/2-v*z;dirty=true;render()}
+function project(p){return [p[0]*Math.cos(rot)-p[2]*Math.sin(rot),(p[2]*Math.cos(rot)+p[0]*Math.sin(rot))*Math.cos(tilt)-p[1]*Math.sin(tilt)]}
+function screen(p){let [u,v]=project(p);return [cx+u*z,cy+v*z]}
+function shown(p){return !+$('span').value||Math.abs(p[1]-+$('level').value)<=+$('span').value/2+.005}
+function range(){let s=+$('span').value;$('height').textContent='Y '+(+$('level').value).toFixed(1);hit=null;layer=0;dirty=true;render()}
+function fit(){
+ let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+ for(let p of [...pts.filter(p=>p[3]),...marks.map(o=>o.p)]){let [x,y]=project(p);x0=Math.min(x,x0);y0=Math.min(y,y0);x1=Math.max(x,x1);y1=Math.max(y,y1)}
+ z=Math.max(.5,Math.min((W-86)/Math.max(1,x1-x0),(H-158)/Math.max(1,y1-y0)));cx=W/2-(x0+x1)*z/2;cy=H/2-(y0+y1)*z/2;dirty=true;hit=null;render()
+}
+function zoom(k,x=W/2,y=H/2){let f=Math.max(.5,Math.min(125,z*k))/z;cx=x+(cx-x)*f;cy=y+(cy-y)*f;z*=f;dirty=true;render()}
+function render(){if(!raf)raf=requestAnimationFrame(()=>{raf=0;paint()})}
+function resize(){W=cv.clientWidth;H=cv.clientHeight;let d=Math.min(2,devicePixelRatio);for(let c of [cv,bg]){c.width=W*d;c.height=H*d;c.getContext('2d').setTransform(d,0,0,d,0,0)}if(pts.length)fit()}
+
+function terrain(){
+ dirty=false;bc.fillStyle='#0c1823';bc.fillRect(0,0,W,H);let grid=z*(z>32?1:z>6?5:20);bc.fillStyle='#223341';for(let x=cx%grid;x<W;x+=grid)bc.fillRect(x,0,.6,H);for(let y=cy%grid;y<H;y+=grid)bc.fillRect(0,y,W,.6);
+ let outside=$('bg').checked,size=Math.max(1,z*.31)*(rot?1.17:1),s=+$('span').value,h=+$('level').value;
+ visible=[];let last='';
+ for(let p of pts){
+  if(!p[3]&&!outside||s&&Math.abs(p[1]-h)>s/2+.005)continue;
+  let [x,y]=screen(p);if(x< -size||y< -size||x>W+size||y>H+size)continue;
+  let v=Math.floor(64*Math.min(1,Math.max(0,(p[1]-lo)/(hi-lo||1))))/64;
+  let color=p[3]===2&&z>=4?'rgb('+Math.round(76+118*v)+','+Math.round(129+103*v)+','+Math.round(165+39*v)+')':p[3]?'rgb('+Math.round(52+117*v*v)+','+Math.round(87+129*v)+','+Math.round(132+39*v)+')':'#233a4b';
+  if(color!==last)bc.fillStyle=last=color;bc.fillRect(x-size/2,y-size/2,size+.22,size+.22);visible.push({p,x,y})
+ }
+ if($('ref').checked)line(bc,m.path,true);
+ if($('pins').checked)for(let [a,b] of m.links){if(shown(a)||shown(b))line(bc,[{p:a},{p:b,a:'pad'}],true)}
+ bc.font='12px "Microsoft YaHei"';bc.fillStyle='#abc0cc';let span=[.5,1,2,5,10,20,50,100].find(a=>a*z>=54)||100;bc.fillRect(W-30-span*z,H-29,span*z,2);bc.textAlign='right';bc.fillText(span+' m',W-30,H-36);
+ bc.fillStyle='#e3f3f3';bc.textAlign='left';bc.font='bold 15px "Microsoft YaHei"';bc.fillText(m.name+'  '+m.course,18,78);bc.font='12px Consolas';bc.fillStyle='#90afc3';bc.fillText('X / Z   ·   Y '+lo.toFixed(1)+' ~ '+hi.toFixed(1)+' m',18,98);
+ let dx=Math.sin(rot),dy=-Math.cos(rot)*Math.cos(tilt);bc.textAlign='center';bc.fillStyle='#c3d4d8';bc.fillText('N',W-45+dx*28,87+dy*28);bc.strokeStyle='#a9c6d3';bc.lineWidth=2;bc.beginPath();bc.moveTo(W-45,83);bc.lineTo(W-45+dx*18,83+dy*18);bc.stroke()
+}
+function line(c,r,ref=false){
+ c.save();c.lineCap='round';
+ for(let i=1;i<r.length;i++){
+ let a=r[i-1],b=r[i],kind=b.a.toLowerCase(),[x,y]=screen(a.p),[u,v]=screen(b.p);if(!shown(a.p)&&!shown(b.p))continue;
+ c.globalAlpha=shown(a.p)&&shown(b.p)?1:.28;c.setLineDash(ref?[4,5]:kind==='jump'?[8,5]:kind==='pad'?[3,6]:[]);
+ c.beginPath();c.moveTo(x,y);c.lineTo(u,v);c.lineWidth=ref?3:5;c.strokeStyle='#0b1722aa';c.stroke();c.lineWidth=ref?1.4:2.8;c.strokeStyle=ref?(kind==='pad'?'#c0a0ff':'#ffffffbd'):colors[kind];c.stroke();
+ if(!ref&&Math.hypot(x-u,y-v)>32){c.save();c.translate((x+u)/2,(y+v)/2);c.rotate(Math.atan2(v-y,u-x));c.fillStyle=c.strokeStyle;c.beginPath();c.moveTo(5,0);c.lineTo(-4,4);c.lineTo(-4,-4);c.fill();c.restore()}
+ }c.restore()
+}
+let badges=[];
+function paint(){
+ if(!m||!pts.length)return;if(dirty)terrain();ctx.drawImage(bg,0,0,W,H);badges=[];
+ ctx.save();ctx.font='bold 11px Consolas,monospace';ctx.textAlign='center';ctx.textBaseline='middle';
+ let r=route();line(ctx,r);
+ if($('pins').checked)for(let o of marks){
+  if(!shown(o.p))continue;let [x,y]=screen(o.p);if(x< -22||y< -22||x>W+22||y>H+22)continue;
+  let X=x,Y=y,rad=o.tag.length>2?13:10;
+  for(let k=0;k<40&&badges.some(b=>Math.hypot(b.x-X,b.y-Y)<rad+b.r+2);k++){let d=18+Math.floor(k/8)*12;X=x+d*Math.cos(k*2.4);Y=y+d*Math.sin(k*2.4)}
+  let color=o.warn?'#ff8771':o.color;ctx.strokeStyle=color;ctx.lineWidth=1.1;
+  if(X!==x||Y!==y){ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(X,Y);ctx.stroke();ctx.fillStyle=color;ctx.fillRect(x-2,y-2,4,4)}
+  ctx.beginPath();ctx.arc(X,Y,rad,0,Math.PI*2);ctx.fillStyle='#102433';ctx.fill();ctx.stroke();ctx.fillStyle=color;ctx.fillText(o.tag,X,Y+.6);badges.push({o,x:X,y:Y,r:rad})
+ }
+ r.forEach((q,i)=>{if(!shown(q.p))return;let [x,y]=screen(q.p);ctx.fillStyle=colors[q.a];ctx.beginPath();ctx.arc(x,y,i===sel?9:7.8,0,Math.PI*2);ctx.fill();ctx.strokeStyle=i===sel?'white':'#0a242c';ctx.lineWidth=1.6;ctx.stroke();ctx.fillStyle='#101924';ctx.fillText(i+1,x,y+.7)});
+ if(hit){let [x,y]=screen(hit.p);ctx.beginPath();ctx.arc(x,y,8,0,Math.PI*2);ctx.lineWidth=2;ctx.strokeStyle='#fff';ctx.stroke()}
+ ctx.restore()
+}
+function pick(x,y,allow=true){
+ if(allow)for(let b of badges)if(Math.hypot(b.x-x,b.y-y)<=b.r+2)return {...b.o,pin:true};
+ if(!$('snap').checked&&!tilt){let a=(x-cx)/z,b=(y-cy)/z;return {p:[a*Math.cos(rot)+b*Math.sin(rot),+$('level').value,b*Math.cos(rot)-a*Math.sin(rot)].map(v=>+v.toFixed(3))}}
+ let hits=[],limit=Math.max(9,z*.25)**2;
+ for(let v of visible){let d=(v.x-x)**2+(v.y-y)**2;if(d<=limit)hits.push({p:v.p,d})}
+ hits.sort((a,b)=>a.d-b.d||b.p[1]-a.p[1]);let layers=[];
+ for(let h of hits)if(!layers.some(l=>Math.abs(l[1]-h.p[1])<.65))layers.push(h.p);
+ if(!layers.length)return null;
+ return {p:layers[layer%layers.length].slice(0,3),n:layers.length}
+}
+function hover(x,y){hit=pick(x,y);$('readout').textContent=hit?(hit.tag||'XYZ')+'  '+fmt(hit.p)+(hit.n>1?'   层 '+(layer%hit.n+1)+'/'+hit.n:''):'移到平台查看 X / Y / Z';render()}
+function routeHit(x,y){return route().findLastIndex(q=>shown(q.p)&&Math.hypot(screen(q.p)[0]-x,screen(q.p)[1]-y)<10)}
+function drawStep(x,y){let v=pick(x,y,false),r=route();if(v&&(!r.length||dist(v.p,r.at(-1).p)>Math.max(.7,10/z))){r.push({a:'walk',p:v.p});sel=r.length-1;render()}}
+cv.onpointerdown=e=>{
+ if(e.button===2)return;e.preventDefault();cv.setPointerCapture(e.pointerId);
+ if(dirty)paint();let x=e.offsetX,y=e.offsetY,i=routeHit(x,y);
+ drag={x,y,i,ox:cx,oy:cy,draw:e.shiftKey,moved:false,pan:e.button===1||e.altKey};
+ if(e.shiftKey){record();drawStep(x,y)}
+};
+cv.onpointermove=e=>{
+ let x=e.offsetX,y=e.offsetY;if(!mouse||Math.hypot(mouse.x-x,mouse.y-y)>2)layer=0;mouse={x,y};
+ if(!drag)return hover(x,y);
+ let d=drag;if(d.draw)return drawStep(x,y);
+ if(!d.moved&&Math.hypot(x-d.x,y-d.y)<4)return;
+ if(!d.moved&&d.i>=0&&!d.pan)record();d.moved=true;
+ if(d.i>=0&&!d.pan){let v=pick(x,y);if(v){let q=route()[d.i];route()[d.i]={p:v.p.slice(),a:q.a,note:q.note||'',tag:v.tag||'',id:v.id||0};sel=d.i;hit=v}}
+ else{cx=d.ox+x-d.x;cy=d.oy+y-d.y;dirty=true;hit=null}render()
+};
+cv.onpointerup=e=>{
+ if(!drag)return;let d=drag;drag=null;
+ if(d.draw||d.moved){update();return}
+ if(d.pan)return;
+ if(d.i>=0){sel=d.i;ins=false;update(false);return}
+ let v=pick(e.offsetX,e.offsetY);
+ if(v?.pin)addPin(v);else push(v?{p:v.p,a:mode}:null)
+};
+cv.onpointercancel=()=>{drag=null;update()};cv.oncontextmenu=e=>{e.preventDefault();undo()};cv.onwheel=e=>{e.preventDefault();zoom(Math.exp(-e.deltaY*.0015),e.offsetX,e.offsetY)};
+cv.onpointerleave=()=>{if(!drag){hit=null;mouse=null;render()}};
+function changeView(a,b){if(b)$('snap').checked=true;rot=a;tilt=b;$('top').classList.toggle('on',!b);$('iso').classList.toggle('on',!!b);fit()}
+function bind(id,fn){$(id).onclick=fn}
+bind('left',()=>changeView(rot-Math.PI/4,tilt));bind('right',()=>changeView(rot+Math.PI/4,tilt));
+bind('top',()=>changeView(0,0));bind('iso',()=>changeView(rot||Math.PI/4,.84));
+bind('plus',()=>zoom(1.35));bind('minus',()=>zoom(.74));bind('fit',()=>{$('span').value='0';range();fit()});
+bind('undo',()=>undo());bind('redo',()=>undo(false));bind('help',()=>$('info').showModal());bind('panel',()=>document.querySelector('aside').classList.toggle('fold'));
+bind('insert',()=>{ins=!ins;update(false);if(ins)notify('下一点将插到第 '+(sel+1)+' 点之后')});
+bind('del',()=>{if(sel>=0){record();route().splice(sel,1);sel=Math.min(sel,route().length-1);ins=false;update()}});
+bind('clear',()=>{if(route().length&&confirm('清空当前地图路线？可撤销。')){record();data[m.duty]=[];sel=-1;ins=false;update()}});
+bind('seed',()=>{
+ if(route().length&&!confirm('用本图的直达线替换当前草稿？仍可撤销。'))return;
+ record();data[m.duty]=m.path.map(({p,a})=>({p:p.slice(),a:a.toLowerCase()}));sel=0;ins=false;update();notify('已载入直达线 · 可拖动、插入或删除点')
+});
+bind('start',()=>addPin(marks[0]));bind('finish',()=>addPin(marks[1]));
+$('kind').onchange=()=>{record();route()[sel].a=$('kind').value;update()};
+$('note').onfocus=()=>record();$('note').oninput=()=>{if(sel>=0){route()[sel].note=$('note').value;persist()}};
+$('level').oninput=()=>{if($('snap').checked&&!+$('span').value)$('span').value=6;range()};
+$('span').onchange=range;bind('follow',()=>{if(sel>=0){$('span').value=6;focusPoint(route()[sel].p)}else notify('先选一个路线点')});
+for(let k of ['pins','ref','bg','snap'])$(k).onchange=()=>{if(!$('snap').checked&&tilt)changeView(0,0);range()};
+window.onkeydown=e=>{if(['INPUT','SELECT'].includes(e.target.tagName)||$('info').open)return;
+ if(e.key==='Tab'&&mouse&&!drag){e.preventDefault();layer++;hover(mouse.x,mouse.y)}
+ if(e.ctrlKey&&['z','y'].includes(e.key)){e.preventDefault();undo(e.key==='z'&&!e.shiftKey)}
+ if(e.key==='Delete')$('del').click();
+ if(e.key==='Escape'){sel=-1;ins=false;update(false)}
+};
+
+function download(b,name){let a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+function payload(){return {schema:'AutoGATE-Route-1',units:'metres',axes:'X,Y(height),Z',routes:maps.filter(v=>data[v.duty]?.length).map(({zone,duty,filter,name,course})=>({zone,duty,filter,name,course,points:data[duty]}))}}
+bind('save',()=>{let out=payload();if(!out.routes.length)return notify('请先在地图上标点');download(new Blob([JSON.stringify(out,null,2)],{type:'application/json'}),'金碟路线-'+out.routes.length+'张-'+Date.now()+'.json')});
+bind('png',()=>{hit=null;paint();cv.toBlob(b=>download(b,m.name+'-'+m.course+'.png'))});
+bind('import',()=>$('file').click());
+function loadRoutes(doc){
+ if(doc?.schema!=='AutoGATE-Route-1'||!Array.isArray(doc.routes)||!doc.routes.length)throw Error('请选择画板导出的路线 JSON');
+ let temp={};
+ for(let r of doc.routes){
+  let v=maps.find(o=>o.duty===r.duty&&o.zone===r.zone&&o.filter===r.filter);
+  if(!v||temp[r.duty]||!Array.isArray(r.points)||!r.points.length||r.points.length>20000)throw Error('地图编号或点数错误');
+  temp[r.duty]=r.points.map(q=>{
+   if(!Array.isArray(q.p)||q.p.length!==3||!q.p.every(n=>Number.isFinite(n)&&Math.abs(n)<500)||!Object.hasOwn(names,q.a))throw Error('标点坐标或动作错误');
+   return {p:q.p,a:q.a,tag:String(q.tag||'').slice(0,10),note:String(q.note||'').slice(0,160),id:Number(q.id)||0}
+  });
+ }
+ for(let k of Object.keys(temp)){record(k);data[k]=temp[k]}persist();$('map').value=doc.routes[0].duty;return loadMap()
+}
+$('file').onchange=async e=>{try{if(e.target.files.length){await loadRoutes(JSON.parse(await e.target.files[0].text()));notify('路线已导入')}}catch(err){notify(err.message)}e.target.value=''};
+async function loadMap(){
+ let v=maps.find(t=>t.duty===+$('map').value),ticket=++loading;drag=null;
+ let bytes=Uint8Array.from(atob(v.data),c=>c.charCodeAt(0)),buf=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+ if(ticket!==loading)return;
+ m=v;let dv=new DataView(buf);pts=[];lo=999;hi=-999;
+ for(let i=0;i<buf.byteLength;i+=7){
+  let p=[dv.getInt16(i,true)/100,dv.getInt16(i+2,true)/100,dv.getInt16(i+4,true)/100,dv.getUint8(i+6)];
+  if(p[3]){lo=Math.min(lo,p[1]);hi=Math.max(hi,p[1])}pts.push(p)
+ }
+ pts.sort((a,b)=>Number(!!a[3])-Number(!!b[3])||a[1]-b[1]);
+ let mk=(p,tag,a,color=colors[a],id=0,warn=false)=>({p,tag,a,color,id,warn});
+ marks=[mk(m.start,'S','start'),mk(m.finish,'F','finish'),...m.trophies.map((o,i)=>mk(o.p,'T'+String(i+1).padStart(2,'0'),'pickup',o.verified?'#ffd16b':'#fe8372',o.id,!o.verified)),
+ ...m.pads.map((p,i)=>mk(p,'P'+(i+1),'walk','#c6a6ff')),...m.exits.map((p,i)=>mk(p,'E'+(i+1),'pad'))];
+ if(m.desk)marks.push(mk(m.desk,'N','walk','#f6c767'));
+ lo=Math.floor(Math.min(lo,...marks.map(o=>o.p[1])));hi=Math.ceil(Math.max(hi,...marks.map(o=>o.p[1])));
+ $('id').textContent='区域 '+m.zone+'  /  '+(m.desk?'报名 ':'副本 ')+m.duty;$('pinTitle').textContent=m.desk?'场地标记':'候选奖杯 × '+m.trophies.length;
+ $('hint').textContent=m.desk?'S 平台起点 · F 雏鸟 · N 报名点。炸弹动态出现，不在图上固定标注。':'S 起点 · F 终点'+(m.pads.length?' · P 装置 · E 出口。紫色虚线为推测配对。':'');
+ $('marks').replaceChildren();
+ marks.forEach(o=>{let b=document.createElement('button');b.textContent=o.tag;b.title=fmt(o.p)+(o.id?'  ID '+o.id:'');b.className=o.warn?'warn':'';b.onclick=()=>{z=Math.max(z,14);$('pins').checked=true;focusPoint(o.p);hit=o;notify(o.tag+'  '+fmt(o.p)+(o.id?'  ID '+o.id:''))};$('marks').append(b)});
+ $('low').textContent=lo+' m';$('high').textContent=hi+' m';$('level').min=lo;$('level').max=hi;$('level').value=m.start[1];$('span').value='0';sel=-1;ins=false;mouse=null;drag=null;badges=[];choose('walk');range();changeView(0,0);update(false);hover(-100,-100);
+}
+for(let a of Object.keys(names)){let o=new Option(names[a],a);$('kind').add(o);if(a==='start'||a==='finish')continue;let b=document.createElement('button');b.dataset.a=a;b.textContent=names[a];b.onclick=()=>choose(a);$('actions').append(b)}
+for(let o of maps)$('map').add(new Option(o.name+'  '+o.course,o.duty));
+$('map').value='929';$('map').onchange=()=>loadMap().catch(err=>notify(err.message));
+try{data=JSON.parse(localStorage.getItem(key)||'{}')||{}}catch{}
+window.addEventListener('error',e=>notify(e.message));
+if(innerWidth<720)document.querySelector('aside').classList.add('fold');
+new ResizeObserver(resize).observe(cv);resize();loadMap().catch(e=>{$('toast').textContent='请用新版 Edge 或 Chrome 打开 · '+e.message});
+</script></html>

@@ -67,6 +67,7 @@ public sealed unsafe partial class Plugin
             {
                 if(!windows.TryGetValue(opt.Mode,out var area))
                     windows[opt.Mode]=area=JumpGeometry.LandingWindow.From(cfg.JumpSamples,opt.Mode,marker.Y-from.Y,dt);
+                if(!WallClear(g) || CourseBarrier.Blocked(route!.Duty,start,g))return Fail("wall");
                 if(!area.Supported(start,g,SupportedLanding))return Fail("edge");
             }
             if(opt.Offset>0)
@@ -145,6 +146,9 @@ public sealed unsafe partial class Plugin
     private bool FlightFits(Vector3 from,Vector3 to,float speed,out Vector3 lift,out string reason)
     {
         reason="runway";
+        if(leapRunning && birdSite==null && route!=null &&
+           (!WallClear(to) || CourseBarrier.Blocked(route.Duty,from,to)))
+        {lift=from;reason="wall";return false;}
         if(!Runway(from,to,speed,out lift,FitRun(from,to,speed),motion.FrameTime(),lead))return false;
         if(!SweepArc(lift,to,out reason))return false;
         if(to.Y-lift.Y< -2.5f && !ClearDrop(lift,to)){reason="drop";return false;}

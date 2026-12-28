@@ -760,6 +760,7 @@ finally
     foreach (var suffix in new[] { "", ".1", ".2" }) File.Delete(Path.Combine(temp, "AutoGATE.log" + suffix));
     Directory.Delete(temp);
 }
+GridTests.Run(Check);
 JumpTests.Run(Check);
 TrajectoryTests.Run(Check);
 Console.WriteLine($"AutoGATE: {passed} checks passed");

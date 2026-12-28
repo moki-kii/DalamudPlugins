@@ -14,6 +14,7 @@ public sealed unsafe partial class Plugin
     private double started, sentAt, stillSince;
     private Vector3 sentPosition;
     private bool movementReleased, sawJumpFlag;
+    private float crestRise;
     private bool shortClean;
     private bool suspectCollision;
     private float expectedError, referenceError, commandRun, commandDt, measuredAccel;
@@ -100,7 +101,7 @@ public sealed unsafe partial class Plugin
             var g=h.Point;
             if(joint && (!JumpGeometry.StableLanding(g,goal,.26f,SupportedLanding) || !SlopeWalk(g,goal)))continue;
             if(!BodyClear(g) || g.Y>goal.Y+.03f || Ballistics.Validate(from,g)!="" ||
-               !Runway(from,g,speed,out launch) || !WalkSurface(g,goal,out var floor) ||
+               !Runway(from,g,speed,out launch) || !ProbeWalk(g,goal,out var floor) ||
                Math.Abs(floor.Y-goal.Y)>.15f || !ClearArc(launch,g))continue;
             if(!Ground(g+side*.13f,out _,.2f,.42f,.2f) || !Ground(g-side*.13f,out _,.2f,.42f,.2f))continue;
             edge=g;
@@ -170,7 +171,7 @@ public sealed unsafe partial class Plugin
         pendingTrial = false;
         if (target is not { } to || !motion.Ready) { RejectTrial("目标或运动数据未就绪"); return; }
         if (recorder.InAir || f.Flags != 0) { RejectTrial($"尚未落地 flags={f.Flags}"); return; }
-        if (stillSince == 0 || f.Time - stillSince < (leapRunning && birdSite!=null ? BirdSettle : .25)) { RejectTrial("请松开方向键并静止半秒"); return; }
+        if (stillSince == 0 || f.Time - stillSince < (leapRunning ? (birdSite!=null?BirdSettle:.13) : .25)) { RejectTrial("请松开方向键并静止半秒"); return; }
         var blocked = TrialBlock();
         if (blocked != "") { RejectTrial(blocked); return; }
         if(prepareRequested && !leapRunning)
@@ -327,7 +328,7 @@ public sealed unsafe partial class Plugin
                 sawJumpFlag = true;
                 trace.Event("TRIAL_FLAG", $"id={trialId} ms={delay*1000:F1} rise={rise:F3} grounded={grounded} pos={f.Position:F3}");
             }
-            if (!movementReleased && TakeoffPlan.ReleaseMovement(recorder.InAir, grounded, airRise, delay))
+            if (!movementReleased && (crestRise<=0 || airRise>=crestRise || delay>=.4) && TakeoffPlan.ReleaseMovement(recorder.InAir, grounded, airRise, delay))
             {
                 var route = travel.OnTrialRoute();
                 shortClean &= route && recorder.InAir && airRise >= .15f;
@@ -394,6 +395,7 @@ public sealed unsafe partial class Plugin
             trace.Event("TRIAL_DECISION", $"id={trialId} step={result.Step} pos={f.Position:F3} grounded={supported} liftY={liftHeight??f.Position.Y:F3} v={v.Length():F3} dt={dt:F4} accel={motion.Latest.Accel:F2} projectedError={result.PredictedError:F3}");
         if (result.Step == TrialStep.Cancel) { CancelTrial(result.Reason); return; }
         if (result.Step != TrialStep.Jump) return;
+        crestRise=0;
         if(slopePlan==null)
         {
             var predictedLift=f.Position+plan.Direction*ahead;
@@ -402,6 +404,11 @@ public sealed unsafe partial class Plugin
             {
                 trace.Event("TRIAL_SWEEP_BLOCK",$"id={trialId} part={hitPart} lift={predictedLift:F3} goal={plan.Goal:F3}");
                 CancelTrial("实际离地轨迹受阻，停止起跳");return;
+            }
+            if(hitPart=="crest")
+            {
+                shortClean=false;crestRise=plan.Goal.Y-predictedLift.Y+.08f;
+                trace.Event("TRIAL_CREST",$"rise={crestRise:F2} goal={plan.Goal:F2}");
             }
         }
         var actions = ActionManager.Instance();

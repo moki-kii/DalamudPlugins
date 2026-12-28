@@ -27,7 +27,7 @@ public sealed unsafe partial class Plugin
         if(capturing) EndCapture();
         ResetMotion(); recorder.Reset(); InitPaces();
         captureZone=Client.TerritoryType; capturePlayer=PlayerState.ContentId;
-        ResetWalk();route=null; step=retries=recoveries=0;
+        ResetWalk();walkFailures.Clear();route=null; step=retries=recoveries=0;
         failedStep=-1; failedStepCount=0;
         nextRecoverAt=nextTryAt=0; lastRecoverPos=default; detourGoal=null;
         leapRunning=true; walking=attempting=false;
@@ -234,7 +234,12 @@ public sealed unsafe partial class Plugin
 
         if(birdSite!=null && route!.Steps[step].Action==LeapAction.Walk && TryBirdDetour(pos,t))
         {walkRetryAt=t;return;}
-        if(failedStepCount>=2 && birdSite==null && RefreshPlan(true))return;
+        if(failedStepCount>=2 && birdSite==null)
+        {
+            if(!plannerOff && graphWork!=null && step<route!.Steps.Length)
+            { FlagEdge(pos);stepSince=t;return; }
+            if(RefreshPlan(true))return;
+        }
         if(failedStepCount<=3 && TrySkipOrDetour(pos,out int bypass,out var adjusted))
         {
             trace.Event("LEAP_DETOUR",$"from={step} to={bypass} adjusted={adjusted.HasValue} reason={why}");
@@ -296,6 +301,7 @@ public sealed unsafe partial class Plugin
             }
             return;
         }
+        if(flight!=null && LinkLanding(pos,t))return;
         if(route==null)
         {
             ScanCourse(pos);
@@ -323,8 +329,8 @@ public sealed unsafe partial class Plugin
             }
             if(near<0)
             {
-                EndLeap($"当前位置偏离课程 {course.Course} 预设路线较远，请移近附近平台后重试");
-                return;
+                offPath=true;near=0;
+                trace.Event("GRID_TAKEOVER",$"duty={route.Duty} from={pos:F2}");
             }
             // Bind both graphs only after selecting the actual takeover speed.
             fastSource=paths.FirstOrDefault(x=>x.Zone==route.Zone && x.Duty==route.Duty &&
@@ -335,6 +341,7 @@ public sealed unsafe partial class Plugin
             step=near;
             trace.Event("LEAP_ROUTE",$"duty={route.Duty} course={course.Course} speed={route.Speed} count={route.Steps.Length} near={near} pos={pos:F3}");
         }
+        if(DynamicRoute(pos,t))return;
         if(bendTarget is {} mid)
         {
             if(flags!=0 || recorder.InAir || TrialBlock()!="" || Vector3.Distance(pos,mid)>12)StopWalk();
@@ -351,6 +358,7 @@ public sealed unsafe partial class Plugin
             StopWalk();retreat=null;
             walkRetryAt=t+.2;return;
         }
+        if(RollJump(f))return;
         if(walking && chainLast>=step)
         {
             if(flags==0 && !recorder.InAir && TrialBlock()=="")
@@ -359,19 +367,30 @@ public sealed unsafe partial class Plugin
         }
         if(flags==0 && !recorder.InAir && retreat==null && t>=walkRetryAt && TrialBlock()=="")
         {
-            if(refreshTargets && !walking && !attempting && detourGoal==null && step>0)RefreshPlan();
-            if(TrophySideTrip(pos,t))return;
+            if(plannerOff && refreshTargets && !walking && !attempting && detourGoal==null && step>0)RefreshPlan();
+            if(!urgent && TrophySideTrip(pos,t))return;
             MergeWalk(pos,t);
         }
         var s=route.Steps[step];
         var trophy=s.Action==LeapAction.Pickup ? TrophyAt(s.Point):null;
         var goalPoint=detourGoal ?? trophy?.Point ?? s.Point;
+        if(!recorder.InAir && flags==0 && s.Action!=LeapAction.Pad && CourseBarrier.Blocked(route.Duty,pos,goalPoint))
+        {
+            StopWalk();attempting=false;detourGoal=null;
+            trace.State("GRID_WALL",$"step={step}",2,$" pos={pos:F2} goal={goalPoint:F2}");
+            if(plannerOff)EndLeap("预设路线经过雕像禁行区，停止移动");
+            else {needsRoute=true;nextGraphTry=0;}
+            return;
+        }
         if(s.Action==LeapAction.Walk && step+1<route.Steps.Length && route.Steps[step+1].Action==LeapAction.Pad &&
             (flags!=0 || Vector3.Distance(pos,route.Steps[step+1].Point)<2))
         { Advance(pos,step+1);return; }
         float distance=JumpRecorder.Horizontal(pos,goalPoint),dy=Math.Abs(pos.Y-goalPoint.Y);
         status=leapMessage=$"自动跳跃 {step+1}/{route.Steps.Length} · {s.Action} · {distance:F1} 米";
-        if(t-stepSince>(step==0?40:14)) { EndLeap($"第 {step+1} 步超时，请在平台站稳后重试"); return; }
+        if(t-stepSince>(step==0?40:14)) {
+            if(birdSite==null && !plannerOff && graphWork!=null && flags==0 && IsGrounded(pos))
+            {StopWalk();attempting=false;detourGoal=retreat=null;FlagEdge(pos);stepSince=t;return;}
+            EndLeap($"第 {step+1} 步超时，请在平台站稳后重试"); return; }
         if(flags!=0 || recorder.InAir)
         {
             if(walking)StopWalk();
@@ -431,7 +450,7 @@ public sealed unsafe partial class Plugin
                 else WalkLeap(pos,walkEnd,t);
                 return;
             }
-            if(!motion.Ready || stillSince==0 || t-stillSince<(birdSite!=null?BirdSettle:.27) || t<nextTryAt) return;
+            if(!motion.Ready || stillSince==0 || t-stillSince<(birdSite!=null?BirdSettle:.13) || t<nextTryAt) return;
             var manager=ActionManager.Instance();
             if(manager==null || manager->AnimationLock>0 || manager->ActionQueued ||
                 manager->GetActionStatus(ActionType.GeneralAction,2)!=0) return;
@@ -448,7 +467,7 @@ public sealed unsafe partial class Plugin
                 Recover(pos,trialMessage);return;
             }
             if(distance<1.2f && !CanWalk(pos,goalPoint) && BackUp(pos,goalPoint,t,"距目标太近"))return;
-            if(!Ground(goalPoint,out var goal) || Math.Abs(goal.Y-goalPoint.Y)>.45f || !BodyClear(goal))
+            if(!Ground(goalPoint,out var goal) || Math.Abs(goal.Y-goalPoint.Y)>.45f || !BodyClear(goal) || !WallClear(goal))
             {
                 trace.State("LEAP_INVALID_FLOOR",$"step={step}",2,$" planned={goalPoint:F3} hit={goal:F3}");
                 if(!FindClearLanding(pos,goalPoint,out goal)){Recover(pos,"落点无支撑、错层或净空不足");return;}
@@ -522,6 +541,8 @@ public sealed unsafe partial class Plugin
                 Recover(pos,"助跑空间不足或跳距超限");return;
             }
             if(goal.Y-launch.Y < -8)trace.Event("LEAP_DROP",$"i={step} from={launch:F3} to={goal:F3}");
+            if(birdSite==null && (!WallClear(goal) || CourseBarrier.Blocked(route.Duty,pos,goal)))
+            {Recover(pos,"目标贴墙或在禁行区");return;}
             if(birdSite!=null && birdHazards.Any(b=>Bird.JumpThreat(pos,launch,goal,b,t,currentPace.Top())))
             {
                 detourGoal=goal;
@@ -537,6 +558,8 @@ public sealed unsafe partial class Plugin
             return;
         }
         {
+            if(s.Action==LeapAction.Walk && detourGoal==null && distance<=.70f && CanAdvanceWalk(pos,step,t))
+            { Advance(pos,step+1);return; }
             if(s.Action==LeapAction.Pickup && trophy?.Wanted!=true)
             {
                 trace.Event("TROPHY_SKIP",$"step={step} id={trophy?.Range.Id} reason=not-present-or-visited");
@@ -553,6 +576,7 @@ public sealed unsafe partial class Plugin
             {
                 if(birdSite==null)
                 {
+                    if(InsertHop(pos,goalPoint,t))return;
                     if(!AvoidWalk(pos,goalPoint,t))MarkWalkFailure(pos,goalPoint,t);
                     if(TryWalkBend(pos,goalPoint,t))return;
                 }
@@ -580,7 +604,7 @@ public sealed unsafe partial class Plugin
                     if(failedStepCount<3)return;
                     trace.Event("TROPHY_SKIP",$"step={step} reason=unreachable");
                 }
-                else if(trophy!=null){trophy.Visited=true;refreshTargets=true;}
+                else if(trophy!=null && AwaitPickup(trophy,t))return;
             }
             Advance(pos,step+1);return;
         }
@@ -589,10 +613,31 @@ public sealed unsafe partial class Plugin
     }
 
     private static bool ClearArc(Vector3 from,Vector3 to) =>
-        SweepArc(from,to,out _);
+        JumpGeometry.Sweep(from,to,BodyClear,static (o,d,len)=>FootRay(o,d,out _,len),out _);
 
-    private static bool SweepArc(Vector3 from,Vector3 to,out string reason)=>
-        JumpGeometry.Sweep(from,to,BodyClear,static (o,d,len)=>FootRay(o,d,out _,len),out reason);
+    private bool SweepArc(Vector3 from,Vector3 to,out string reason,bool allowCrest=true)
+    {
+        static bool Blocked(Vector3 o,Vector3 d,float len)=>FootRay(o,d,out _,len);
+        if(JumpGeometry.Sweep(from,to,BodyClear,Blocked,out reason))return true;
+        if(!allowCrest || !leapRunning || route==null || manualPlatform || reason is not ("foot" or "knee"))return false;
+        var delta=Ballistics.Flat(to-from);
+        var dir=Vector3.Normalize(delta);
+        var side=Vector3.Cross(dir,Vector3.UnitY)*.15f;
+        var origin=from+Vector3.UnitY*.12f;
+        if(!FootRay(origin,dir,out var face,1.25f))return false;
+        float wall=Vector3.Distance(face.Point,origin);
+        if(!JumpGeometry.CrestWindow(delta.Length(),to.Y-from.Y,wall,out var hold,out var release))return false;
+        for(int k=-1;k<=1;k++)
+        {
+            var probe=origin+side*k;
+            if(!FootRay(probe,dir,out var edge,1.25f) || Math.Abs(Vector3.Distance(edge.Point,probe)-wall)>.04f ||
+               !SupportedLanding(new Vector3(edge.Point.X,to.Y,edge.Point.Z)+dir*.12f))return false;
+            for(int i=0;i<=3;i++)
+                if(!SupportedLanding(to+side*k-dir*((release-hold)*i/3)))return false;
+        }
+        if(!JumpGeometry.Sweep(from,to,BodyClear,Blocked,out reason,hold,release))return false;
+        reason="crest";return true;
+    }
 
     private bool RouteJump(Vector3 from,Vector3 to,float speed,out Vector3 launch)
     {
@@ -601,9 +646,10 @@ public sealed unsafe partial class Plugin
         if(leapRunning && birdSite==null && fit!=null &&
             !JumpGeometry.LandingWindow.From(cfg.JumpSamples,speed==currentPace.Top()?currentPace:Pace.Sprint,
                 to.Y-from.Y,motion.FrameTime()).Supported(from,to,SupportedLanding))return false;
-        return route!=null && to.Y-from.Y>=route.MinHeight && BodyClear(to) &&
+        return route!=null && to.Y-from.Y>=route.MinHeight && BodyClear(to) && WallClear(to) &&
+            !CourseBarrier.Blocked(route.Duty,from,to) &&
             Runway(from,to,speed,out launch,fit,motion.FrameTime(),lead) && to.Y-launch.Y>=route.MinHeight &&
-            !RepeatsMiss(launch,to) && ClearArc(launch,to) && (to.Y-launch.Y>=-2.5f || ClearDrop(launch,to));
+            !RepeatsMiss(launch,to) && SweepArc(launch,to,out _) && (to.Y-launch.Y>=-2.5f || ClearDrop(launch,to));
     }
 
     private bool FindClearLanding(Vector3 pos,Vector3 original,out Vector3 alternative)
@@ -617,6 +663,7 @@ public sealed unsafe partial class Plugin
             float dist=JumpRecorder.Horizontal(pos,g);
             float dy=g.Y-pos.Y;
             if(dist is <1.2f or >PointPicker.MaxDistance || dy<route!.MinHeight || dy>Ballistics.DirectRise) continue;
+            if(!JumpGeometry.StableLanding(g,original,.29f,SupportedLanding))continue;
             if(RouteJump(pos,g,currentPace.Top(),out _) &&
                (step+1>=route.Steps.Length || route.Steps[step+1].Action!=LeapAction.Walk ||
                 WalkSurface(g,route.Steps[step+1].Point,out _))) { alternative=g; return true; }
@@ -659,6 +706,7 @@ public sealed unsafe partial class Plugin
                 trace.Event("LEAP_STALL",$"i={step} pos={pos:F3} to={end:F3} best={bestRemaining:F2} remain={remaining:F2} idle={t-lastProgress:F2} navLost={interrupted}");
                 if(birdSite==null)
                 {
+                    if(InsertHop(pos,end,t))return;
                     MarkWalkFailure(pos,end,t);StopWalk();stallCount++;
                     if(route!.Steps[step].Action==LeapAction.Start){walkRetryAt=t+.18;return;}
                     if(TryWalkBend(pos,end,t))return;
@@ -672,6 +720,7 @@ public sealed unsafe partial class Plugin
         }
         if(!SafeBirdWalk(pos,end,t))return;
         if(BeginChain(pos,end,t))return;
+        end=AlignWalk(pos,end,step,t);
         var reason=travel.BeginTrial(end);
         if(reason!=""){trace.State("LEAP_NAV",reason,3);return;}
         walking=true;walkSince=lastProgress=t;walkOrigin=pos;walkEnd=end;
