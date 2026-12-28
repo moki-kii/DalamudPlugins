@@ -74,6 +74,7 @@ public sealed partial class ArenaPlan
         phase = hits = slash = 0; edgeFire=false; swordCorner=null;
         clones.Clear(); carpetUntil=0; departed=false; halves.Clear(); previousArrow=0; clonesAt=slashAt=0; curseGoal=null;
         fableCut=null; fableCutAt=0;
+        b2Rail=default;
         tide = lastGoal = null;
         lastCode = ""; marked = 0;
     }

@@ -2,6 +2,8 @@ namespace DeepReadDuo.Core;
 
 public sealed partial class ArenaPlan
 {
+    // Only continue a previously observed local dodge while the exact first leg is still casting.
+    private (ulong Source,ulong Pivot,long Until) b2Rail;
     private ArenaDecision Sword()
     {
         var mine= SwordLiveHintEvaluator.ReadWheel(me.Statuses);
@@ -73,7 +75,27 @@ public sealed partial class ArenaPlan
                 code=="B1" && r.CanTake(dir) && h.WouldSealFirstAxis(dir) && !r.WouldHaveFullAxisAfter(dir),Gaps);
         }
         var will=SwordWillPolicy.Resolve(s.SwordWill,localId,partnerId);
-        if (will.Relation==SwordWillRelation.Attributed)
+        bool continuing=false;
+        if (will.Relation is SwordWillRelation.Attributed or SwordWillRelation.FirstLegOnly)
+        {
+            var links=s.SwordWill!.Actors;
+            bool PointsTo(ulong from,ulong to)=>links.Any(a=>a.GameObjectId==from && a.IsAlive &&
+                a.Tethers.Values.Any(e=>e.Id==371 && e.TargetGameObjectId==to));
+            if (will.LocalFirstLegObserved)
+            {
+                var pivot=links.First(a=>a.BaseId==0x4B1E && PointsTo(a.GameObjectId,localId));
+                var source=links.First(a=>a.BaseId==0x4B19 && PointsTo(a.GameObjectId,pivot.GameObjectId));
+                b2Rail=(source.GameObjectId,pivot.GameObjectId,time+7000);
+            }
+            else if (!will.LocalTargeted && b2Rail.Source!=0 && time<b2Rail.Until &&
+                PointsTo(b2Rail.Source,b2Rail.Pivot) && !PointsTo(b2Rail.Pivot,partnerId) &&
+                casts.Any(c=>c.Id==b2Rail.Source && c.Cast==48652 && c.Target==b2Rail.Pivot) &&
+                me.Statuses?.Any(st=>st.Id==2518)==false)
+                continuing=true;
+            else b2Rail=default;
+        }
+        else b2Rail=default;
+        if (will.Relation==SwordWillRelation.Attributed || continuing)
         {
             if (!mine.Readable || mine.Conflict) return new("B2","个人红面不明");
             var paths=new List<(Planar A, Planar B, bool Mine)>();
@@ -86,6 +108,37 @@ public sealed partial class ArenaPlan
                     return new("B2","折线坐标不全");
                 paths.Add((src.Pos,dst?.Pos ?? (e.TargetGameObjectId==localId ? self : other),e.TargetGameObjectId==localId));
             }
+            // A sliding pivot can lose its terminal tether before Bind. Keep checking the
+            // perpendicular offset from the actual first lane, not distance to its moving end.
+            if (b2Rail.Source!=0 && scene.Actors.FirstOrDefault(a=>a.Id==b2Rail.Source) is {} blade &&
+                scene.Actors.FirstOrDefault(a=>a.Id==b2Rail.Pivot) is {} bend)
+            {
+                var dx=Math.Abs(blade.Pos.X-bend.Pos.X);
+                var dz=Math.Abs(blade.Pos.Z-bend.Pos.Z);
+                bool horizontal=dx>dz;
+                float offset=horizontal ? self.Z-blade.Pos.Z : self.X-blade.Pos.X;
+                bool positive=wheel.CanTake(horizontal ? Cardinal.North : Cardinal.West);
+                bool negative=wheel.CanTake(horizontal ? Cardinal.South : Cardinal.East);
+                // Preserve the original solver for ambiguous rails, free choice and double red.
+                if (Math.Max(dx,dz)>1 && Math.Min(dx,dz)<.25f && positive!=negative)
+                {
+                    int sign=positive ? 1 : -1;
+                    var incoming=horizontal ? (positive ? Cardinal.North : Cardinal.South)
+                                            : (positive ? Cardinal.West : Cardinal.East);
+                    bool ClearLane(Planar p)=>From(p,bend.Pos)==incoming && Gaps(p) &&
+                        Segment(other,bend.Pos,p)>2.7f &&
+                        paths.All(l=>l.Mine || Segment(p,l.A,l.B)>(l.B==bend.Pos ? 2.45f : 2.7f)) && Safe(p);
+                    if (sign*offset>=2.45f && ClearLane(self))
+                        return new("B2","已离开首段，保持安全面");
+                    // 2 m half-width + 0.45 m clearance + 0.55 m walking tolerance.
+                    var goal=horizontal ? new Planar(self.X,blade.Pos.Z+sign*3.05f)
+                                        : new Planar(blade.Pos.X+sign*3.05f,self.Z);
+                    if (sign*offset<2.45f && ClearLane(goal))
+                        return new("B2","垂直避开折线首段",goal);
+                }
+            }
+            if (continuing && will.Relation==SwordWillRelation.FirstLegOnly)
+                return Escape("B2","等待折线结算",Gaps);
             // 折线剑转折点 0x4B1E 会在止步(2518)前沿首段轨道滑行，优先站到垂直于滑行轨道的安全象限深处，
             // 避免贴着 45° 对角线追着滑行点跑、在止步瞬间被转折点滑到红面正方向。
             var mineLeg=paths.FirstOrDefault(l=>l.Mine);

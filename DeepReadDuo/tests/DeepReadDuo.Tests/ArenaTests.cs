@@ -290,6 +290,57 @@ internal static class ArenaTests
                 new(73,0x4B1E,true,TetherScan.Ok([new(371,0,73,11)]))]);
             var b2Horiz=Test("B2",Snap(status:4780,x:5,z:-7) with {SwordWill=horizWill},[Cast(0,-5,-10,0,72,0x4B19),Cast(0,12,-10,0,73,0x4B1E)]);
             check(b2Horiz.Goal is {} b2g && b2g.Z<At(0,-10).Z-3.5f && Math.Abs(b2g.Z-At(0,-10).Z)>Math.Abs(b2g.X-At(12,-10).X),"B2 横向滑轨遇北红时站到滑轨正北安全侧，避免止步后被滑入北红");
+            {
+                // 15:00 双端回放。东剑追本机，末段在止步前消失，首段仍在读条。
+                var first=new SwordWillActorObservation(70,0x4B19,true,TetherScan.Ok([new(371,0,70,71)]));
+                var pivot=new SwordWillActorObservation(71,0x4B1E,true,empty);
+                var linkedNorth=new SwordWillActorObservation(72,0x4B19,true,TetherScan.Ok([new(371,0,72,73)]));
+                var linkedCross=new SwordWillActorObservation(73,0x4B1E,true,empty);
+                var rails=SwordWillObservation.Ok([first,pivot,linkedNorth,linkedCross]);
+                var linked=SwordWillObservation.Ok([first,will.Actors[1],linkedNorth,linkedCross]);
+                var replay=new ArenaPlan();
+                ArenaDecision TickB2(long ms,float z,SwordWillObservation links,bool casting=true,uint red=4777)
+                {
+                    var sample=Snap(status:red,theirs:4773,x:6.06f,z:z);
+                    sample=sample with {CollectedAtMs=ms,SwordWill=links,
+                        Players=[sample.Players[0],sample.Players[1] with {Position=At(9.74f,13.55f)}]};
+                    var frame=new ArenaFrame([Cast(casting?48652u:0u,20,10,0,70,0x4B19,71),
+                        Cast(0,6.04f,9.98f,0,71,0x4B1E),Cast(48652,10,-20,0,72,0x4B19,73),
+                        Cast(0,9.98f,13.55f,0,73,0x4B1E)],[]);
+                    var route=new ArenaRoute(boss,frame,sample.Players[0].Position);
+                    return replay.Evaluate(sample,frame,guard,route.Safe);
+                }
+                check(TickB2(10000,10.85f,rails).Goal==null,"B2 未确认归属不猜剑");
+                var startB2=TickB2(10100,7.48f,linked);
+                var resume=TickB2(10300,10.85f,rails);
+                bool South(ArenaDecision d)=>d.Code=="B2" && d.Goal is {} goal &&
+                    goal.Z-At(0,10).Z is >=2.95f and <3.5f && Math.Abs(goal.X-At(6.06f,0).X)<.1f;
+                check(South(startB2) && South(resume),"B2 东南红朝南短拉，末段消失仍避开东侧首段");
+                check(TickB2(10400,12.6f,rails).Goal==null,"B2 已安全不强拉");
+                check(TickB2(10500,10.85f,rails,false).Goal==null,"B2 本剑读条消失不沿用目标");
+                check(TickB2(10600,10.85f,rails).Goal==null,"B2 读条重现不复用旧轮次");
+                TickB2(10700,7.48f,linked);
+                check(TickB2(10800,10.85f,SwordWillObservation.Failed("scan")).Goal==null,"B2 读线失败不沿用");
+                TickB2(10900,7.48f,linked);
+                check(TickB2(11000,10.85f,rails,red:4784).Goal==null,"B2 南北双红不强拉");
+                TickB2(11100,7.48f,linked);
+                replay.Reset();
+                check(TickB2(11200,10.85f,rails).Goal==null,"B2 重置清除补位");
+                var swapped=SwordWillObservation.Ok([first,pivot with {Tethers=TetherScan.Ok([new(371,0,71,22)])}]);
+                TickB2(11300,7.48f,linked);
+                check(!South(TickB2(11400,10.85f,swapped)),"B2 转折点改追搭档不补旧位");
+                // dir is the player's offset. West red (4774) needs a hit from the east, so stand west.
+                foreach(var (horizontal,red,dir) in new (bool,uint,int)[]{
+                    (true,4777,1),(true,4781,-1),(false,4774,-1),(false,4773,1)})
+                {
+                    var railFrame=new ArenaFrame([Cast(48652,horizontal?20:0,horizontal?0:-20,0,70,0x4B19,71),
+                        Cast(0,0,0,0,71,0x4B1E)],[]);
+                    var near=Snap(status:red) with {SwordWill=will};
+                    var avoid=new ArenaPlan().Evaluate(near,railFrame,guard,_=>true);
+                    check(avoid.Goal is {} pt && (horizontal?pt.Z-At().Z:pt.X-At().X)*dir is >2.95f and <3.5f,
+                        "B2 四向首段垂直短拉 "+red);
+                }
+            }
             // 0.41.7 B5 (1st 4-way, before 46681): both slots use same fixed aim so both get identical wheel & stack 46747 puddles
             var b5Same=Test("B5",Snap(status:4775),[Cast(46673,0,0,0),Cast(46673,0,0,MathF.PI),Cast(46673,0,0,MathF.PI/2),Cast(46673,0,0,-MathF.PI/2)]);
             check(b5Same.Goal is {} b5sg && b5sg.Z<At().Z-3f,"B5 第一次四向双人同向选位，保持相同红面以便后续叠放黑水");
