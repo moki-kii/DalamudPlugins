@@ -131,6 +131,14 @@ public sealed class Coordinator : IDisposable
         _partyList = partyList;
         _playerState = playerState;
         Movement = new(interop, config, scanner);
+        Travel.Repair.Control=vendor=>{
+            if (plugin.Configuration.PauseExternalAutomation && plugin.Configuration.ExclusiveEncounter)
+                Movement.SyncRepair(vendor);
+            else Movement.ReleaseControl();
+        };
+        Travel.Repair.Diagnostics=()=>plugin.Configuration.LogEnabled || plugin.Configuration.RepairLogEnabled
+            ? plugin.RepairDiagnostics : null;
+        Travel.Repair.ControlStatus=()=>Movement.ControlStatus+" "+plugin.External.AeControl.Status;
         _ipc = new BossModuleIpc(pluginInterface);
     }
 
@@ -347,8 +355,8 @@ public sealed class Coordinator : IDisposable
             var travelGoal=Movement.All && Combat.Pull ? Travel.Step(snap,fighting,Movement.Manual,_plugin.Configuration,_partyList,localContentId) : null;
             if(Travel.PartyChanged) { Stop("搭档已变更"); _plugin.Notice("搭档已变更，全自动已停止"); return; }
             var cfg=_plugin.Configuration;
-            Movement.SyncControl(snap,inDuty && !DuoCombat.Loading && cfg.PauseExternalAutomation &&
-                cfg.ExclusiveEncounter && !Travel.Repair.Active,fighting,Combat.Pull,travelGoal!=null,boss);
+            if (!Travel.Repair.Active) Movement.SyncControl(snap,inDuty && !DuoCombat.Loading && cfg.PauseExternalAutomation &&
+                cfg.ExclusiveEncounter,fighting,Combat.Pull,travelGoal!=null,boss);
             Movement.ShowMap=_plugin.Configuration.DrawLocalArena;
             Movement.Tick(snap,Guard,!DuoCombat.Loading && (fighting || Movement.All && Combat.CanApproach(snap)),boss?.HitboxRadius,local?.ClassJob.RowId ?? 0,travelGoal);
             if(trace.Enabled)

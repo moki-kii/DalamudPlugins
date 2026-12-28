@@ -18,6 +18,7 @@ internal static class CharacterProfileTests
         p.Settings.FirstReward=a?RewardChoice.Pass:RewardChoice.Need;
         p.Settings.SecondReward=a?RewardChoice.Greed:RewardChoice.Pass;
         p.Settings.DrawLocalArena=a;
+        p.RepairDiagnostics!.Write(who);
         File.WriteAllText(Path.Combine(root,who),"ready");
         if(!SpinWait.SpinUntil(()=>File.Exists(Path.Combine(root,a?"right":"left")),15000)) return 3;
         for(int i=0;i<64;i++)
@@ -46,9 +47,17 @@ internal static class CharacterProfileTests
                 info.ArgumentList.Add("--profile-worker");info.ArgumentList.Add(root);info.ArgumentList.Add(who);
                 return Process.Start(info)!;
             }
+            check(!p.Settings.RepairLogEnabled,"修理日志默认关闭");
+            var repairPath=Path.Combine(root,"characters",CharacterProfiles<DuoConfig>.Key(777),"repair.log");
+            File.WriteAllText(repairPath,new string('x',128*1024));
+            p.RepairDiagnostics!.Write("test");
+            check(File.Exists(repairPath+".1") && File.ReadAllText(repairPath).Contains("test"),"独立修理日志到限轮换");
             using var left=Start("left");
             using var right=Start("right");
             left.WaitForExit();right.WaitForExit();
+            string RepairText(ulong id)=>File.ReadAllText(Path.Combine(root,"characters",CharacterProfiles<DuoConfig>.Key(id),"repair.log"));
+            check(RepairText(A).Contains("left") && !RepairText(A).Contains("right") &&
+                  RepairText(B).Contains("right") && !RepairText(B).Contains("left"),"双开修理日志按角色分离");
             check(left.ExitCode==0 && right.ExitCode==0,"两个独立进程同时写配置与日志");
             p.Switch(A,()=>{});
             check(p.Matches(A) && p.Settings.PreferredSlot==DuoSlot.One && p.Settings.FirstReward==RewardChoice.Pass &&

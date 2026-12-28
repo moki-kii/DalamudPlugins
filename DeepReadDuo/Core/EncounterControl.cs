@@ -13,6 +13,12 @@ internal sealed class EncounterControl
         Volatile.Write(ref allowed,0);
     }
 
+    public void SyncRepair(long now,nint vendor)
+    {
+        Volatile.Write(ref allowed,vendor);
+        Volatile.Write(ref until,now+350);
+    }
+
     public bool Sync(ObservationSnapshot s,long now,bool enabled,bool fighting,bool pull,bool travel,nint boss)
     {
         bool continuing=Active(now);

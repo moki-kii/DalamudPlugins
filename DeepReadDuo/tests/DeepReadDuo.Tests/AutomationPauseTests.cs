@@ -20,6 +20,8 @@ internal static class AutomationPauseTests
         check(control.Apply(true,true) && !moving && control.Stops==2,"AE 帧内再次移动仍会停止");
         moving=true;
         check(control.Apply(false,false) && moving && !pause && !suspend && !control.Owned,"转交后不干预新指令并恢复");
+        check(control.Apply(true,false,true) && !moving && !pause && suspend,"修理仅停 AE 移动和选敌");
+        check(control.Apply(false,false) && !pause && !suspend,"修理结束恢复 AE 选敌");
         pause=suspend=true;
         check(control.Apply(true,true) && control.Apply(false,false) && pause && suspend && !control.Owned,
             "AE 原本暂停时不代为启动");

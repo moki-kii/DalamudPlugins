@@ -11,6 +11,7 @@ internal sealed class CharacterProfiles<T>(string root,DuoConfig legacy) where T
     private ulong bound;
     private string path="";
     public T Settings {get;private set;}=new();
+    public RepairLog? RepairDiagnostics {get;private set;}
     public LocalObservationLog? Log {get;private set;}
     public string Label {get;private set;}="";
     public string Error {get;private set;}="";
@@ -28,7 +29,7 @@ internal sealed class CharacterProfiles<T>(string root,DuoConfig legacy) where T
         if(bound==id) return;
         // Stop closes the old capture using the old writer before installing the new one.
         if(Log!=null) stop();
-        bound=id; Log=null; Settings=new(); Label=Error=path="";
+        bound=id; RepairDiagnostics=null; Log=null; Settings=new(); Label=Error=path="";
         if(id==0) return;
         try
         {
@@ -54,6 +55,7 @@ internal sealed class CharacterProfiles<T>(string root,DuoConfig legacy) where T
             cfg.Sanitize();
             Settings=cfg;
             Label=key[..8];
+            RepairDiagnostics=new RepairLog(dir);
             Log=new LocalObservationLog(dir,8L*1024*1024);
         }
         catch(Exception ex) { Error="角色配置读取失败，已暂停。请检查配置后重载插件（"+ex.GetType().Name+"）"; }

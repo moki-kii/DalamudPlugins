@@ -13,7 +13,7 @@ internal sealed class AeMovementBridge(IDalamudPluginInterface pi) : IDisposable
     private AeControl? control;
     private Func<bool>? current;
     private long retry, until;
-    private bool movement, combat, confirmed;
+    private bool movement, combat, repairTargets, confirmed;
     private string message="";
     public string Status
     {
@@ -27,9 +27,10 @@ internal sealed class AeMovementBridge(IDalamudPluginInterface pi) : IDisposable
         }
     }
 
-    public void Sync(bool walk,bool skills)
+    public void Sync(bool walk,bool skills,bool repair=false)
     {
         var now=Environment.TickCount64;
+        repairTargets=repair;
         movement=walk;
         combat=skills;
         if (!walk && !skills) { Release(); return; }
@@ -92,7 +93,7 @@ internal sealed class AeMovementBridge(IDalamudPluginInterface pi) : IDisposable
         {
             if (current?.Invoke()==true)
             {
-                confirmed=control.Apply(movement,combat);
+                confirmed=control.Apply(movement,combat,repairTargets);
                 return;
             }
         }
@@ -104,7 +105,7 @@ internal sealed class AeMovementBridge(IDalamudPluginInterface pi) : IDisposable
 
     public void Release()
     {
-        movement=combat=false;
+        movement=combat=repairTargets=false;
         until=retry=0;
         message="";
         if (control==null) return;

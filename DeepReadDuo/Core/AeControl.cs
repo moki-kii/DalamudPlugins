@@ -14,7 +14,7 @@ internal sealed class AeControl(Func<bool> moving, Action stop, Func<bool> runni
     public bool TargetPaused=>targeting.Current==true;
     public int Stops { get; private set; }
 
-    public bool Apply(bool walk,bool skills)
+    public bool Apply(bool walk,bool skills,bool repairTargets=false)
     {
         bool ok=true;
         try
@@ -33,7 +33,7 @@ internal sealed class AeControl(Func<bool> moving, Action stop, Func<bool> runni
             if (!rotation.Sync(skills && running())) ok=false;
         }
         catch { ok=false; }
-        if (!targeting.Sync(skills)) ok=false;
+        if (!targeting.Sync(skills || repairTargets)) ok=false;
         return ok;
     }
 }

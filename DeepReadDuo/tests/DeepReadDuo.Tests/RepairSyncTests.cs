@@ -6,6 +6,27 @@ internal static class RepairSyncTests
     {
         Console.WriteLine("\n== 自动修理装备：耐久阈值、队频 1/2 同步、20s 重发与海都坐标换算 ==");
 
+        var approach=new RepairApproach();
+        check(!approach.CanInteract(4.5f,100) && !approach.CanInteract(3.4f,200) &&
+              approach.CanInteract(3.2f,250),"修理首次靠近到 3.2m");
+        approach.Sent(300); approach.Sent(1600);
+        check(!approach.CanInteract(3.1f,1700) && approach.CanInteract(2.6f,1900),"两次未弹窗继续靠近至 2.6m");
+        approach.Reset();
+        check(!approach.CanInteract(3.9f,2000) && !approach.CanInteract(3.5f,3100) &&
+              !approach.CanInteract(3.5f,4200) && approach.CanInteract(3.5f,4300),"柜台阻挡 1.2 秒才允许就地交互");
+        check(!approach.CanInteract(4.1f,8000) && !approach.CanInteract(float.NaN,9000) &&
+              approach.Interactions==0,"修理距离兜底有上限且新任务重置");
+        var control=new EncounterControl();
+        control.SyncRepair(1000,0);
+        float l=1,f=1,r=1;
+        check(!control.Allows(99,1050) && control.FilterWalk(1050,ref l,ref f,ref r) && l==0 && f==0 && r==0,
+            "修理途中独占普通步行和目标");
+        control.SyncRepair(1200,123);
+        check(control.Allows(123,1210) && !control.Allows(124,1210) && control.Allows(0,1210),
+            "修理只放行当前商人或清除目标");
+        check(control.Allows(124,1550) && !control.FilterWalk(1550,ref l,ref f,ref r),"修理接管不续期自动释放");
+        control.SyncRepair(1800,123);control.Release();
+        check(control.Allows(124,1800) && !control.Active(1800),"停止修理立即释放");
         var sync = new RepairSync();
         check(sync.OnPartyChat("测试乙","1")==0 && sync.OnPartyChat("测试乙","2")==0 && sync.CanLeaderQueue,"普通队聊不影响自动修理");
         const string question="要修理当前所有装备吗？费用：123金币";

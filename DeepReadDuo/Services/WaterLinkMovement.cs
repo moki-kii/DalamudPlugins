@@ -56,6 +56,18 @@ internal sealed unsafe class WaterLinkMovement(IGameInteropProvider interop, IGa
         ? $"步行独占 · 拦截输入 {Interlocked.Read(ref rejectedWalk)} 次 · {targets?.Status} · /duodr stop 解除" : "";
     public void ReleaseControl()=>encounter.Release();
 
+    public void SyncRepair(Dalamud.Game.ClientState.Objects.Types.IGameObject? vendor)
+    {
+        if (!Enabled) { ReleaseControl(); return; }
+        encounter.SyncRepair(Environment.TickCount64,vendor?.Address??0);
+        Interlocked.Exchange(ref manualUntil,0);
+        (targets??=new(interop,encounter)).Start();
+        if (Plugin.TargetManager.SoftTarget is {} soft && soft.GameObjectId!=vendor?.GameObjectId)
+            Plugin.TargetManager.SoftTarget=null;
+        if (vendor is {IsTargetable:true} && Plugin.TargetManager.Target?.GameObjectId!=vendor.GameObjectId)
+            Plugin.TargetManager.Target=vendor;
+    }
+
     public void SyncControl(ObservationSnapshot snap,bool enabled,bool fighting,bool pull,bool travel,
         Dalamud.Game.ClientState.Objects.Types.IBattleNpc? boss)
     {

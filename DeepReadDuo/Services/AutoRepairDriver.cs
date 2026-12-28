@@ -60,6 +60,20 @@ internal sealed unsafe class AutoRepairDriver
     private int attempts, quote;
     private ulong vendorId;
     private bool confirmed;
+    private readonly RepairApproach approach=new();
+    internal Action<IGameObject?>? Control;
+    internal Func<RepairLog?>? Diagnostics;
+    internal Func<string>? ControlStatus;
+    private string lastStatus="";
+    private long nextLog;
+    private void Log(string message)=>Diagnostics?.Invoke()?.Write(message);
+    private void LogProgress(long now)
+    {
+        if (Diagnostics?.Invoke() is not {} log || (now<nextLog && Status==lastStatus)) return;
+        lastStatus=Status;
+        nextLog=now+5000;
+        log.Write($"{Status} | 交互={approach.Interactions} 报价={quote} 请求={attempts} 已确认={confirmed} | {ControlStatus?.Invoke()}");
+    }
 
     public bool Active { get; private set; }
     public bool TestMode { get; private set; }
@@ -75,6 +89,8 @@ internal sealed unsafe class AutoRepairDriver
 
     public void Start(bool testMode)
     {
+        approach.Reset(); lastStatus=""; nextLog=0;
+        Log(testMode?"启动修理测试":"启动自动修理");
         Active = true;
         TestMode = testMode;
         wpIndex = -1;
@@ -91,6 +107,7 @@ internal sealed unsafe class AutoRepairDriver
 
     public void Stop()
     {
+        if (Active) Log("停止修理 · "+Status);
         Active = false;
         TestMode = false;
         wpIndex = -1;
@@ -146,10 +163,20 @@ internal sealed unsafe class AutoRepairDriver
     public (Planar? WalkTarget, bool Completed) Tick(bool manual, long now)
     {
         if (!Active) return (null, false);
+        try { return Step(manual,now); }
+        catch(Exception ex) { Log("修理异常 "+ex.GetType().Name); throw; }
+        finally { LogProgress(now); }
+    }
+
+    private (Planar? WalkTarget,bool Completed) Step(bool manual,long now)
+    {
         if (DuoCombat.Loading) { Status = "海都切换场景中..."; return (null, false); }
         var local = Plugin.ObjectTable.LocalPlayer;
         if (local == null || local.IsDead) { Status = "等待本机角色就绪"; return (null, false); }
         if ((local.StatusFlags & StatusFlags.InCombat) != 0) { Status = "战斗中，暂停修理"; return (null, false); }
+        var vendor=vendorId!=0 && client.TerritoryType==LimsaLowerTerritoryId
+            ? Plugin.ObjectTable.SearchById(vendorId) : null;
+        Control?.Invoke(vendor?.ObjectKind==ObjectKind.EventNpc ? vendor : null);
         if (manual) { Status = "手动让行中"; return (null, false); }
 
         EnsureLimsaWaypoints();
@@ -204,12 +231,12 @@ internal sealed unsafe class AutoRepairDriver
             return (null, false);
         }
 
-        // 2) 进入商业街后若能直接看到修理工（按 Lumina ENpcResident.Title 含“修理/Mender”或名字匹配），瞄准实机坐标并在 4.5m 内交互（支持隔柜台对话）。
+        // 2) 进入商业街后若能直接看到修理工（按 Lumina ENpcResident.Title 含“修理/Mender”或名字匹配），瞄准实机坐标并在 3.2m 内交互，失败后靠近到 2.6m。
         var mender = FindMenderNpc();
         var finalTarget = mender != null ? new Planar(mender.Position.X, mender.Position.Z) : cachedMender;
         float distToMender = pos.DistanceTo(finalTarget);
 
-        if (mender != null && distToMender <= 4.5f)
+        if (mender != null && approach.CanInteract(distToMender,now))
         {
             if (local.IsCasting) { Status = "等待读条结束"; return (null, false); }
             if (now >= nextInteract)
@@ -220,6 +247,9 @@ internal sealed unsafe class AutoRepairDriver
                     nextInteract = now + 1300;
                     menderUntil = now + 30000;
                     vendorId = mender.GameObjectId;
+                    Control?.Invoke(mender);
+                    approach.Sent(now);
+                    Log($"交互 #{approach.Interactions} NPC={mender.BaseId} 距离={distToMender:F2}m 选中={Plugin.TargetManager.Target?.GameObjectId==vendorId}");
                     trace.Add(new("repair", $"interact-mender/{mender.Name.TextValue}", mender.BaseId, Value: (long)(distToMender * 100)));
                     targetSys->InteractWithObject((NativeObject*)mender.Address);
                 }
@@ -231,6 +261,17 @@ internal sealed unsafe class AutoRepairDriver
         {
             Status = $"已到 (6.3, 12.3) 但未匹配到修理工（最近 NPC：{DescribeNearestNpc(pos)}）";
             return (null, false);
+        }
+
+        if (mender!=null && distToMender<=4f)
+        {
+            // Close the last metre without steering away from the counter.
+            var offset=Planar.From((finalTarget.Vector-pos.Vector)/distToMender);
+            var step=Planar.From(pos.Vector+offset.Vector*Math.Min(1.4f,distToMender-approach.Range+.5f));
+            Status=$"靠近修理工（距 {distToMender:F1}m，目标 {approach.Range:F1}m）";
+            if (ClearAhead(pos3,step)) return (step,false);
+            Status=$"修理工前方受阻，等待就地交互（距 {distToMender:F1}m）";
+            return (null,false);
         }
 
         // 3) 独立内置路点 + 原生 BGCollisionModule 3D 射线避障寻路（不用 vnavmesh）。
@@ -345,6 +386,7 @@ internal sealed unsafe class AutoRepairDriver
                     !yesno->YesButton->IsEnabled || (agent->DialogAddonId > 0 && yesno->Id != agent->DialogAddonId) ||
                     quote > inv->GetGil() || !RepairSync.CanConfirm(repairClickedAt, now, quote,
                         yesno->PromptText->NodeText.ExtractText())) return true;
+                Log($"确认修理付款 金额={quote}");
                 confirmed = true;
                 nextUiClick = now + 1200;
                 yesno->FireCallbackInt(0);
@@ -364,6 +406,7 @@ internal sealed unsafe class AutoRepairDriver
             }
             int cost = agent->TotalRepairCost;
             if (cost > inv->GetGil()) { Status = "修理金币不足"; return true; }
+            Log($"请求修理 耐久={minimum}% 件数={agent->ShownRepairEntryAmount} 费用={cost}");
             attempts++;
             repairClickedAt = now;
             nextUiClick = now + 400;

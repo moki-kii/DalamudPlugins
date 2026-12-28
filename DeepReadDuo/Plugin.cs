@@ -13,7 +13,7 @@ namespace DeepReadDuo;
 public sealed class Plugin : IDalamudPlugin
 {
     public const string CommandName = "/duodr";
-    public const string VersionLabel = "1.0.10";
+    public const string VersionLabel = "1.0.11";
     public string Name => "DeepReadDuo";
 
     internal static ICondition Conditions { get; private set; } = null!;
@@ -28,6 +28,7 @@ public sealed class Plugin : IDalamudPlugin
     internal bool Ready=>profiles.Matches(CurrentId);
     internal string ProfileLabel=>profiles.Label;
     internal string ProfileError=>profiles.Error;
+    internal RepairLog? RepairDiagnostics=>profiles.RepairDiagnostics;
     internal LocalObservationLog ObservationLog=>profiles.Log ?? throw new InvalidOperationException("未绑定角色日志");
     public BossModPreferenceProbe BossModPreference { get; } = new();
     internal ExclusiveActions Exclusive { get; }
@@ -135,12 +136,14 @@ public sealed class Plugin : IDalamudPlugin
         var duty=game!=null && game->CurrentContentFinderConditionId==BossCatalog.AdvancedGroupId;
         var scope=PauseScope.For(Ready && Configuration.PauseExternalAutomation,duty,
             Coordinator.Movement.Enabled,Coordinator.Movement.All,Coordinator.Travel.Repair.Active);
-        if (!scope.Combat || !Configuration.ExclusiveEncounter) Coordinator.Movement.ReleaseControl();
+        bool repair=scope.Movement && Coordinator.Travel.Repair.Active && Configuration.ExclusiveEncounter &&
+            ObjectTable.LocalPlayer is { IsDead:false } && !Conditions[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat] && !DuoCombat.Loading;
+        if (!repair && (!scope.Combat || !Configuration.ExclusiveEncounter)) Coordinator.Movement.ReleaseControl();
         var controlAe=AeControl.Requested(scope,Coordinator.Combat.Pull,
             Conditions[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat],
             ObjectTable.LocalPlayer is { IsDead:false },DuoCombat.Loading);
         var requestSkills=controlAe && Configuration.ExclusiveSkills;
-        External.AeControl.Sync(controlAe && Configuration.ExclusiveEncounter,requestSkills);
+        External.AeControl.Sync(repair || controlAe && Configuration.ExclusiveEncounter,requestSkills,repair);
         Exclusive.Sync(requestSkills);
         External.Ae.Sync(requestSkills,Environment.TickCount64);
         External.Sync(scope,!Configuration.ExclusiveSkills || Exclusive.Failed);

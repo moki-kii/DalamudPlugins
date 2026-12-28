@@ -211,18 +211,18 @@ public sealed class DuoWindow
             _plugin.SyncExternal();
         }
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("本内暂停 BossMod 和 vnavmesh，修理期间只暂停移动。关闭独占或独占失败时会尝试关闭外置 RSR，需手动恢复。");
+            ImGui.SetTooltip("本内暂停 BossMod 和 vnavmesh，修理期间可独占步行和目标。关闭独占或独占失败时会尝试关闭外置 RSR，需手动恢复。");
         if (cfg.PauseExternalAutomation)
         {
             bool encounter=cfg.ExclusiveEncounter;
-            if (ImGui.Checkbox("开怪准备和首领战独占步行与目标",ref encounter))
+            if (ImGui.Checkbox("开怪准备、首领战和修理时独占步行与目标",ref encounter))
             {
                 cfg.ExclusiveEncounter=encounter;
                 _plugin.SaveConfig();
                 _plugin.SyncExternal();
             }
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("全自动进本即停止 AE 的移动指令。手动走位和切目标仅在开怪准备和战斗时受限，输入 /duodr stop 解除。");
+                ImGui.SetTooltip("全自动进本即停止 AE 的移动指令。开怪准备、首领战及海都修理期间，手动步行和切目标也会受限，输入 /duodr stop 解除。");
             bool exclusive=cfg.ExclusiveSkills;
             if (ImGui.Checkbox("独占出招（同时拦截手动战斗技能）",ref exclusive))
             {
@@ -243,6 +243,15 @@ public sealed class DuoWindow
         { cfg.AutoRepair = autoRepair; _plugin.SaveConfig(); }
 
         var c = _plugin.Coordinator;
+        bool repairLog=cfg.RepairLogEnabled;
+        if (ImGui.Checkbox("单独记录修理日志（含测试）",ref repairLog))
+        { cfg.RepairLogEnabled=repairLog; _plugin.SaveConfig(); }
+        if (cfg.LogEnabled || cfg.RepairLogEnabled)
+        {
+            ImGui.TextColored(Dim,"修理日志保存在角色目录 repair.log，保留一份旧日志。");
+            if (_plugin.RepairDiagnostics?.Error is {Length:>0} err)
+                ImGui.TextColored(Bad,"修理日志写入失败 "+err);
+        }
         var minPct = AutoRepairDriver.ReadMinEquippedConditionPercent();
         var pctColor = minPct == null ? Dim : minPct < RepairSync.DurabilityThresholdPercent ? Bad : minPct < 50 ? Warn : Good;
         ImGui.TextColored(pctColor, minPct is { } mp ? $"当前已装备最低耐久：{mp}%" : "当前已装备最低耐久：未读取");
@@ -262,11 +271,12 @@ public sealed class DuoWindow
             }
             ImGui.PopStyleColor(2);
             ImGui.TextColored(Warn, "测试进度：" + c.RepairTestStatus);
+            if (c.Movement.ControlStatus is {Length:>0} repairControl) ImGui.TextWrapped(repairControl);
         }
         else
         {
             if (ImGui.Button("测试：传送海都并自动修理（内置寻路，不用 vnavmesh）", new Vector2(ImGui.GetContentRegionAvail().X, 28)))
-                _plugin.Notice(c.StartRepairTest() ? "已启动海都自动修理测试（随时可按方向键让行或点停止）" : c.TrackReason);
+                _plugin.Notice(c.StartRepairTest() ? "已启动海都自动修理测试（可用 /duodr stop 停止）" : c.TrackReason);
         }
 
         bool autoBoost = cfg.AutoDutyBoost;

@@ -305,6 +305,7 @@ internal unsafe sealed class ExpeditionDriver(IGameGui gui,ISigScanner scanner,I
         if(cfcId!=0) { Status="当前在其他副本中，暂停自动循环"; return null; }
         var local=Plugin.ObjectTable.LocalPlayer;
         // 1) 若本机打完尾王后已报 "1" 需修理，出本后优先自动传送海都 -> (6.3, 12.3) 修理 -> 队频发 "2"
+        if (!cfg.AutoRepair && Repair.Active) Repair.Stop();
         if(cfg.AutoRepair && RepairSync.NeedLocalRepair)
         {
             if(!Repair.Active) Repair.Start(testMode: false);
@@ -313,6 +314,7 @@ internal unsafe sealed class ExpeditionDriver(IGameGui gui,ISigScanner scanner,I
             {
                 RepairSync.OnLocalRepairCompleted(local?.Name.TextValue, now);
                 AutoRepairDriver.SendPartyChat(RepairSync.Complete);
+                Repair.Diagnostics?.Invoke()?.Write("自动修理完成，已请求发送队频 2");
                 trace.Add(new("repair","send-2"));
                 Status="装备已修好并在小队频道发送 2";
                 return null;
