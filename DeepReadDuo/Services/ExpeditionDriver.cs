@@ -119,18 +119,23 @@ internal unsafe sealed class ExpeditionDriver(IGameGui gui,ISigScanner scanner,I
 
     private void ReturnAfterWipe()
     {
+        void Wait(string reason)=>trace.Change("wipe-wait",new("wipe",reason),Environment.TickCount64,5000);
         var agent=AgentRevive.Instance();
-        if(agent==null || agent->State!=ReviveState.Revivable) return;
+        if(agent==null) { Wait("no-agent"); return; }
+        if(agent->State!=ReviveState.Revivable) { Wait("state-"+agent->State); return; }
         var dialog=gui.GetAddonByName<AddonSelectYesno>("SelectYesno",1);
         if(dialog==null || !dialog->IsVisible)
         {
-            if(!agent->IsAddonShown()) agent->ShowAddon();
+            if(!agent->IsAddonShown()) { Wait("show-dialog"); agent->ShowAddon(); }
+            else Wait("dialog-not-visible");
             return;
         }
-        // CN Addon 118/197/11621/13899. Reject offers to raise and prompts to abandon the duty.
-        if(!dialog->IsReady || dialog->YesButton==null || !dialog->YesButton->IsEnabled ||
-            dialog->PromptText==null || !WipeReturn.ReturnPrompt(dialog->PromptText->NodeText.ExtractText()) ||
-            Plugin.ObjectTable.LocalPlayer?.StatusList.Any(st=>st.StatusId==148)==true) return;
+        if(!dialog->IsReady || dialog->PromptText==null) { Wait("dialog-not-ready"); return; }
+        if(!WipeReturn.ReturnPrompt(dialog->PromptText->NodeText.ExtractText()))
+        { Wait("prompt-mismatch"); return; }
+        if(dialog->YesButton==null || !dialog->YesButton->IsEnabled) { Wait("button-disabled"); return; }
+        if(Plugin.ObjectTable.LocalPlayer?.StatusList.Any(st=>st.StatusId==148)==true)
+        { Wait("raise-pending"); return; }
         trace.Add(new("wipe","return"));
         dialog->FireCallbackInt(0);
     }

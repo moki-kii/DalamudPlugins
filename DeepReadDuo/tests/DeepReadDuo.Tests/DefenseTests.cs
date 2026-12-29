@@ -59,6 +59,13 @@ internal static class DefenseTests
         check(!wipe.Poll(5000,false,false,true) && wipe.Recovering && !wipe.Poll(6200,true,false,true),"复活后不沿用旧团灭");
         wipe.Reset();
         check(!wipe.Recovering && !wipe.Poll(7200,true,true,false),"重置与换队");
+        const string returnLine="即将回到“深读商客奇谭”的开始地点。";
+        check(WipeReturn.ReturnPrompt(returnLine+"\r\n\r\n※开战后进入封锁状态的区域，\r\n　只有在战斗结束后才能解除封锁。"),"国服确定/保留弹窗");
+        check(WipeReturn.ReturnPrompt("  "+returnLine+"\n"),"单行返回提示带空白");
+        check(WipeReturn.ReturnPrompt("确定要回到“深读商客奇谭”的开始地点吗？\n\n※倒计时"),"兼容返回问句");
+        check(!WipeReturn.ReturnPrompt("即将回到“其他副本”的开始地点。") &&
+              !WipeReturn.ReturnPrompt("确定要结束挑战？\n"+returnLine) &&
+              !WipeReturn.ReturnPrompt("要接受复活吗？"),"拒绝其他副本、退本和复活邀请");
         check(WipeReturn.ReturnPrompt("确定要回到“商客奇谭”的开始地点吗？") &&
               !WipeReturn.ReturnPrompt("确定要结束挑战“商客奇谭”，回到“副本”的开始地点吗？"),"只代点返回开始地点");
         check(WipeReturn.FlowPrompt("要进入到迷宫内部吗？",1,20) && !WipeReturn.FlowPrompt("要进入到迷宫内部吗？",21,20) &&

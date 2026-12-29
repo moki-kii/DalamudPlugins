@@ -2,8 +2,13 @@ namespace DeepReadDuo.Core;
 
 public sealed class WipeReturn
 {
-    public static bool ReturnPrompt(string text)=>text.StartsWith("确定要回到“",StringComparison.Ordinal) &&
-        text.Contains("”的开始地点吗？",StringComparison.Ordinal);
+    public static bool ReturnPrompt(string text)
+    {
+        // 国服 Addon 119 使用陈述句，封锁说明另起一段。仅核对完整首行。
+        var first=text.Trim().Split(['\r','\n'],2)[0].TrimEnd();
+        return first is "即将回到“深读商客奇谭”的开始地点。" or
+            "确定要回到“深读商客奇谭”的开始地点吗？" or "确定要回到“商客奇谭”的开始地点吗？";
+    }
     public static bool FlowPrompt(string text,long now,long until)=>now<until && text.Trim()=="要进入到迷宫内部吗？";
 
     private bool wiped;
