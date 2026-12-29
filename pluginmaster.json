@@ -346,21 +346,21 @@
     "Author": "moki-kii",
     "Name": "双人深读",
     "InternalName": "DeepReadDuo",
-    "AssemblyVersion": "1.0.16.0",
+    "AssemblyVersion": "1.0.17.0",
     "DalamudApiLevel": 15,
     "ApplicableVersion": "any",
     "Punchline": "商客奇谭双人深读，自动走位、战斗、开箱、投点与修理。",
-    "Description": "输入 /duodr 打开面板。兼容国服团灭后复活状态 4 下已显示的返回确认框，开启观察日志可查看等待原因。首领战后先领取个人宝箱再传送，团灭后可通过已领房间的传送门。剑术大师 B2 折线剑在末段连线提前消失时继续检查首段。三个首领高伤前预疗减伤，重击后急救。全自动支持团灭返回和三处场地传送门续走。两人分别选择一号位和二号位，设置两份奖励的投点方式后启动。海都修理缩短交互距离，修理期间可独占步行和目标，支持按角色记录修理日志。火仙女连续飞毯优先寻找多段共同安全区，按路程预留撤离时间，时间充足时贴近输出。剑术大师从四角放圈到半场刀期间，站稳后按剩余时间允许读条。人鱼三连黄圈回位绕行。全自动支持各战斗职业主动开怪、跨服双人小队、连续排本和海都修理。修理会消耗金币并发送队频同步消息。观察日志默认关闭。自动战斗默认独占出招，手动战斗技能也会受限。全自动进本后即尝试停止 AEAssist4 1.6 的移动并暂停其循环和自动选敌。开怪准备和首领战默认独占步行与目标，转场可手动操作。输入 /duodr stop 停止。自动操作存在风险，请留意游戏状态。",
+    "Description": "输入 /duodr 打开面板。全自动期间本机倒地后独立确认返回开始地点，开启观察日志可查看等待原因。首领战后先领取个人宝箱再传送，团灭后可通过已领房间的传送门。剑术大师 B2 折线剑在末段连线提前消失时继续检查首段。三个首领高伤前预疗减伤，重击后急救。全自动支持团灭返回和三处场地传送门续走。两人分别选择一号位和二号位，设置两份奖励的投点方式后启动。海都修理缩短交互距离，修理期间可独占步行和目标，支持按角色记录修理日志。火仙女连续飞毯优先寻找多段共同安全区，按路程预留撤离时间，时间充足时贴近输出。剑术大师从四角放圈到半场刀期间，站稳后按剩余时间允许读条。人鱼三连黄圈回位绕行。全自动支持各战斗职业主动开怪、跨服双人小队、连续排本和海都修理。修理会消耗金币并发送队频同步消息。观察日志默认关闭。自动战斗默认独占出招，手动战斗技能也会受限。全自动进本后即尝试停止 AEAssist4 1.6 的移动并暂停其循环和自动选敌。开怪准备和首领战默认独占步行与目标，转场可手动操作。输入 /duodr stop 停止。自动操作存在风险，请留意游戏状态。",
     "Tags": [
       "商客奇谭",
       "深读",
       "双人"
     ],
     "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/DeepReadDuo",
-    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v52435005480.1/DeepReadDuo-1.0.16.0.zip",
-    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v52435005480.1/DeepReadDuo-1.0.16.0.zip",
-    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v52435005480.1/DeepReadDuo-1.0.16.0.zip",
-    "LastUpdate": "1798512123"
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v52435888565.1/DeepReadDuo-1.0.17.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v52435888565.1/DeepReadDuo-1.0.17.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v52435888565.1/DeepReadDuo-1.0.17.0.zip",
+    "LastUpdate": "1798512549"
   },
   {
     "Author": "moki-kii",
