@@ -122,9 +122,12 @@ internal unsafe sealed class ExpeditionDriver(IGameGui gui,ISigScanner scanner,I
         void Wait(string reason)=>trace.Change("wipe-wait",new("wipe",reason),Environment.TickCount64,5000);
         var agent=AgentRevive.Instance();
         if(agent==null) { Wait("no-agent"); return; }
-        if(agent->State!=ReviveState.Revivable) { Wait("state-"+agent->State); return; }
+        int state=(int)agent->State;
         var dialog=gui.GetAddonByName<AddonSelectYesno>("SelectYesno",1);
-        if(dialog==null || !dialog->IsVisible)
+        bool visible=dialog!=null && dialog->IsVisible;
+        if(!WipeReturn.CanInspect(state,visible))
+        { Wait($"state-{state}/visible-{visible}"); return; }
+        if(!visible)
         {
             if(!agent->IsAddonShown()) { Wait("show-dialog"); agent->ShowAddon(); }
             else Wait("dialog-not-visible");
@@ -136,7 +139,7 @@ internal unsafe sealed class ExpeditionDriver(IGameGui gui,ISigScanner scanner,I
         if(dialog->YesButton==null || !dialog->YesButton->IsEnabled) { Wait("button-disabled"); return; }
         if(Plugin.ObjectTable.LocalPlayer?.StatusList.Any(st=>st.StatusId==148)==true)
         { Wait("raise-pending"); return; }
-        trace.Add(new("wipe","return"));
+        trace.Add(new("wipe","return",Value:state));
         dialog->FireCallbackInt(0);
     }
 

@@ -2,6 +2,9 @@ namespace DeepReadDuo.Core;
 
 public sealed class WipeReturn
 {
+    // 国服双端团灭时记录到未命名的状态 4。只允许检查已经显示的确认框。
+    public static bool CanInspect(int state,bool visible)=>state==2 || (state==4 && visible);
+
     public static bool ReturnPrompt(string text)
     {
         // 国服 Addon 119 使用陈述句，封锁说明另起一段。仅核对完整首行。

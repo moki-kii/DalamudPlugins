@@ -60,6 +60,10 @@ internal static class DefenseTests
         wipe.Reset();
         check(!wipe.Recovering && !wipe.Poll(7200,true,true,false),"重置与换队");
         const string returnLine="即将回到“深读商客奇谭”的开始地点。";
+        check(WipeReturn.CanInspect(4,true) && WipeReturn.ReturnPrompt(returnLine),"双端状态4允许核对已显示的返回框");
+        check(!WipeReturn.CanInspect(4,false),"状态4无确认框时不主动操作");
+        check(WipeReturn.CanInspect(2,false) && WipeReturn.CanInspect(2,true),"保留正常复活状态唤窗和确认");
+        check(new[]{0,1,3,5}.All(state=>!WipeReturn.CanInspect(state,true)),"存活、死亡过渡、复活中及其他状态不点击");
         check(WipeReturn.ReturnPrompt(returnLine+"\r\n\r\n※开战后进入封锁状态的区域，\r\n　只有在战斗结束后才能解除封锁。"),"国服确定/保留弹窗");
         check(WipeReturn.ReturnPrompt("  "+returnLine+"\n"),"单行返回提示带空白");
         check(WipeReturn.ReturnPrompt("确定要回到“深读商客奇谭”的开始地点吗？\n\n※倒计时"),"兼容返回问句");
