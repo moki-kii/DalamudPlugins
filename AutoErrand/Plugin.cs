@@ -35,7 +35,7 @@ public sealed class Plugin : IDalamudPlugin
     private long retryRestoreAt;
 
     internal string RetainerStatus => this.retainerAutomation.Status;
-    internal string GcStatus => this.gcAutomation.Status;
+    internal string GcStatus => this.Gc.Status;
 
     public string Name => "AutoErrand";
 
@@ -43,7 +43,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly WindowSystem windowSystem = new("AutoErrand");
     private readonly MainWindow mainWindow;
     private readonly RetainerAutomation retainerAutomation = new();
-    private readonly GcAutomation gcAutomation = new();
+    internal GcAutomation Gc { get; } = new();
     private readonly MinimizedWindow minimizedWindow = new();
 
     public Plugin()
@@ -74,6 +74,7 @@ public sealed class Plugin : IDalamudPlugin
         this.windowSystem.AddWindow(this.mainWindow);
 
         PluginInterface.UiBuilder.Draw += this.windowSystem.Draw;
+        PluginInterface.UiBuilder.Draw += mainWindow.DrawDelivery;
         PluginInterface.UiBuilder.OpenConfigUi += this.OpenConfigUi;
         PluginInterface.UiBuilder.OpenMainUi += this.OpenConfigUi;
 
@@ -84,7 +85,7 @@ public sealed class Plugin : IDalamudPlugin
 
         Framework.Update += this.OnFrameworkUpdate;
 
-        LogService.Information($"[AutoErrand] 已加载。自动雇员={this.configuration.AutoRetainers} 自动军票={this.configuration.AutoGcHandin} 允许HQ={this.configuration.AllowHq} 兑换物品={this.configuration.ExchangeItemId}x{this.configuration.ExchangeQuantity}");
+        LogService.Information($"[AutoErrand] 已加载。自动雇员={this.configuration.AutoRetainers} 军票确认面板={this.configuration.AutoGcHandin} 兑换物品={this.configuration.ExchangeItemId}x{this.configuration.ExchangeQuantity}");
     }
 
     internal void SaveConfig()
@@ -100,13 +101,14 @@ public sealed class Plugin : IDalamudPlugin
     }
 
     /// <summary>在专家交付列表创建前设置三个筛选选项之一，使列表直接按配置筛选。</summary>
-    private static unsafe void OnGcSupplyListPreSetup(AddonEvent type, AddonArgs args)
+    private unsafe void OnGcSupplyListPreSetup(AddonEvent type, AddonArgs args)
     {
         try
         {
-            if (args.Addon.IsNull) return;
+            mainWindow.ResetDelivery();
+            if (args.Addon.IsNull || !configuration.Enabled || !configuration.AutoGcHandin) return;
             var addon = (AddonGrandCompanySupplyList*)args.Addon.Address;
-            addon->SelectedFilter = Math.Clamp(Svc.Config.ExpertDeliveryFilter, 0, 2);
+            addon->SelectedFilter = Gc.OnSupplySetup(configuration.ExpertDeliveryFilter);
         }
         catch (Exception e)
         {
@@ -128,7 +130,7 @@ public sealed class Plugin : IDalamudPlugin
                 minimizedWindow.Observe(0, 0);
                 UpdateBackgroundLimit(false);
                 this.retainerAutomation.Reset();
-                this.gcAutomation.Reset();
+                this.Gc.Reset();
                 this.SaveConfig();
                 Svc.ChatGui.Print("[AutoErrand] 已停用。");
                 break;
@@ -182,7 +184,7 @@ public sealed class Plugin : IDalamudPlugin
             minimizedWindow.Observe(0, 0);
             UpdateBackgroundLimit(false);
             if (retainerAutomation.IsActive) retainerAutomation.Reset();
-            if (gcAutomation.IsBusy) gcAutomation.Reset();
+            if (Gc.IsBusy) Gc.Reset();
             return;
         }
 
@@ -192,10 +194,10 @@ public sealed class Plugin : IDalamudPlugin
         this.nextTickAt = now + 80;
 
         this.retainerAutomation.Tick();
-        this.gcAutomation.Tick();
-        var monitoring = retainerAutomation.IsActive || gcAutomation.IsBusy;
+        this.Gc.Tick();
+        var monitoring = retainerAutomation.IsActive || Gc.IsBusy;
         var minimized = minimizedWindow.Observe(monitoring ? PluginInterface.UiBuilder.WindowHandlePtr : 0, now);
-        UpdateBackgroundLimit(retainerAutomation.IsProcessing || gcAutomation.IsProcessing, minimized);
+        UpdateBackgroundLimit(retainerAutomation.IsProcessing || Gc.IsProcessing, minimized);
     }
 
     public void Dispose()
@@ -205,13 +207,14 @@ public sealed class Plugin : IDalamudPlugin
         retryRestoreAt = 0;
         UpdateBackgroundLimit(false);
         PluginInterface.UiBuilder.Draw -= this.windowSystem.Draw;
+        PluginInterface.UiBuilder.Draw -= mainWindow.DrawDelivery;
         PluginInterface.UiBuilder.OpenConfigUi -= this.OpenConfigUi;
         PluginInterface.UiBuilder.OpenMainUi -= this.OpenConfigUi;
         CommandManager.RemoveHandler(CommandName);
         Svc.AddonLifecycle.UnregisterListener(AddonEvent.PreSetup, GameUi.GrandCompanySupplyList, OnGcSupplyListPreSetup);
 
         this.retainerAutomation.Reset();
-        this.gcAutomation.Reset();
+        this.Gc.Reset();
         this.SaveConfig();
 
         LogService.Information("[AutoErrand] 已卸载。");

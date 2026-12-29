@@ -9,7 +9,7 @@ using System.Numerics;
 
 namespace AutoErrand;
 
-public sealed unsafe class MainWindow : Window
+public sealed unsafe partial class MainWindow : Window
 {
     private sealed class ExchangeItem
     {
@@ -59,7 +59,7 @@ public sealed unsafe class MainWindow : Window
         ImGui.TextDisabled(this.config.Enabled ? "运行中" : "已停用");
         ImGui.TextColored(new Vector4(0.65f, 0.85f, 1f, 1f), $"雇员：{this.plugin.RetainerStatus}");
         ImGui.TextColored(new Vector4(0.65f, 0.85f, 1f, 1f), $"军票：{this.plugin.GcStatus}");
-        ImGui.TextWrapped("打开雇员列表会自动收取已完成委托，并按设置重派/派发快速探索；已出发且尚未完成的雇员会被跳过。列表保持打开时会持续等待，有雇员完成后自动继续。打开军队专家交付窗口会自动提交装备。雇员列表和专家交付窗口需由你手动打开。军票接近上限且配置了兑换时，插件会自动与附近的军票兑换员交互，买完后返回交付员；不包含寻路。");
+        ImGui.TextWrapped("打开雇员列表会自动收取已完成委托，并按设置重派/派发快速探索；已出发且尚未完成的雇员会被跳过。列表保持打开时会持续等待，有雇员完成后自动继续。军票交付需在专家交付页确认后开始。雇员列表和专家交付窗口需由你手动打开。军票接近上限且配置了兑换时，插件会自动与附近的军票兑换员交互，买完后返回交付员；不包含寻路。");
         ImGui.Separator();
 
         ImGui.Text("雇员");
@@ -89,20 +89,13 @@ public sealed unsafe class MainWindow : Window
 
         ImGui.Text("军票");
         var autoGc = this.config.AutoGcHandin;
-        if (ImGui.Checkbox("自动交军票（专家交付）", ref autoGc))
+        if (ImGui.Checkbox("显示军票交付确认面板", ref autoGc))
         {
             this.config.AutoGcHandin = autoGc;
             this.plugin.SaveConfig();
         }
 
-        var allowHq = this.config.AllowHq;
-        if (ImGui.Checkbox("允许提交 HQ 装备", ref allowHq))
-        {
-            this.config.AllowHq = allowHq;
-            this.plugin.SaveConfig();
-        }
-
-        ImGui.TextDisabled("关闭后遇到 HQ 确认会自动取消并跳过该物品；只提交不会让军票溢出的物品。");
+        ImGui.TextDisabled("HQ 和装备类别每轮单独选择。兑换设置在确认时锁定。");
 
         var deliveryFilter = Math.Clamp(this.config.ExpertDeliveryFilter, 0, 2);
         ImGui.SetNextItemWidth(280);
@@ -112,7 +105,29 @@ public sealed unsafe class MainWindow : Window
             this.plugin.SaveConfig();
         }
 
-        ImGui.TextDisabled("筛选在打开专家交付窗口时生效；若窗口已经打开，请关闭后重新打开。");
+        ImGui.TextDisabled("这是打开时的默认筛选。本轮请在游戏的专家交付页切换。");
+        DrawExchangeSettings();
+        ImGui.TextDisabled("军票接近上限（没有不会溢出的装备可交）时自动兑换，买完后返回继续交付；每次最多买满该数量，受背包与军票余额限制。");
+        ImGui.Separator();
+
+        var debugLog = this.config.DebugLog;
+        if (ImGui.Checkbox("输出详细日志", ref debugLog))
+        {
+            this.config.DebugLog = debugLog;
+            this.plugin.SaveConfig();
+        }
+
+        ImGui.Separator();
+        ImGui.TextDisabled("使用提示：");
+        ImGui.BulletText("打开雇员列表（传唤铃）后会自动逐个收取，不会帮你打开列表。");
+        ImGui.BulletText("专家交付窗口需手动打开；兑换时请位于军票交付员/兑换员附近，插件不包含寻路。");
+        ImGui.BulletText("若未找到可交互的 NPC，会在聊天框每 10 秒提示一次。");
+        ImGui.Spacing();
+        ImGui.TextDisabled("关闭窗口不影响自动功能；/autoerrand 重新打开本窗口。");
+    }
+
+    private void DrawExchangeSettings()
+    {
         var exchangeWhenFull = this.config.ExchangeWhenFull;
         if (ImGui.Checkbox("军票满时兑换材料", ref exchangeWhenFull))
         {
@@ -132,23 +147,6 @@ public sealed unsafe class MainWindow : Window
         }
 
         ImGui.EndDisabled();
-        ImGui.TextDisabled("军票接近上限（没有不会溢出的装备可交）时自动兑换，买完后返回继续交付；每次最多买满该数量，受背包与军票余额限制。");
-        ImGui.Separator();
-
-        var debugLog = this.config.DebugLog;
-        if (ImGui.Checkbox("输出详细日志", ref debugLog))
-        {
-            this.config.DebugLog = debugLog;
-            this.plugin.SaveConfig();
-        }
-
-        ImGui.Separator();
-        ImGui.TextDisabled("使用提示：");
-        ImGui.BulletText("打开雇员列表（传唤铃）后会自动逐个收取，不会帮你打开列表。");
-        ImGui.BulletText("专家交付窗口需手动打开；兑换时请位于军票交付员/兑换员附近，插件不包含寻路。");
-        ImGui.BulletText("若未找到可交互的 NPC，会在聊天框每 10 秒提示一次。");
-        ImGui.Spacing();
-        ImGui.TextDisabled("关闭窗口不影响自动功能；/autoerrand 重新打开本窗口。");
     }
 
     private void DrawExchangePicker()
