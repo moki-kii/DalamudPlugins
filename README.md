@@ -29,7 +29,7 @@ https://raw.githubusercontent.com/moki-kii/DalamudPlugins/main/pluginmaster.json
 | [涌火南北兔寻宝](PyrosBunny/) | `/tz` | 自动参战、寻宝开箱、换岛修理与文理；北兔可选遁地寻路，默认关闭。自动移动需要 vnavmesh，`/tz stop` 停止循环。 |
 | [幻化图鉴](GlamAtlas/) | `/glamatlas` | 在游戏里逛幻化站、收藏与试穿搭配、管理投影模板；试穿不消耗染剂，模板填入后需手动保存。 |
 | [PvP 实验室](PvPEx/) | `/pvpex` | 仅在 PVP 区域生效的实验性客户端工具，包含防击退、防吸引、只读透视、传送等；默认只开启少数功能，部分实测无效，使用有封号风险。 |
-| [AutoErrand](AutoErrand/) | `/autoerrand` | 自动收派雇员。军票交付每轮默认跳过 HQ，核对装备清单和兑换设置后手动确认开始。 |
+| [AutoErrand](AutoErrand/) | `/autoerrand` | 自动收派雇员。军票交付记住上次的类别、HQ 和兑换设置，每轮确认一次后连续交付。 |
 | [SpeedUp](SpeedUp/) | `/speedup` | 按热键调整移动速度，可开启常驻加速。修改游戏行为存在封号风险。 |
 | [不动如山（原稳如磐石）](KnockbackGuard/) | `/kbguard` | 防击退、吸引、强制行走和临时误导，支持热键暂停。升级后新增两项默认勾选，请勿与 Unshaken 或 ForceMoveGuard 同时启用。使用有封号风险。 |
 

@@ -15,7 +15,7 @@ public sealed unsafe partial class MainWindow
 
     internal void ResetDelivery()
     {
-        mainHand = offHand = armor = accessories = allowHq = false;
+        (mainHand, offHand, armor, accessories, allowHq) = config.LastDelivery;
         refreshAt = 0;
         shownFilter = -1;
         candidates.Clear();
@@ -54,7 +54,8 @@ public sealed unsafe partial class MainWindow
             if (current is < 0 or > 2) return;
             if (shownFilter != current)
             {
-                ResetDelivery();
+                if (shownFilter < 0) ResetDelivery();
+                refreshAt = 0;
                 shownFilter = current;
             }
             ImGui.TextUnformatted($"当前筛选：{FilterLabels[current]}（在游戏列表中切换）");
@@ -69,7 +70,8 @@ public sealed unsafe partial class MainWindow
             ImGui.SameLine();
             changed |= ImGui.Checkbox("饰品", ref accessories);
             changed |= ImGui.Checkbox("允许提交 HQ 装备", ref allowHq);
-            if (!allowHq) ImGui.TextDisabled("检测到同款 HQ 时，普通品质也一并跳过。");
+            if (allowHq) ImGui.TextColored(new Vector4(1, .65f, .3f, 1), "本轮包含 HQ 装备。");
+            else ImGui.TextDisabled("检测到同款 HQ 时，普通品质也一并跳过。");
             if (changed || Environment.TickCount64 >= refreshAt)
             {
                 ReadCandidates(supply, candidates);
@@ -92,17 +94,23 @@ public sealed unsafe partial class MainWindow
             else ImGui.TextUnformatted($"每次最多兑换 {GameUi.ItemName(config.ExchangeItemId)} × {config.ExchangeQuantity}，然后继续交付。");
 
             ImGui.BeginDisabled(candidates.Count == 0 || unavailable);
-            if (ImGui.Button("确认并开始交付", new Vector2(200, 0)))
+            if (ImGui.Button($"确认并批量交付（{candidates.Count} 件）", new Vector2(250, 0)))
             {
                 var fresh = new List<uint>();
                 ReadCandidates(supply, fresh);
                 if (fresh.SequenceEqual(candidates) && gc.Confirm(new DeliveryPlan(
                     current, allowHq, exchange, config.ExchangeItemId, config.ExchangeQuantity, fresh.CountBy(id => id).ToDictionary())))
+                {
+                    config.LastDelivery = new(mainHand, offHand, armor, accessories, allowHq);
+                    config.ExpertDeliveryFilter = current;
+                    plugin.SaveConfig();
                     ResetDelivery();
+                }
                 else
                     refreshAt = 0;
             }
             ImGui.EndDisabled();
+            ImGui.TextDisabled("下次沿用本次确认的设置，仍需手动开始。");
         }
         finally { ImGui.End(); }
     }

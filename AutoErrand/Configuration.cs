@@ -24,6 +24,8 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>打开交付窗口后显示确认面板。</summary>
     public bool AutoGcHandin { get; set; } = true;
 
+    public DeliveryPreferences LastDelivery { get; set; }
+
     /// <summary>专家交付列表筛选：0=显示所有物品，1=隐去套装中的物品，2=隐去兵装库中的物品。</summary>
     public int ExpertDeliveryFilter { get; set; } = 1;
 

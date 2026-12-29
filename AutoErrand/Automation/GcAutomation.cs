@@ -58,10 +58,17 @@ internal sealed unsafe class GcAutomation
     private bool sessionActive;
     private DeliveryPlan plan;
     private bool returning;
+    private DeliveryRefresh refresh;
 
     public int OnSupplySetup(int defaultFilter)
     {
         if (phase == Phase.GoToOfficer) return plan.Filter;
+        if (sessionActive && refresh.Waiting(uiTime))
+        {
+            returning = true;
+            Wait(250);
+            return plan.Filter;
+        }
         if (IsBusy) Reset();
         return defaultFilter;
     }
@@ -117,6 +124,7 @@ internal sealed unsafe class GcAutomation
     {
         phase = Phase.Idle;
         plan = default;
+        refresh = default;
         listing = null;
         skippedItems.Clear();
         warned.Clear();
@@ -199,24 +207,11 @@ internal sealed unsafe class GcAutomation
             return;
         }
 
-        if (supplyReady && (((AddonGrandCompanySupplyList*)supply)->SelectedFilter != plan.Filter ||
-            (!returning && ((AddonGrandCompanySupplyList*)supply)->SelectedTab != 2)))
-        {
-            Reset();
-            return;
-        }
-
         // 确认框可能单独出现（奖励窗口关闭后）：必须先处理，不能在超时判断里被漏掉。
         if (yesnoReady)
         {
             if (now < nextActionAt) return;
             HandleHandinYesno(yesno);
-            return;
-        }
-
-        if (!supplyReady && !rewardReady)
-        {
-            Reset();
             return;
         }
 
@@ -228,11 +223,26 @@ internal sealed unsafe class GcAutomation
             {
                 if (GameUi.ClickButton(reward, button))
                 {
+                    refresh.Submitted(uiTime);
                     Log("点击交付按钮。");
                     Wait(250);
                 }
             }
 
+            return;
+        }
+
+        // 奖励窗口关闭后，列表可能先隐藏、重新创建，再恢复专家页和条目。
+        // 过渡期间只等待，绝不在不匹配的筛选或页签下发起下一次交付。
+        var addon = (AddonGrandCompanySupplyList*)supply;
+        if (!supplyReady && selectReady)
+        {
+            Reset();
+            return;
+        }
+        if (!supplyReady || addon->SelectedFilter != plan.Filter || (!returning && addon->SelectedTab != 2))
+        {
+            if (!refresh.Waiting(uiTime)) Reset();
             return;
         }
 
@@ -268,6 +278,13 @@ internal sealed unsafe class GcAutomation
             if (sealsNow > submitSealsBefore)
             {
                 plan.Delivered(lastSubmittedItemId);
+                if (plan.Remaining == 0)
+                {
+                    Reset();
+                    return;
+                }
+                refresh.Settling(uiTime);
+                Status = $"继续交付，剩余 {plan.Remaining} 件";
                 submitPending = false;
                 submitTries = 0;
                 Wait(250);
@@ -332,6 +349,11 @@ internal sealed unsafe class GcAutomation
 
         if (best == null)
         {
+            if (refresh.Waiting(uiTime))
+            {
+                Wait(150);
+                return;
+            }
             if (plan.CanExchange(capBlocked))
             {
                 TryStartExchange(supply, gc);
@@ -359,6 +381,7 @@ internal sealed unsafe class GcAutomation
         lastSubmittedItemId = chosen.ItemId;
         submitPending = true;
         submitAt = uiTime;
+        refresh.Submitted(uiTime);
         submitSealsBefore = seals;
         Status = $"提交 {GameUi.ItemName(chosen.ItemId)}（+{chosen.Seals} 军票）";
         Log(Status);
@@ -380,6 +403,7 @@ internal sealed unsafe class GcAutomation
             {
                 if (GameUi.ClickButton((AtkUnitBase*)yesno, yesno->YesButton))
                 {
+                    refresh.Submitted(uiTime);
                     Log("确认提交 HQ 装备。");
                     Wait(250);
                 }
@@ -411,6 +435,7 @@ internal sealed unsafe class GcAutomation
         {
             if (GameUi.ClickButton((AtkUnitBase*)yesno, yesno->YesButton))
             {
+                refresh.Submitted(uiTime);
                 Log("确认“无法装备”提示。");
                 Wait(250);
             }
@@ -963,6 +988,7 @@ internal sealed unsafe class GcAutomation
 
         phase = Phase.Idle;
         plan = default;
+        refresh = default;
         listing = null;
         purchasePending = false;
         exchangeBought = 0;

@@ -2,8 +2,8 @@
   "Author": "moki-kii",
   "Name": "AutoErrand",
   "InternalName": "AutoErrand",
-  "AssemblyVersion": "0.2.6.0",
-  "Description": "输入 /autoerrand 开窗，on 启用、off 停止本轮并关闭插件。需自己打开雇员传唤铃、专家交付或军票兑换窗口：插件可领取或重派委托、派空闲雇员快速探索、批量交付军票装备，并按面板设置兑换。会真实消耗装备和军票，每轮手动确认，默认跳过 HQ；自动操作有封号风险。",
+  "AssemblyVersion": "0.2.7.0",
+  "Description": "输入 /autoerrand 开窗，on 启用、off 停止本轮并关闭插件。需自己打开雇员传唤铃、专家交付或军票兑换窗口：插件可领取或重派委托、派空闲雇员快速探索、批量交付军票装备，并按面板设置兑换。会真实消耗装备和军票，每轮确认一次，记住上次的类别和 HQ 选择；自动操作有封号风险。",
   "ApplicableVersion": "any",
   "Tags": [
     "retainer",
