@@ -174,14 +174,13 @@ internal unsafe sealed class ExpeditionDriver(IGameGui gui,ISigScanner scanner,I
         if (localObj!=null && !inVault)
         {
             bool dead=localObj.IsDead && localObj.CurrentHp==0;
-            bool both=s.Party.Valid && s.Players.Count==2 && s.Players.All(p=>p.GameObjectId!=0 &&
-                !p.IsAlive && p.MaxHp>0 && p.CurrentHp==0);
-            if (wipe.Poll(now,dead,both,samePair) && !manual && now-s.CollectedAtMs<=150)
+            // The partner may still be fighting or already back at the entrance after a reload.
+            if (wipe.Poll(now,dead) && !manual && now-s.CollectedAtMs<=150)
                 ReturnAfterWipe();
             if (dead)
             {
                 current=Room.Unknown; flowPromptUntil=lastVote=0;
-                Status=both ? "团灭，等待返回复活" : "倒地，等待确认团灭";
+                Status="本机倒地，等待返回复活";
                 return null;
             }
         }
