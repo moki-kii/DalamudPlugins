@@ -103,8 +103,8 @@
     "Author": "moki-kii",
     "Name": "AutoErrand",
     "InternalName": "AutoErrand",
-    "AssemblyVersion": "0.2.5.0",
-    "Description": "输入 /autoerrand 开窗，on 启用、off 停止本轮并关闭插件。需自己打开雇员传唤铃、专家交付或军票兑换窗口：插件可领取或重派委托、派空闲雇员快速探索、批量交付军票装备，并按面板设置兑换。会真实消耗装备和军票，默认允许交付 HQ，请先检查筛选；自动操作有封号风险。",
+    "AssemblyVersion": "0.2.6.0",
+    "Description": "输入 /autoerrand 开窗，on 启用、off 停止本轮并关闭插件。需自己打开雇员传唤铃、专家交付或军票兑换窗口：插件可领取或重派委托、派空闲雇员快速探索、批量交付军票装备，并按面板设置兑换。会真实消耗装备和军票，每轮手动确认，默认跳过 HQ；自动操作有封号风险。",
     "ApplicableVersion": "any",
     "Tags": [
       "retainer",
@@ -116,13 +116,13 @@
     "LoadSync": false,
     "CanUnloadAsync": false,
     "LoadPriority": 0,
-    "Punchline": "自动收雇员、重派与快速探索，自动交付军票并可按设置兑换。",
+    "Punchline": "自动收雇员、重派与快速探索，确认后批量交付军票并可按设置兑换。",
     "AcceptsFeedback": true,
     "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/AutoErrand",
-    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50251509386.1/AutoErrand-0.2.5.0.zip",
-    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50251509386.1/AutoErrand-0.2.5.0.zip",
-    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v50251509386.1/AutoErrand-0.2.5.0.zip",
-    "LastUpdate": "1797580284"
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v52545524576.1/AutoErrand-0.2.6.0.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v52545524576.1/AutoErrand-0.2.6.0.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v52545524576.1/AutoErrand-0.2.6.0.zip",
+    "LastUpdate": "1798555881"
   },
   {
     "Author": "moki-kii",
