@@ -27,6 +27,7 @@ https://raw.githubusercontent.com/moki-kii/DalamudPlugins/main/pluginmaster.json
 | [深宫挖宝·内置战斗](https://github.com/moki-kii/DalamudPlugins/tree/codex/deephoard-embedded/DeepHoard) | `/sgwbex` | 基于普通版和 The CombatReborn Team 的 RSR 7.5.8.25，支持内置、外部与关闭接管。内置模式请停用外部 RSR。两版可分别安装，一次只启用一版。 |
 | [深宫挖宝](DeepHoard/) | `/sgwb` | 深层迷宫寻宝、全战斗职业停手诊断与 RSR 恢复。基于 transparent-duck 的 NewFolder3（John Smith）。请先停用原版。 |
 | [涌火南北兔寻宝](PyrosBunny/) | `/tz` | 自动参战、寻宝开箱、换岛修理与文理；北兔可选遁地寻路，默认关闭。自动移动需要 vnavmesh，`/tz stop` 停止循环。 |
+| [新月岛胡萝卜寻宝](CarrotHunt/) | `/carrot` | 新月岛巡查好运胡萝卜并用兔箱，需要 vnavmesh。可选地下潜行（实验性原生位置写入，有账号及卡地形风险），最高 24 m/s；支持北区候选筛选、浮岛投影避让、玩家白名单、用后绑定开箱与亚返回自动确认。会消耗背包中的胡萝卜。 |
 | [幻化图鉴](GlamAtlas/) | `/glamatlas` | 在游戏里逛幻化站、收藏与试穿搭配、管理投影模板；试穿不消耗染剂，模板填入后需手动保存。 |
 | [PvP 实验室](PvPEx/) | `/pvpex` | 仅在 PVP 区域生效的实验性客户端工具，包含防击退、防吸引、只读透视、传送等；默认只开启少数功能，部分实测无效，使用有封号风险。 |
 | [AutoErrand](AutoErrand/) | `/autoerrand` | 自动收派雇员。军票交付记住上次的类别、HQ 和兑换设置，每轮确认一次后连续交付。 |
