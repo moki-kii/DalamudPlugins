@@ -6,11 +6,11 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <Authors>moki-kii</Authors>
-    <Version>0.1.5.7</Version>
+    <Version>0.1.5.8</Version>
     <DalamudLibPath Condition="'$(DalamudLibPath)' == ''">$(APPDATA)\XIVLauncherCN\addon\Hooks\dev</DalamudLibPath>
   </PropertyGroup>
   <ItemGroup>
-    <Reference Include="$(DalamudLibPath)\Dalamud.dll;$(DalamudLibPath)\Dalamud.Bindings.ImGui.dll;$(DalamudLibPath)\FFXIVClientStructs.dll;$(DalamudLibPath)\FFXIVClientStructs.Expansion.dll;$(DalamudLibPath)\InteropGenerator.Runtime.dll;$(DalamudLibPath)\Lumina.dll;$(DalamudLibPath)\Lumina.Excel.dll" Private="false" />
+    <Reference Include="$(DalamudLibPath)\Dalamud.dll;$(DalamudLibPath)\Dalamud.Bindings.ImGui.dll;$(DalamudLibPath)\FFXIVClientStructs.dll;$(DalamudLibPath)\InteropGenerator.Runtime.dll;$(DalamudLibPath)\Lumina.dll;$(DalamudLibPath)\Lumina.Excel.dll" Private="false" />
     <None Update="CarrotHunt.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

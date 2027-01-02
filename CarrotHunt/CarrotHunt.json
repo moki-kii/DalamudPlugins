@@ -2,7 +2,7 @@
   "Author": "moki-kii",
   "Name": "新月岛胡萝卜寻宝",
   "InternalName": "CarrotHunt",
-    "AssemblyVersion": "0.1.5.7",
+    "AssemblyVersion": "0.1.5.8",
   "DalamudApiLevel": 15,
   "ApplicableVersion": "any",
   "Punchline": "在新月岛巡查胡萝卜点，地下潜行寻宝（实验）。",

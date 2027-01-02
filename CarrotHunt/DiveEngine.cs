@@ -7,7 +7,6 @@ using FFXIVClientStructs.FFXIV.Application.Network;
 using FFXIVClientStructs.FFXIV.Client.Game.Character;
 using FFXIVClientStructs.FFXIV.Client.Game.Control;
 using FFXIVClientStructs.FFXIV.Common.Component.BGCollision;
-using PlayerController = FFXIVClientStructs.Expansion.FFXIV.Client.Game.Control.PlayerController;
 
 namespace CarrotHunt;
 
@@ -265,19 +264,19 @@ internal sealed unsafe class DiveEngine : IDisposable
     private bool Place(Vector3 pos, float rotation)
     {
         var player = objects.LocalPlayer;
-        var controller = PlayerController.Instance();
+        var controller = DiveControllerAccess.Controller();
         if (player == null || player.Address == 0 || controller == null) return ReportFailure("角色或移动控制器不可用");
         if (sendOriginal == null || lastClient == 0) return ReportFailure("尚未捕获游戏的发送通道，位置包没有发出");
         if (!DiveMotionGuard.WithinStep(player.Position, pos))
             return ReportFailure($"拒绝超限位置跳变（当前 {player.Position}，请求 {pos}）");
         try
         {
-            if (controller->MoveState == 3) controller->MoveState = 1;
+            DiveControllerAccess.PrepareForPlace(controller);
             ((BattleChara*)player.Address)->SetPosition(pos.X, pos.Y, pos.Z);
             // The collision bypass stops the game from resolving a floor, not from integrating its
             // own falling velocity. Leaving that velocity untouched lets native gravity accelerate
             // downwards and fight every upward terrain update. Our position is authoritative here.
-            controller->VerticalVelocity = 0f;
+            DiveControllerAccess.ClearVerticalVelocity(controller);
             if (!SendPosition(pos, rotation)) return ReportFailure("位置包发送失败");
             if (traceStarted)
             {
@@ -326,7 +325,7 @@ internal sealed unsafe class DiveEngine : IDisposable
         if (!active)
         {
             var player = objects.LocalPlayer;
-            var controller = PlayerController.Instance();
+            var controller = DiveControllerAccess.Controller();
             if (player == null || controller == null) return false;
             try
             {
@@ -342,7 +341,7 @@ internal sealed unsafe class DiveEngine : IDisposable
                 traceLastActual = traceLastCommand = player.Position;
                 traceActualPath = traceCommandPath = traceUp = traceDown = tracePeakActualSpeed = 0;
                 lastTerrainState = default;
-                controller->MoveControllerWalk.IsMovementInputLocked = true;
+                DiveControllerAccess.SetMovementInputLocked(controller, true);
                 log.Information($"[DiveNative] 启用地下控制：地形跟随={followGround}，原生移动状态可用={getZoneMoveState != null}，位置=({sessionStart.X:F2},{sessionStart.Y:F2},{sessionStart.Z:F2})");
             }
             catch (Exception ex)
@@ -497,8 +496,8 @@ internal sealed unsafe class DiveEngine : IDisposable
         // Drop any native fall speed accumulated since the previous update. The terrain follower
         // also sends its safe position every frame, so gravity cannot freely sag below the ceiling
         // while the servo is idle at its anchor or at the requested depth.
-        var controller = PlayerController.Instance();
-        if (controller != null) controller->VerticalVelocity = 0f;
+        var controller = DiveControllerAccess.Controller();
+        if (controller != null) DiveControllerAccess.ClearVerticalVelocity(controller);
         var player = objects.LocalPlayer;
         if (player != null && player.Address != 0) TraceTick(player.Position, deltaSeconds);
         if (returningToGround)
@@ -616,7 +615,11 @@ internal sealed unsafe class DiveEngine : IDisposable
         firstFailure = 0;
         failureCount = 0;
         fault = "";
-        try { PlayerController.Instance()->MoveControllerWalk.IsMovementInputLocked = false; }
+        try
+        {
+            var controller = DiveControllerAccess.Controller();
+            if (controller != null) DiveControllerAccess.SetMovementInputLocked(controller, false);
+        }
         catch (Exception ex) { log.Warning(ex, "恢复移动输入失败"); }
         try { collisionHook?.Disable(); } catch (Exception ex) { log.Warning(ex, "关闭地下移动失败"); }
     }
