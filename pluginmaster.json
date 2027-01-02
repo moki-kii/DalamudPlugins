@@ -376,5 +376,24 @@
     "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v52232124938.1/AutoGATE-0.4.2.0.zip",
     "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v52232124938.1/AutoGATE-0.4.2.0.zip",
     "LastUpdate": "1798435906"
+  },
+  {
+    "Author": "moki-kii",
+    "Name": "新月岛胡萝卜寻宝",
+    "InternalName": "CarrotHunt",
+    "AssemblyVersion": "0.1.5.8",
+    "DalamudApiLevel": 15,
+    "ApplicableVersion": "any",
+    "Punchline": "在新月岛巡查胡萝卜点，地下潜行寻宝（实验）。",
+    "Description": "/carrot 打开面板。新月岛巡查好运胡萝卜并用兔箱，需要 vnavmesh。可选实验性地下潜行（原生位置写入，有账号及卡地形风险），最高 24 米/秒；支持北区候选筛选、浮岛投影避让、玩家白名单、用后绑定开箱与亚返回自动确认。会消耗背包中的胡萝卜。",
+    "Tags": [
+      "新月岛",
+      "寻宝"
+    ],
+    "RepoUrl": "https://github.com/moki-kii/DalamudPlugins/tree/main/CarrotHunt",
+    "DownloadLinkInstall": "https://github.com/moki-kii/DalamudPlugins/releases/download/v53266807391.1/CarrotHunt-0.1.5.8.zip",
+    "DownloadLinkUpdate": "https://github.com/moki-kii/DalamudPlugins/releases/download/v53266807391.1/CarrotHunt-0.1.5.8.zip",
+    "DownloadLinkTesting": "https://github.com/moki-kii/DalamudPlugins/releases/download/v53266807391.1/CarrotHunt-0.1.5.8.zip",
+    "LastUpdate": "1798875270"
   }
 ]
